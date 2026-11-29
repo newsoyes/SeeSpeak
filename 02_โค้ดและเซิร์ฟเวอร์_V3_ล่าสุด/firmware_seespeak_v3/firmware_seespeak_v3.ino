@@ -7,20 +7,20 @@
 //   * หมายเหตุฮาร์ดแวร์: ห้ามเสียบ MicroSD Card ในช่องบนบอร์ด เนื่องจากขา SD (D8/D9/D10)
 //     ใช้ร่วมกับแอมป์ลำโพง MAX98357A (BCLK/LRC/DIN)
 // ----------------------------------------------------------------------------
-// ฟีเจอร์ใหม่ระดับภาค (SeeSpeak V3.7 — Architecture 2B Pro Hybrid):
+// ฟีเจอร์ใหม่ระดับภาค (SeeSpeak V3.8 — Architecture 2B Pro Ultra-Fast Singapore):
 //   1. 🗣️ โหมดคุยสดไร้สัมผัส (Hands-Free Live Voice AI — Architecture 2B Pro):
-//      - เชื่อมต่อ Cloud Relay v3.7 -> Google Gemini Live API ผ่าน Binary WebSocket (เร็ว + ไม่ตัดสาย)
-//      - ล็อกภาษาไทย 100% + Jitter Pre-Buffer 320ms กันเสียงกระตุกข้ามโซน + กรองเสียงรบกวน 2 ชั้น (ไม่ลั่นตอบเองตอนเงียบ!)
-//      - กล้อง SVGA (800x600) สีสมจริง (Saturation +1) แยกสีธนบัตรไทย 20/50/100/500/1000 ได้แม่นยำ!
-//   2. 🔘 ระบบปุ่มกดความเร็วสูง Hybrid Live-First + Auto REST Fallback (ไม่ตัดสาย Live!):
-//      - กด 1 ครั้ง: โหมดอ่านข้อความ (แฟลช + XGA ผ่าน Gemini Live ~0.8-1.2 วิ / หรือกดหยุดเสียงพูด)
+//      - เชื่อมต่อ Cloud Relay v3.8 โซน Singapore (ปิง ~94ms) -> Google Gemini Live API เร็วสุดใน ~4 วิหลังเปิดเครื่อง!
+//      - ถามเปอร์เซ็นต์แบตจริง ("แบตเหลือเท่าไหร่แล้ว") และเวลาไทย ("กี่โมงแล้ว") ด้วยเสียงสด ๆ ได้ทันทีผ่าน Live Function Calling!
+//      - รับคำถามถัดไปได้ทันทีหลัง AI พูดจบ (ลด Cooldown เหลือ 200ms + Jitter Pre-Buffer 128ms เหมาะกับโซน Singapore!)
+//      - ล็อกภาษาไทย 100% + แก้ภาพสว่างเกินบนกล้อง OV5640 5MP (ปิด Night Mode AEC2=0, AE Level=-1) + สีธนบัตรตรงจริง!
+//   2. 🔘 ระบบปุ่มกดเดียวที่ใช้งานง่ายที่สุด (Hybrid Live-First + Auto REST Fallback):
+//      - กด 1 ครั้ง: โหมดอ่านข้อความ (แฟลช + XGA ผ่าน Gemini Live ~0.8 วิ) / หรือกดหยุดเสียง AI ทันที
 //      - กด 2 ครั้ง: โหมดอธิบายวัตถุและทิศทางตรงหน้า (แฟลช + XGA ผ่าน Gemini Live)
 //      - กด 3 ครั้ง: โหมดนับธนบัตรและเหรียญไทย (แฟลช + XGA ผ่าน Gemini Live — สรุปยอดรวมขึ้นก่อนเสมอ)
-//      - กดค้างแล้วพูด (ปล่อยปุ่มเมื่อจบ): Push-to-Talk ผ่าน Gemini Live ทะลุ Noise Gate ในฮอลล์เสียงดัง + แฟลช XGA!
-//        * หากพักโหมดคุยสด (กด 5 ครั้ง) หรือ Relay ออฟไลน์ -> สลับไปยิงตรง REST API (gemini-3.5-flash-lite) อัตโนมัติ 100%!
-//      - เปิดสวิตช์เครื่อง: โหมดต้อนรับ + แจ้งเปอร์เซ็นต์แบต + เชื่อมต่อ Wi-Fi ด่วนอัตโนมัติ
-//      - กด 4 ครั้ง: เข้าโหมดตั้งค่าผ่านมือถือ "SeeSpeak-Setup"
-//      - กด 5 ครั้ง: เปิด/ปิดโหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ชั่วคราวในที่เสียงดัง
+//      - กด 4 ครั้ง: เข้าหน้าตั้งค่าผ่านมือถือ "SeeSpeak-Setup" (คลิกเลือก Wi-Fi หลัก/สำรอง 1/สำรอง 2 + ดูภาพกล้องและแบตสด!)
+//      - กดค้าง (~0.75 วิ): เปิด / พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ทันที!
+//        * หากพักโหมดคุยสด หรือ Relay ออฟไลน์ -> ปุ่ม 1/2/3 สลับไปยิงตรง REST API (gemini-3.5-flash-lite) อัตโนมัติ 100%!
+//   3. 📡 True Multi-WiFi Failover 3 เครือข่าย: ยึด Wi-Fi หลักก่อนเสมอ หากหลุด/ไม่พบจะวิ่งเชื่อมสำรอง 1 -> สำรอง 2 อัตโนมัติทั้งตอนบูตและระหว่างใช้งาน!
 //   3. 📡 Multi-WiFi Failover: จำชื่อ Wi-Fi ได้สูงสุด 3 เครือข่าย สลับไปตัวสำรองอัตโนมัติเมื่อเน็ตหลุด
 //   4. 🧠 Conversation Memory: จำบริบทบทสนทนาต่อเนื่องได้ทั้งโหมดคุยสดและโหมดปุ่มกด
 //   5. 🔊 Offline Thai Voice MP3: พูดเตือนตั้งค่า Wi-Fi / เน็ตหลุด / แบตใกล้หมด ได้แม้ไม่มีเน็ต
@@ -122,26 +122,27 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define CAMERA_VFLIP    0
 #define CAMERA_HMIRROR  1
 
-// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.7.0)
-#define MSG_ESP_AUDIO_PCM   0x01
-#define MSG_ESP_JPEG_CHUNK  0x02
-#define MSG_ESP_JPEG_END    0x04
-#define MSG_ESP_SPEECH_END  0x05
-#define MSG_ESP_CANCEL_AI   0x06  // สั่งหยุดเสียง AI กลางคัน (จากการพูดแทรก "หยุด/พอ" หรือกดปุ่ม 1 ครั้ง)
-#define MSG_ESP_BUTTON_CMD  0x08  // สั่งโหมดปุ่มกด (1=OCR, 2=Scene, 3=Banknote) ผ่านท่อ Live เดิมแบบไม่ตัดสาย!
+// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.8.0)
+#define MSG_ESP_AUDIO_PCM    0x01
+#define MSG_ESP_JPEG_CHUNK   0x02
+#define MSG_ESP_JPEG_END     0x04
+#define MSG_ESP_SPEECH_END   0x05
+#define MSG_ESP_CANCEL_AI    0x06  // สั่งหยุดเสียง AI กลางคัน (จากการพูดแทรก "หยุด/พอ" หรือกดปุ่ม 1 ครั้ง)
+#define MSG_ESP_BUTTON_CMD   0x08  // สั่งโหมดปุ่มกด (1=OCR, 2=Scene, 3=Banknote) ผ่านท่อ Live เดิมแบบไม่ตัดสาย!
+#define MSG_ESP_BATTERY_INFO 0x09  // ส่งค่า % และแรงดันแบตเตอรี่จริงจากขา D3 ขึ้น Relay เพื่อให้ถามแบตด้วยเสียงสดได้!
 
-#define MSG_AI_AUDIO_PCM    0x10
-#define MSG_AI_SPEAK_START  0x11
-#define MSG_AI_SPEAK_END    0x12
+#define MSG_AI_AUDIO_PCM     0x10
+#define MSG_AI_SPEAK_START   0x11
+#define MSG_AI_SPEAK_END     0x12
 
-// เกณฑ์ตัวกรองเสียงรบกวนในฮอลล์แข่ง + กันลั่นตอนเงียบ + Jitter Buffer กันเสียงกระตุก (V3.7)
+// เกณฑ์ตัวกรองเสียงรบกวน + ตอบไวสุด + รับคำถามต่อทันทีหลัง AI พูดจบ (V3.8 Singapore Ultra-Fast)
 #define DEFAULT_NOISE_GATE_RMS     420   // ขั้นต่ำในห้องเงียบ (ขยับขึ้นอัตโนมัติตามพื้นเสียงพัดลม/ฮอลล์แข่ง)
-#define LIVE_MIN_VOICE_HITS        5     // ต้องมีเสียงพูดต่อเนื่อง >= 5 บล็อก (160 ms) จึงเริ่มส่ง (กันคลิก/ไอ/พัดลมลั่น 100%, Pre-Roll เก็บต้นคำครบ!)
-#define LIVE_SILENCE_END_MS        480   // เงียบครบ 0.48 วิ หลังพูด -> ส่งสัญญาณให้ AI ตอบทันที
+#define LIVE_MIN_VOICE_HITS        4     // ต้องมีเสียงพูดต่อเนื่อง >= 4 บล็อก (128 ms) -> ไวขึ้นแต่ยังกันคลิก/พัดลมลั่น 100%!
+#define LIVE_SILENCE_END_MS        380   // เงียบครบ 0.38 วิ หลังพูด -> ส่งสัญญาณให้ AI ตอบทันที!
 #define LIVE_MAX_SPEECH_BLOCKS     375   // จำกัดความยาวพูดต่อคำถามไม่เกิน 12 วินาที
-#define LIVE_ECHO_COOLDOWN_MS      500   // พักไมค์ 500 ms หลังลำโพงหยุดพูดเพื่อกันเสียงก้องห้องลั่นซ้ำ
-#define LIVE_JITTER_PRIME_BYTES    10240 // เก็บ Jitter Buffer 320 ms (5 แพ็กเก็ต) ก่อนเริ่มเล่น -> กันเสียงกระตุกข้ามโซน Oregon<->ไทย!
-#define LIVE_JITTER_REPRIME_BYTES  6400  // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 200 ms แทนการกระตุกรัวๆ
+#define LIVE_ECHO_COOLDOWN_MS      200   // พักไมค์แค่ 200 ms หลังลำโพงหยุด -> ถามคำถามต่อได้ทันทีไม่ต้องรอนาน!
+#define LIVE_JITTER_PRIME_BYTES    4096  // เก็บ Jitter Buffer 128 ms (2 แพ็กเก็ต) -> เหมาะกับโซน Singapore (ปิง 94ms) เสียงออกไวขึ้น ~200ms!
+#define LIVE_JITTER_REPRIME_BYTES  4096  // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 128 ms ลื่นไม่กระตุก!
 
 // ----------------------------------------------------------------------------
 // 3. ตัวแปรระบบ, Multi-WiFi (3 ชื่อ), แบตเตอรี่ 600mAh และความจำบทสนทนา
@@ -191,6 +192,10 @@ int  liveSpokenBlocks                 = 0;
 unsigned long liveLastVoiceMs         = 0;
 unsigned long liveLastFrameMs         = 0;
 unsigned long liveConnectedMs         = 0;
+unsigned long lastBatTelemetryMs      = 0;
+int  lastSentBatPct                   = -1;
+unsigned long wifiLostSinceMs         = 0;
+bool wifiFailoverNotified             = false;
 int  liveFailStreak                   = 0;
 bool liveAnnouncedConnect             = false;
 String detectedCamName                = "Camera";
@@ -450,8 +455,8 @@ bool startLiveSpeakerI2S() {
     if (liveTxHandle != nullptr && liveSpeakerTaskHdl != nullptr) return true;
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, I2S_ROLE_MASTER);
-    chan_cfg.dma_desc_num        = 12;
-    chan_cfg.dma_frame_num       = 512;
+    chan_cfg.dma_desc_num        = 8;
+    chan_cfg.dma_frame_num       = 256; // ลดหางเสียง DMA เหลือ 128ms -> เปิดไมค์รับคำถามต่อได้ทันทีหลัง AI พูดจบ!
     chan_cfg.auto_clear_after_cb = true; // สำคัญมาก! เคลียร์ DMA เป็นศูนย์อัตโนมัติ กันเสียงค้างรัวๆ 100%
     if (i2s_new_channel(&chan_cfg, &liveTxHandle, nullptr) != ESP_OK) {
         Serial.println("[Live Speaker] สร้าง I2S_NUM_1 TX ไม่สำเร็จ");
@@ -545,6 +550,9 @@ void loadSettings() {
     if (savedSSID[0].length() == 0) savedSSID[0] = DEFAULT_WIFI_SSID_1;
     if (savedApiKey.length() == 0) {
         savedApiKey = DEFAULT_GEMINI_API_KEY;
+    }
+    if (savedRelayUrl.length() == 0) {
+        savedRelayUrl = DEFAULT_RELAY_URL;
     }
     if (savedVolume < 6 || savedVolume > 21) savedVolume = DEFAULT_SPEAKER_VOLUME;
     // อัปเกรดค่า Noise Gate เก่า (650 หรือ 380) เป็นค่าใหม่ V3.7 (420) ที่กันคลิก/พัดลมลั่นแต่ยังรับเสียงพูดได้ไว
@@ -695,7 +703,19 @@ void initBatteryMonitor() {
         rtcCritBatWarned = false;
     }
 
+    // ขั้นที่ 1: เปิด Pull-down ชั่วคราวเพื่อเช็กว่าขา D3 ลอย (0-50mV) หรือมีวงจรแบ่งแรงดัน 100k/200k ต่ออยู่จริง (>= 400mV)
+    analogSetPinAttenuation(PIN_BAT_ADC, ADC_11db);
     pinMode(PIN_BAT_ADC, INPUT_PULLDOWN);
+    delay(10);
+    uint32_t pdSum = 0;
+    for (int i = 0; i < 8; i++) {
+        pdSum += analogReadMilliVolts(PIN_BAT_ADC);
+        delay(2);
+    }
+    uint32_t pdMv = pdSum / 8;
+
+    // ขั้นที่ 2: ปิด Pull-down กลับเป็น INPUT (High-Z) แล้วอ่านแรงดันครึ่งหนึ่งของแบตจริง (1.45V - 2.35V = แบต 2.9V - 4.7V)
+    pinMode(PIN_BAT_ADC, INPUT);
     delay(10);
     uint32_t sumMv = 0;
     for (int i = 0; i < 8; i++) {
@@ -703,13 +723,13 @@ void initBatteryMonitor() {
         delay(2);
     }
     uint32_t avgMv = sumMv / 8;
-    if (avgMv >= 1200 && avgMv <= 2350) {
+
+    if (pdMv >= 400 && avgMv >= 1450 && avgMv <= 2350) {
         hasHardwareBatAdc = true;
-        pinMode(PIN_BAT_ADC, INPUT);
-        Serial.printf("[Battery 600mAh] ตรวจพบวงจรวัดแรงดันขา D3 (%.2f V)\n", (avgMv * 2.0f) / 1000.0f);
+        Serial.printf("[Battery 600mAh] ตรวจพบวงจรวัดแรงดันขา D3 (%.2f V, pd=%umV)\n", (avgMv * 2.0f) / 1000.0f, (unsigned)pdMv);
     } else {
         hasHardwareBatAdc = false;
-        Serial.println("[Battery 600mAh] ใช้ Smart Fuel Gauge 600 mAh + Brownout Guard");
+        Serial.printf("[Battery 600mAh] ใช้ Smart Fuel Gauge 600 mAh + Brownout Guard (D3 pd=%umV, in=%umV)\n", (unsigned)pdMv, (unsigned)avgMv);
     }
     lastBatteryTickMs = millis();
 }
@@ -765,70 +785,95 @@ void checkBatteryAndWarn() {
 }
 
 // ----------------------------------------------------------------------------
-// 9. ระบบเชื่อมต่อ Multi-WiFi Failover (สลับเครือข่ายสำรองอัตโนมัติสูงสุด 3 ชื่อ)
+// 9. ระบบเชื่อมต่อ Multi-WiFi Failover 3 เครือข่าย (ยึดหลักเป็นอันแรก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!)
 // ----------------------------------------------------------------------------
-bool tryConnectSingleWiFi(const String& ssid, const String& pass, unsigned long timeoutMs) {
+bool tryConnectSingleWiFi(const String& ssid, const String& pass, unsigned long timeoutMs, const char* slotLabel) {
     if (ssid.length() == 0) return false;
-    Serial.println("[Wi-Fi] กำลังเชื่อมต่อ: " + ssid);
-    WiFi.disconnect(false);
-    WiFi.begin(ssid.c_str(), pass.c_str());
+    Serial.printf("[Wi-Fi] กำลังเชื่อมต่อ%s: %s\n", slotLabel, ssid.c_str());
+    WiFi.disconnect(true, false); // ตัดสถานะค้างเดิมให้สะอาดก่อนเสมอ เพื่อให้สลับไปเครือข่ายสำรองได้จริง!
+    delay(80);
+    if (pass.length() > 0) {
+        WiFi.begin(ssid.c_str(), pass.c_str());
+    } else {
+        WiFi.begin(ssid.c_str());
+    }
 
     unsigned long startMs = millis();
     while (WiFi.status() != WL_CONNECTED && (millis() - startMs < timeoutMs)) {
         if (digitalRead(PIN_BUTTON) == LOW) {
-            delay(1200);
-            if (digitalRead(PIN_BUTTON) == LOW) {
+            unsigned long holdStart = millis();
+            while (digitalRead(PIN_BUTTON) == LOW && (millis() - holdStart < 1200)) delay(20);
+            if (millis() - holdStart >= 1200) {
                 return false; // ให้ผู้เรียกพาเข้า Setup Portal
             }
         }
-        delay(300);
+        delay(200);
         Serial.print(".");
     }
     Serial.println();
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.println("[Wi-Fi] เชื่อมต่อสำเร็จ -> " + ssid + " (IP: " + WiFi.localIP().toString() + ")");
+        Serial.printf("[Wi-Fi] เชื่อมต่อ%sสำเร็จ -> %s (IP: %s, RSSI: %d dBm)\n",
+                      slotLabel, ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+        wifiLostSinceMs = 0;
+        wifiFailoverNotified = false;
         return true;
     }
+    Serial.printf("[Wi-Fi] เชื่อมต่อ%s (%s) ไม่สำเร็จใน %.1f วิ\n", slotLabel, ssid.c_str(), timeoutMs / 1000.0f);
     return false;
 }
 
 bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 5500) {
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
-    WiFi.setAutoReconnect(true);
+    WiFi.setAutoReconnect(false); // ปิด AutoReconnect ตัวเก่าที่ติดลูปอยู่แต่ SSID เดิม เพื่อควบคุมการสลับ 1->2->3 เอง!
 
-    // 1. ลองต่อ Wi-Fi หลักทันทีโดยไม่เสียเวลารอสแกน (~2.5 วิ) -> บูตเชื่อมไวสุด!
+    const char* slotNames[3] = { " Wi-Fi หลัก", " Wi-Fi สำรอง 1", " Wi-Fi สำรอง 2" };
+
+    // 1. ยึด Wi-Fi หลัก (สล็อต 1) เป็นอันดับแรกทันที โดยไม่เสียเวลารอสแกน -> บูตไวสุด!
     if (savedSSID[0].length() > 0) {
-        if (tryConnectSingleWiFi(savedSSID[0], savedPass[0], min(perNetworkTimeoutMs, 4500UL))) {
+        if (tryConnectSingleWiFi(savedSSID[0], savedPass[0], min(perNetworkTimeoutMs, 4500UL), slotNames[0])) {
             return true;
         }
     }
 
-    // 2. หาก Wi-Fi หลักไม่ติด ค่อยสแกนหาเครือข่ายสำรองที่อยู่ในพื้นที่จริง (Multi-WiFi Failover)
-    int foundCount = WiFi.scanNetworks();
-    bool tried[3] = {true, false, false};
+    // ถ้าไม่มี Wi-Fi สำรองเลย ไม่ต้องเสียเวลาสแกน
+    if (savedSSID[1].length() == 0 && savedSSID[2].length() == 0) {
+        return false;
+    }
 
-    for (int slot = 1; slot < 3; slot++) {
-        if (savedSSID[slot].length() == 0) continue;
-        bool visible = false;
-        for (int i = 0; i < foundCount; i++) {
-            if (WiFi.SSID(i) == savedSSID[slot]) {
-                visible = true;
-                break;
+    // 2. เคลียร์ STA ให้สะอาดแล้วสแกนหาเครือข่ายสำรองที่เปิดใช้งานอยู่จริง (180ms/ช่อง สแกนเร็ว!)
+    WiFi.disconnect(true, false);
+    delay(120);
+    int foundCount = WiFi.scanNetworks(false, false, false, 180);
+    Serial.printf("[Wi-Fi] Wi-Fi หลักไม่ติด -> สแกนพบรอบข้าง %d เครือข่าย กำลังเช็กสำรอง 1 และ 2...\n", foundCount);
+
+    bool tried[3] = { true, false, false };
+    // ลองเชื่อมสำรองที่ตรวจพบในอากาศตามลำดับความสำคัญ: สำรอง 1 -> สำรอง 2
+    if (foundCount > 0) {
+        for (int slot = 1; slot < 3; slot++) {
+            if (savedSSID[slot].length() == 0) continue;
+            bool visible = false;
+            for (int i = 0; i < foundCount; i++) {
+                if (WiFi.SSID(i) == savedSSID[slot]) {
+                    visible = true;
+                    break;
+                }
             }
-        }
-        if (visible) {
-            tried[slot] = true;
-            if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], perNetworkTimeoutMs)) {
-                return true;
+            if (visible) {
+                tried[slot] = true;
+                if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], perNetworkTimeoutMs, slotNames[slot])) {
+                    WiFi.scanDelete();
+                    return true;
+                }
             }
         }
     }
+    WiFi.scanDelete();
 
-    // เผื่อฮอตสปอตสำรองซ่อนชื่อ (Hidden SSID)
+    // 3. เผื่อฮอตสปอตสำรอง 1/2 ซ่อนชื่อ หรือเพิ่งเปิดขึ้นมาหลังสแกน -> ลองยิงตรงให้ครบทุกสล็อต!
     for (int slot = 1; slot < 3; slot++) {
         if (!tried[slot] && savedSSID[slot].length() > 0) {
-            if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], 4000)) {
+            if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], 4500, slotNames[slot])) {
                 return true;
             }
         }
@@ -838,31 +883,84 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 5500) {
 
 bool ensureWiFiConnected() {
     if (WiFi.status() == WL_CONNECTED) return true;
-    Serial.println("[Wi-Fi] สัญญาณหลุด กำลังสลับหาเครือข่ายสำรองอัตโนมัติ...");
-    if (connectBestWiFi(4500)) return true;
+    Serial.println("[Wi-Fi] สัญญาณหลุด กำลังสลับหา Wi-Fi หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ...");
+    if (connectBestWiFi(5000)) return true;
     playOfflineNoWiFiVoice();
     return false;
 }
 
-// ----------------------------------------------------------------------------
-// 10. หน้าเว็บตั้งค่า SeeSpeak-Setup V3 (Multi-WiFi 3 ชื่อ + Cloud Relay 2B + ความดัง + แบตเตอรี่)
-// ----------------------------------------------------------------------------
-String buildSetupHtmlPage() {
-    int n = WiFi.scanNetworks();
-    String networkOptions = "";
-    for (int i = 0; i < n; ++i) {
-        String ssidItem = WiFi.SSID(i);
-        ssidItem.replace("\"", "&quot;");
-        networkOptions += "<button type='button' class='net-btn' onclick=\"document.getElementById('ssid1').value='" + ssidItem + "';\">"
-                          "📶 เลือกเป็น Wi-Fi หลัก: <b>" + ssidItem + "</b> <span style='color:#93C5FD;font-size:0.88rem;'>(" + String(WiFi.RSSI(i)) + " dBm)</span></button>";
+// เฝ้าดูสัญญาณ Wi-Fi ตลอดเวลาระหว่างใช้งานจริง -> หาก Wi-Fi หลักดับเกิน 6 วิ จะวิ่งสลับไปสำรอง 1 / 2 และต่อ Live ให้อัตโนมัติ!
+void serviceWiFiAutoFailover() {
+    if (WiFi.status() == WL_CONNECTED) {
+        wifiLostSinceMs = 0;
+        wifiFailoverNotified = false;
+        return;
     }
-    if (n <= 0) networkOptions = "<p class='hint'>ไม่พบเครือข่ายรอบข้าง กรุณาพิมพ์ชื่อฮอตสปอตโดยตรง</p>";
+    if (wifiLostSinceMs == 0) {
+        wifiLostSinceMs = millis();
+        Serial.println("[Wi-Fi] ตรวจพบสัญญาณ Wi-Fi หลุด รอตรวจสอบ 5 วินาทีก่อนสลับไปเครือข่ายสำรอง...");
+        return;
+    }
+    if (millis() - wifiLostSinceMs >= 5000) {
+        bool wasLive = (handsFreeEnabled && savedRelayUrl.length() >= 8);
+        if (wasLive) stopLiveMode();
+        if (connectBestWiFi(5000)) {
+            vibrate(2, 60, 60);
+            if (wasLive) startLiveModeIfConfigured();
+        } else {
+            wifiLostSinceMs = millis(); // รออีก 5 วิค่อยลองวนใหม่ ไม่ค้างตาย
+            if (!wifiFailoverNotified) {
+                wifiFailoverNotified = true;
+                playOfflineNoWiFiVoice();
+            }
+        }
+    }
+}
 
+// ----------------------------------------------------------------------------
+// 10. หน้าเว็บตั้งค่า SeeSpeak-Setup V3.8 (คลิกเลือก Wi-Fi หลัก/สำรอง 1/สำรอง 2 + สแกนสด + เช็กภาพกล้อง & แบต!)
+// ----------------------------------------------------------------------------
+String escapeHtmlAttr(String s) {
+    s.replace("&", "&amp;");
+    s.replace("\"", "&quot;");
+    s.replace("'", "&#39;");
+    s.replace("<", "&lt;");
+    s.replace(">", "&gt;");
+    return s;
+}
+
+String buildWifiScanJson() {
+    int n = WiFi.scanNetworks(false, false, false, 180);
+    String json = "[";
+    bool first = true;
+    for (int i = 0; i < n; i++) {
+        String ssid = WiFi.SSID(i);
+        if (ssid.length() == 0) continue;
+        // ตัดชื่อซ้ำ (กรณี Mesh/Repeater) โดยเก็บตัวสัญญาณแรงสุด
+        bool dup = false;
+        for (int j = 0; j < i; j++) {
+            if (WiFi.SSID(j) == ssid) { dup = true; break; }
+        }
+        if (dup) continue;
+        ssid.replace("\\", "\\\\");
+        ssid.replace("\"", "\\\"");
+        if (!first) json += ",";
+        first = false;
+        json += "{\"s\":\"" + ssid + "\",\"r\":" + String(WiFi.RSSI(i)) + "}";
+    }
+    WiFi.scanDelete();
+    json += "]";
+    return json;
+}
+
+String buildSetupHtmlPage() {
     String maskedKey = (savedApiKey.length() > 10 && savedApiKey != "YOUR_GEMINI_API_KEY")
                            ? (savedApiKey.substring(0, 8) + "••••••••")
                            : "ยังไม่ได้ตั้งค่าคีย์";
     String volStr   = String(savedVolume);
-    String batStr   = String(getBatteryPercent());
+    int batPct      = getBatteryPercent();
+    String batStr   = String(batPct);
+    String batVolt  = hasHardwareBatAdc ? (" • " + String(readHardwareBatteryMv() / 1000.0f, 2) + "V") : "";
     String ngateStr = String(noiseGateRms);
 
     String html = R"rawliteral(
@@ -871,89 +969,116 @@ String buildSetupHtmlPage() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V3</title>
+<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V3.8</title>
 <link rel="icon" type="image/png" href="/seespeak.png">
 <style>
   * { box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
          background: radial-gradient(circle at top, #1E293B 0%, #0F172A 100%);
          color: #F8FAFC; margin: 0; padding: 14px 12px 36px; line-height: 1.5; }
-  .card { position: relative; overflow: hidden; max-width: 490px; margin: 0 auto;
-          background: rgba(30, 41, 59, 0.94); padding: 20px 18px 26px; border-radius: 22px;
+  .card { position: relative; overflow: hidden; max-width: 520px; margin: 0 auto;
+          background: rgba(30, 41, 59, 0.95); padding: 18px 16px 26px; border-radius: 22px;
           border: 1.5px solid rgba(96, 165, 250, 0.3); box-shadow: 0 20px 45px rgba(0,0,0,0.55); }
-  .hero-box { text-align: center; background: linear-gradient(145deg, rgba(37,99,235,0.22), rgba(15,23,42,0.8));
-              border: 1px solid rgba(147,197,253,0.25); border-radius: 18px; padding: 14px 12px; margin-bottom: 16px; }
-  .hero-img { width: 205px; max-width: 78%; height: auto; filter: drop-shadow(0 10px 16px rgba(0,0,0,0.55)); }
-  h1 { font-size: 1.4rem; margin: 6px 0 2px; color: #60A5FA; }
+  .hero-box { text-align: center; background: linear-gradient(145deg, rgba(37,99,235,0.22), rgba(15,23,42,0.85));
+              border: 1px solid rgba(147,197,253,0.25); border-radius: 18px; padding: 14px 12px; margin-bottom: 14px; }
+  .hero-img { width: 185px; max-width: 72%; height: auto; filter: drop-shadow(0 10px 16px rgba(0,0,0,0.55)); }
+  h1 { font-size: 1.35rem; margin: 6px 0 2px; color: #60A5FA; }
   .badge-pill { display: inline-block; background: rgba(16,185,129,0.2); border: 1px solid rgba(52,211,153,0.45);
-                color: #A7F3D0; font-size: 0.84rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin-top: 6px; }
-  label { display: block; font-size: 1.05rem; font-weight: bold; margin-top: 15px; margin-bottom: 5px; color: #F1F5F9; }
+                color: #A7F3D0; font-size: 0.85rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin-top: 6px; }
+  label { display: block; font-size: 1rem; font-weight: bold; margin-top: 12px; margin-bottom: 4px; color: #F1F5F9; }
   input[type=text], input[type=password], input[type=number] {
-    width: 100%; padding: 12px 13px; font-size: 1.05rem; border-radius: 11px;
-    border: 2px solid #475569; background: #0F172A; color: #FFF; }
-  .hint { font-size: 0.88rem; color: #94A3B8; margin-top: 4px; }
-  .net-btn { width: 100%; text-align: left; padding: 10px 12px; margin-top: 6px; font-size: 0.96rem;
-             background: #334155; color: #F8FAFC; border: 1px solid #475569; border-radius: 9px; cursor: pointer; }
-  .box-sec { background: rgba(15,23,42,0.7); border: 1.5px solid #334155; border-radius: 14px; padding: 12px; margin-top: 10px; }
+    width: 100%; padding: 11px 12px; font-size: 1rem; border-radius: 10px;
+    border: 2px solid #475569; background: #0F172A; color: #FFF; transition: border-color .2s; }
+  input.flash-ok { border-color: #34D399 !important; background: #06281E !important; }
+  .hint { font-size: 0.85rem; color: #94A3B8; margin-top: 4px; }
+  .box-sec { background: rgba(15,23,42,0.72); border: 1.5px solid #334155; border-radius: 14px; padding: 12px; margin-top: 12px; }
+  .sec-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .btn-mini { padding: 7px 12px; border-radius: 9px; border: 1px solid #38BDF8; background: rgba(2,132,199,0.25);
+              color: #BAE6FD; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+  .net-row { background: #1E293B; border: 1px solid #475569; border-radius: 11px; padding: 9px 10px; margin-top: 7px; }
+  .net-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; margin-bottom: 7px; }
+  .net-rssi { color: #93C5FD; font-size: 0.8rem; }
+  .slot-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .sbtn { padding: 7px 4px; border-radius: 8px; border: none; font-size: 0.84rem; font-weight: 700; cursor: pointer; color: #FFF; }
+  .sbtn-1 { background: #059669; }
+  .sbtn-2 { background: #0284C7; }
+  .sbtn-3 { background: #7C3AED; }
+  .slot-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; margin-right: 6px; }
+  .t1 { background: #065F46; color: #A7F3D0; }
+  .t2 { background: #075985; color: #BAE6FD; }
+  .t3 { background: #5B21B6; color: #DDD6FE; }
   .vol-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
   .vol-preset { padding: 10px 6px; border-radius: 10px; border: 2px solid #475569; background: #1E293B;
-                color: #E2E8F0; font-size: 0.92rem; font-weight: bold; cursor: pointer; text-align: center; }
+                color: #E2E8F0; font-size: 0.9rem; font-weight: bold; cursor: pointer; text-align: center; }
   .vol-preset.active { background: rgba(37,99,235,0.38); border-color: #38BDF8; color: #FFF; }
-  .check-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 1rem; }
+  .check-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 0.98rem; }
   input[type=checkbox] { width: 22px; height: 22px; accent-color: #38BDF8; }
   .pw-wrap { position: relative; margin-top: 6px; }
-  .pw-wrap input { padding-right: 48px; }
-  .pw-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  .pw-wrap input { padding-right: 46px; }
+  .pw-eye { position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
             background: rgba(51,65,85,0.85); border: 1px solid #64748B; color: #F8FAFC;
-            border-radius: 8px; padding: 5px 9px; font-size: 1.05rem; cursor: pointer; }
-  .btn-save { width: 100%; margin-top: 22px; padding: 15px; font-size: 1.18rem; font-weight: bold;
+            border-radius: 8px; padding: 4px 8px; font-size: 1rem; cursor: pointer; }
+  .cam-wrap { margin-top: 8px; text-align: center; }
+  .cam-wrap img { width: 100%; border-radius: 10px; border: 1px solid #475569; display: none; margin-top: 8px; }
+  .guide-list { font-size: 0.86rem; color: #CBD5E1; line-height: 1.65; margin: 4px 0 0; padding-left: 18px; }
+  .btn-save { width: 100%; margin-top: 20px; padding: 15px; font-size: 1.15rem; font-weight: bold;
               background: linear-gradient(135deg, #2563EB 0%, #0284C7 100%); color: #FFF; border: none; border-radius: 14px; cursor: pointer; }
 </style>
 </head>
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V3" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V3</h1>
-    <div class="badge-pill">🔋 แบตเตอรี่คงเหลือ )rawliteral" + batStr + R"rawliteral(% (600 mAh) • )rawliteral" + detectedCamName + R"rawliteral(</div>
+    <img src="/seespeak.png" alt="SeeSpeak V3.8" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V3.8</h1>
+    <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral( • )rawliteral" + detectedCamName + R"rawliteral(</div>
+  </div>
+
+  <div class="box-sec">
+    <div class="sec-top">
+      <label style="margin:0;">📡 แตะเลือก Wi-Fi รอบข้างใส่ช่องหลัก / สำรองได้เลย</label>
+      <button type="button" class="btn-mini" id="scanBtn" onclick="scanWifi()">🔄 สแกนใหม่</button>
+    </div>
+    <div class="hint" id="scanHint">กำลังสแกนหา Wi-Fi 2.4 GHz รอบตัว...</div>
+    <div id="wifiList"></div>
   </div>
 
   <form action="/save" method="POST">
-    <label for="ssid1">1. Wi-Fi หลัก (2.4 GHz):</label>
-    <input type="text" id="ssid1" name="ssid1" value=")rawliteral" + savedSSID[0] + R"rawliteral(" required>
-    <div class="pw-wrap">
-      <input type="password" id="pass1" name="pass1" value=")rawliteral" + savedPass[0] + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi หลัก">
-      <button type="button" class="pw-eye" onclick="togglePw('pass1', this)" aria-label="แสดงหรือซ่อนรหัสผ่าน Wi-Fi หลัก">👁️</button>
+    <div class="box-sec">
+      <label for="ssid1" style="margin-top:0;"><span class="slot-tag t1">อันดับ 1 (หลัก)</span>ชื่อ Wi-Fi หลัก:</label>
+      <input type="text" id="ssid1" name="ssid1" value=")rawliteral" + escapeHtmlAttr(savedSSID[0]) + R"rawliteral(" required>
+      <div class="pw-wrap">
+        <input type="password" id="pass1" name="pass1" value=")rawliteral" + escapeHtmlAttr(savedPass[0]) + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi หลัก">
+        <button type="button" class="pw-eye" onclick="togglePw('pass1', this)" aria-label="ดูรหัส Wi-Fi หลัก">👁️</button>
+      </div>
+
+      <label for="ssid2"><span class="slot-tag t2">อันดับ 2</span>Wi-Fi สำรอง 1 (เชื่อมอัตโนมัติถ้าหลักไม่ติด):</label>
+      <input type="text" id="ssid2" name="ssid2" value=")rawliteral" + escapeHtmlAttr(savedSSID[1]) + R"rawliteral(" placeholder="แตะปุ่ม [สำรอง 1] ด้านบน หรือเว้นว่าง">
+      <div class="pw-wrap">
+        <input type="password" id="pass2" name="pass2" value=")rawliteral" + escapeHtmlAttr(savedPass[1]) + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi สำรอง 1">
+        <button type="button" class="pw-eye" onclick="togglePw('pass2', this)" aria-label="ดูรหัส Wi-Fi สำรอง 1">👁️</button>
+      </div>
+
+      <label for="ssid3"><span class="slot-tag t3">อันดับ 3</span>Wi-Fi สำรอง 2 (เชื่อมอัตโนมัติถ้า 1 และ 2 ไม่ติด):</label>
+      <input type="text" id="ssid3" name="ssid3" value=")rawliteral" + escapeHtmlAttr(savedSSID[2]) + R"rawliteral(" placeholder="แตะปุ่ม [สำรอง 2] ด้านบน หรือเว้นว่าง">
+      <div class="pw-wrap">
+        <input type="password" id="pass3" name="pass3" value=")rawliteral" + escapeHtmlAttr(savedPass[2]) + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi สำรอง 2">
+        <button type="button" class="pw-eye" onclick="togglePw('pass3', this)" aria-label="ดูรหัส Wi-Fi สำรอง 2">👁️</button>
+      </div>
     </div>
-    )rawliteral" + networkOptions + R"rawliteral(
 
     <div class="box-sec">
-      <label style="margin-top:0;">2. Wi-Fi สำรองอัตโนมัติ (Multi-WiFi Failover สำหรับงานแข่ง):</label>
-      <input type="text" name="ssid2" value=")rawliteral" + savedSSID[1] + R"rawliteral(" placeholder="ชื่อ Wi-Fi สำรอง 1 (เช่น ฮอตสปอตเครื่องสำรอง)">
-      <div class="pw-wrap">
-        <input type="password" id="pass2" name="pass2" value=")rawliteral" + savedPass[1] + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi สำรอง 1">
-        <button type="button" class="pw-eye" onclick="togglePw('pass2', this)" aria-label="แสดงหรือซ่อนรหัสผ่าน Wi-Fi สำรอง 1">👁️</button>
-      </div>
-      <input type="text" name="ssid3" value=")rawliteral" + savedSSID[2] + R"rawliteral(" placeholder="ชื่อ Wi-Fi สำรอง 2 (เช่น Pocket Wi-Fi)" style="margin-top:10px;">
-      <div class="pw-wrap">
-        <input type="password" id="pass3" name="pass3" value=")rawliteral" + savedPass[2] + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi สำรอง 2">
-        <button type="button" class="pw-eye" onclick="togglePw('pass3', this)" aria-label="แสดงหรือซ่อนรหัสผ่าน Wi-Fi สำรอง 2">👁️</button>
-      </div>
-    </div>
-
-    <div class="box-sec">
-      <label for="relay" style="margin-top:0;">3. โหมดคุยสดไร้สัมผัส (Cloud Relay 2B — Gemini Live API):</label>
-      <input type="text" id="relay" name="relay" value=")rawliteral" + savedRelayUrl + R"rawliteral(" placeholder="wss://your-seespeak-relay.onrender.com/ws/seespeak">
+      <label for="relay" style="margin-top:0;">🗣️ โหมดคุยสดไร้สัมผัส (Cloud Relay — Singapore Ultra-Fast):</label>
+      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://your-your-seespeak-relay.onrender.com/ws/seespeak">
       <div class="check-row">
         <input type="checkbox" id="live_on" name="live_on" value="1" )rawliteral" + String(handsFreeEnabled ? "checked" : "") + R"rawliteral(>
-        <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติ (พูดถามได้เลยไม่ต้องกดปุ่ม)</label>
+        <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อเปิดเครื่อง</label>
       </div>
-      <label for="ngate" style="font-size:0.95rem;margin-top:10px;">ระดับตัดเสียงรบกวนในฮอลล์แข่ง (Noise Gate RMS: 300=เงียบ, 800=ฮอลล์ดัง):</label>
+      <label for="ngate" style="font-size:0.93rem;margin-top:10px;">ความไวไมโครโฟน (Noise Gate: 350=ห้องเงียบ, 420=ทั่วไป, 750=ฮอลล์ดัง):</label>
       <input type="number" id="ngate" name="ngate" min="200" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(">
     </div>
 
     <div class="box-sec">
-      <label for="vol" style="margin-top:0;">4. ระดับความดังลำโพงเสียงพูด:</label>
+      <label for="vol" style="margin-top:0;">🔊 ระดับความดังลำโพงเสียงพูด:</label>
       <div class="vol-grid">
         <button type="button" id="bL" class="vol-preset" onclick="setVol(12)">🔈 เบา (12)</button>
         <button type="button" id="bM" class="vol-preset" onclick="setVol(18)">🔉 ปานกลาง (18)</button>
@@ -962,11 +1087,29 @@ String buildSetupHtmlPage() {
       <input type="range" id="vol" name="vol" min="6" max="21" value=")rawliteral" + volStr + R"rawliteral(" style="width:100%;" oninput="syncVol(this.value)" onchange="fetch('/set_vol?vol='+this.value).catch(function(){})">
     </div>
 
-    <label for="apikey">5. Gemini API Key (สำหรับโหมดปุ่มกดสำรอง 5 โหมด):</label>
+    <div class="box-sec">
+      <div class="sec-top">
+        <label style="margin:0;">📷 เช็กภาพกล้องสดจากแว่น (ไม่ต้องลงโค้ดใหม่)</label>
+        <button type="button" class="btn-mini" onclick="testCam()">📸 ถ่ายดูภาพ</button>
+      </div>
+      <div class="cam-wrap"><img id="camImg" alt="ภาพทดสอบจากกล้อง"></div>
+    </div>
+
+    <label for="apikey">🔑 Gemini API Key (สำหรับโหมดปุ่มกดสำรองเมื่อพักคุยสด):</label>
     <input type="text" id="apikey" name="apikey" placeholder="เว้นว่างไว้หากใช้คีย์เดิม">
     <div class="hint">สถานะคีย์ปัจจุบัน: )rawliteral" + maskedKey + R"rawliteral(</div>
 
-    <button type="submit" class="btn-save">✅ บันทึกและเริ่มใช้งาน SeeSpeak V3</button>
+    <div class="box-sec">
+      <label style="margin-top:0;">💡 ปุ่มกดเดียว V3.8 (จำง่ายขึ้น!):</label>
+      <ul class="guide-list">
+        <li><b>พูดถามได้เลย:</b> ถามสิ่งตรงหน้า, อ่านป้าย, นับเงิน, <b>“แบตเหลือเท่าไหร่”</b>, <b>“กี่โมงแล้ว”</b></li>
+        <li><b>กดค้าง (~1 วิ):</b> เปิด / พัก โหมดคุยสดไร้สัมผัส</li>
+        <li><b>กด 1 / 2 / 3 ครั้ง:</b> อ่านข้อความ (หรือหยุดเสียง) / อธิบายวัตถุ / นับธนบัตร</li>
+        <li><b>กด 4 ครั้ง:</b> เข้าหน้าตั้งค่า SeeSpeak-Setup นี้</li>
+      </ul>
+    </div>
+
+    <button type="submit" class="btn-save">✅ บันทึกและรีสตาร์ทเชื่อมต่อทันที</button>
   </form>
 </main>
 <script>
@@ -975,12 +1118,74 @@ function togglePw(id, btn){
   if(el.type==='password'){el.type='text';btn.innerText='🙈';}
   else{el.type='password';btn.innerText='👁️';}
 }
+function pickSlot(slot, btn){
+  var ssid = btn.getAttribute('data-ssid') || '';
+  var inp = document.getElementById('ssid'+slot);
+  var pw  = document.getElementById('pass'+slot);
+  inp.value = ssid;
+  inp.classList.add('flash-ok');
+  setTimeout(function(){ inp.classList.remove('flash-ok'); }, 900);
+  inp.scrollIntoView({behavior:'smooth', block:'center'});
+  pw.focus();
+}
+function renderNets(arr){
+  var box = document.getElementById('wifiList');
+  var hint = document.getElementById('scanHint');
+  box.innerHTML = '';
+  if(!arr || !arr.length){
+    hint.textContent = 'ไม่พบเครือข่าย 2.4 GHz รอบข้าง (กดสแกนใหม่ หรือพิมพ์ชื่อเองด้านล่าง)';
+    return;
+  }
+  hint.textContent = 'พบ ' + arr.length + ' เครือข่าย — กดปุ่มเพื่อใส่ช่อง หลัก / สำรอง 1 / สำรอง 2 ทันที:';
+  arr.forEach(function(n){
+    var row = document.createElement('div');
+    row.className = 'net-row';
+    var head = document.createElement('div');
+    head.className = 'net-head';
+    var nm = document.createElement('b');
+    nm.textContent = '📶 ' + n.s;
+    var rs = document.createElement('span');
+    rs.className = 'net-rssi';
+    rs.textContent = n.r + ' dBm';
+    head.appendChild(nm); head.appendChild(rs);
+    var btns = document.createElement('div');
+    btns.className = 'slot-btns';
+    [[1,'sbtn-1','ตั้งเป็นหลัก'],[2,'sbtn-2','ใส่สำรอง 1'],[3,'sbtn-3','ใส่สำรอง 2']].forEach(function(cfg){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sbtn ' + cfg[1];
+      b.textContent = cfg[2];
+      b.setAttribute('data-ssid', n.s);
+      b.onclick = function(){ pickSlot(cfg[0], this); };
+      btns.appendChild(b);
+    });
+    row.appendChild(head); row.appendChild(btns);
+    box.appendChild(row);
+  });
+}
+function scanWifi(){
+  var btn = document.getElementById('scanBtn');
+  btn.disabled = true; btn.textContent = '⏳ กำลังสแกน...';
+  fetch('/scan').then(function(r){ return r.json(); }).then(function(arr){
+    renderNets(arr);
+  }).catch(function(){
+    document.getElementById('scanHint').textContent = 'สแกนไม่สำเร็จ กดสแกนใหม่อีกครั้ง';
+  }).finally(function(){
+    btn.disabled = false; btn.textContent = '🔄 สแกนใหม่';
+  });
+}
+function testCam(){
+  var img = document.getElementById('camImg');
+  img.style.display = 'block';
+  img.src = '/cam_test?t=' + Date.now();
+}
 function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
   document.getElementById('bL').className='vol-preset'+(v<=14?' active':'');
   document.getElementById('bM').className='vol-preset'+(v>14&&v<=19?' active':'');
   document.getElementById('bH').className='vol-preset'+(v>=20?' active':'');}
 function setVol(v){syncVol(v);fetch('/set_vol?vol='+v).catch(function(){});}
-syncVol()rawliteral" + volStr + R"rawliteral();
+syncVol()rawliteral" + volStr + R"rawliteral(;
+scanWifi();
 </script>
 </body></html>
 )rawliteral";
@@ -990,11 +1195,11 @@ syncVol()rawliteral" + volStr + R"rawliteral();
 void startSetupPortal() {
     stopLiveMode();
     inSetupMode = true;
-    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3 ===");
+    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.8 ===");
 
     vibrate(2, 120, 100);
     delay(120);
-    vibrate(1, 400, 0);
+    vibrate(1, 350, 0);
 
     WiFi.disconnect(true);
     WiFi.mode(WIFI_AP_STA);
@@ -1004,6 +1209,18 @@ void startSetupPortal() {
 
     server.on("/", HTTP_GET, []() {
         server.send(200, "text/html; charset=utf-8", buildSetupHtmlPage());
+    });
+    server.on("/scan", HTTP_GET, []() {
+        server.send(200, "application/json; charset=utf-8", buildWifiScanJson());
+    });
+    server.on("/cam_test", HTTP_GET, []() {
+        camera_fb_t* flush = esp_camera_fb_get();
+        if (flush) esp_camera_fb_return(flush);
+        camera_fb_t* fb = esp_camera_fb_get();
+        if (!fb) { server.send(500, "text/plain", "Camera error"); return; }
+        server.sendHeader("Cache-Control", "no-store");
+        server.send_P(200, "image/jpeg", (const char*)fb->buf, fb->len);
+        esp_camera_fb_return(fb);
     });
     server.on("/seespeak.png", HTTP_GET, []() {
         server.sendHeader("Cache-Control", "public, max-age=3600");
@@ -1031,9 +1248,9 @@ void startSetupPortal() {
         server.send(200, "text/html; charset=utf-8",
             "<!DOCTYPE html><html lang='th'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>"
             "<body style='font-family:sans-serif;background:#0F172A;color:#FFF;text-align:center;padding:30px;'>"
-            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3 สำเร็จ!</h2><p>กำลังรีสตาร์ทและเชื่อมต่อภายใน 3 วินาที...</p></body></html>");
-        vibrate(2, 150, 100);
-        delay(1800);
+            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.8 สำเร็จ!</h2><p>กำลังรีสตาร์ทและเชื่อม Wi-Fi หลัก → สำรอง 1 → สำรอง 2...</p></body></html>");
+        vibrate(2, 120, 80);
+        delay(1500);
         ESP.restart();
     });
     server.onNotFound([]() {
@@ -1091,29 +1308,39 @@ bool initCamera() {
         s->set_whitebal(s, 1);
         s->set_awb_gain(s, 1);
         s->set_exposure_ctrl(s, 1);
-        s->set_aec2(s, 1);
+        s->set_gain_ctrl(s, 1);
 
         if (s->id.PID == OV5640_PID) {
             detectedCamName = "OV5640 5MP";
-            Serial.println("[Camera] ปรับจูนโปรไฟล์เฉพาะสำหรับ OV5640 5MP (สีตรงธนบัตร + คมชัด)");
+            Serial.println("[Camera] ปรับจูนโปรไฟล์เฉพาะ OV5640 5MP (ปิด Night Mode AEC2=0 กันภาพสว่างจ้า + สีธนบัตรคมชัด!)");
+            s->set_aec2(s, 0);      // สำคัญมาก! บน OV5640 ถ้าเปิด AEC2=1 คือ Night Mode จะทำให้ภาพในห้องสว่างขาวโพลน!
+            s->set_ae_level(s, -1); // ลดชดเชยแสง 1 ระดับ กันภาพโอเวอร์เวลาส่องไฟ/หน้าต่าง
+            s->set_lenc(s, 1);
             s->set_brightness(s, 0);
             s->set_contrast(s, 1);
             s->set_saturation(s, 1); // สีสดชัดเจนสำหรับแยกธนบัตรไทย (เขียว/ฟ้า/แดง/ม่วง/เทา)
             s->set_sharpness(s, 2);
-            s->set_gainceiling(s, GAINCEILING_4X);
+            s->set_gainceiling(s, GAINCEILING_2X);
         } else if (s->id.PID == OV3660_PID) {
             detectedCamName = "OV3660 3MP";
             Serial.println("[Camera] ปรับจูนโปรไฟล์สำหรับ OV3660 3MP (แก้สีเพี้ยนธนบัตร Saturation=+1)");
+            s->set_aec2(s, 1);
+            s->set_ae_level(s, 0);
             s->set_brightness(s, 0);
             s->set_contrast(s, 1);
-            s->set_saturation(s, 1); // แก้บั๊กเดิม (-2 ทำให้แบงก์ 20 สีเขียวซีดเป็นสีเทาน้ำตาลเหมือนแบงก์ 1000!)
+            s->set_saturation(s, 1);
             s->set_sharpness(s, 2);
             s->set_gainceiling(s, GAINCEILING_4X);
         }
 
-        // พักความละเอียดที่ SVGA (800x600 quality 10) -> ภาพคมชัดกว่า VGA มาก เห็นเลขบนธนบัตรและตัวอักษรชัดขึ้น 2 เท่า!
+        // พักความละเอียดที่ SVGA (800x600 quality 10) -> ภาพคมชัดและเร็ว พร้อมล้างเฟรมแรก 6 เฟรมให้แสง Auto Exposure นิ่ง!
         s->set_framesize(s, FRAMESIZE_SVGA);
         s->set_quality(s, 10);
+        for (int i = 0; i < 6; i++) {
+            camera_fb_t* warm = esp_camera_fb_get();
+            if (warm) esp_camera_fb_return(warm);
+            delay(35);
+        }
     }
     return true;
 }
@@ -1134,7 +1361,8 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
     if (useFlash) {
         digitalWrite(PIN_FLASH_LED, HIGH);
         delay(resized ? 140 : 100);
-        for (int i = 0; i < 2; i++) {
+        // ล้าง 3 เฟรมตอนเปิดแฟลช เพื่อให้ AEC ของ OV5640 ลดแสงลงพอดีไม่ขาวโพลน!
+        for (int i = 0; i < 3; i++) {
             camera_fb_t* flush_fb = esp_camera_fb_get();
             if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
             delay(35);
@@ -1258,6 +1486,23 @@ void cancelLiveAiSpeech(const char* reason) {
     Serial.printf("[Live 2B] %s -> สั่งหยุดเสียง AI และล้างคิวทันที!\n", reason);
 }
 
+void sendLiveBatteryStatus(bool force = false) {
+    if (!liveWsConnected) return;
+    unsigned long now = millis();
+    int pct = getBatteryPercent();
+    if (!force && (now - lastBatTelemetryMs < 45000) && (abs(pct - lastSentBatPct) < 2)) return;
+    uint32_t mv = hasHardwareBatAdc ? readHardwareBatteryMv() : 0;
+    uint8_t pkt[4] = {
+        MSG_ESP_BATTERY_INFO,
+        (uint8_t)constrain(pct, 0, 100),
+        (uint8_t)((mv >> 8) & 0xFF),
+        (uint8_t)(mv & 0xFF)
+    };
+    liveWS.sendBIN(pkt, 4);
+    lastBatTelemetryMs = now;
+    lastSentBatPct = pct;
+}
+
 void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
     switch (type) {
         case WStype_CONNECTED:
@@ -1272,14 +1517,14 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             clearLiveAudioRing();
             liveConnectedMs  = millis();
             liveFailStreak   = 0;
-            liveWS.setReconnectInterval(1500); // เชื่อมใหม่เร็ว 1.5 วินาทีหากสัญญาณสะดุด
-            Serial.println("[Live 2B] เชื่อมต่อ Cloud Relay v3.7 -> Gemini Live API สำเร็จ! พูดถามได้เลยไม่ต้องกดปุ่ม");
+            liveWS.setReconnectInterval(800); // เชื่อมใหม่เร็วสุด 0.8 วิบนโซน Singapore!
+            Serial.println("[Live 2B] เชื่อมต่อ Cloud Relay v3.8 -> Gemini Live API สำเร็จ! พูดถามได้เลย (ถามแบต/เวลาได้ด้วย!)");
             if (!liveAnnouncedConnect) {
                 liveAnnouncedConnect = true;
-                vibrate(1, 90, 0);
+                vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมรับเสียงทันที!
             }
-            // ส่งภาพมุมมองแรก SVGA ขึ้นไปทันทีเพื่อให้ AI เห็นสิ่งตรงหน้าล่วงหน้า
-            sendLiveJpegFrame(false);
+            sendLiveBatteryStatus(true); // อัปเดตแบตจริงขึ้น Relay ทันที
+            sendLiveJpegFrame(false);    // ส่งภาพมุมมองแรก SVGA ขึ้นไปล่วงหน้า
             break;
 
         case WStype_DISCONNECTED: {
@@ -1398,17 +1643,23 @@ void startLiveModeIfConfigured() {
         }
     }
 
+    // แนบค่าแบตจริงใน Query Params ทันทีตอนจับมือเชื่อมต่อ (รู้ค่าแบตตั้งแต่ t = 0 ms!)
+    int initPct = getBatteryPercent();
+    uint32_t initMv = hasHardwareBatAdc ? readHardwareBatteryMv() : 0;
+    String fullPath = path + ((path.indexOf('?') >= 0) ? "&" : "?") + "bat=" + String(initPct);
+    if (initMv > 2000) fullPath += "&mv=" + String(initMv);
+
     if (useSsl) {
-        liveWS.beginSSL(host.c_str(), port, path.c_str());
+        liveWS.beginSSL(host.c_str(), port, fullPath.c_str());
     } else {
-        liveWS.begin(host.c_str(), port, path.c_str());
+        liveWS.begin(host.c_str(), port, fullPath.c_str());
     }
     liveAnnouncedConnect   = false;
     liveExpectedDisconnect = false;
     liveWS.onEvent(onLiveWsEvent);
-    liveWS.setReconnectInterval(1500);
+    liveWS.setReconnectInterval(800);
     liveWS.enableHeartbeat(20000, 15000, 4); // ปิงทุก 20 วิ รอ Pong 15 วิ รองรับ 4G มือถือและไม่ตัดสายง่าย!
-    Serial.printf("[Live 2B] กำลังเชื่อม Relay %s:%u%s\n", host.c_str(), port, path.c_str());
+    Serial.printf("[Live 2B] กำลังเชื่อม Relay ด่วน %s:%u%s\n", host.c_str(), port, fullPath.c_str());
 }
 
 void stopLiveMode() {
@@ -1439,6 +1690,9 @@ void serviceLiveHandsFreeLoop() {
     }
 
     if (!liveWsConnected || !liveMicRunning) return;
+
+    // อัปเดตเปอร์เซ็นต์แบตเตอรี่จริงขึ้น Relay ทุก 45 วินาที (หรือเมื่อลดลง >= 2%)
+    sendLiveBatteryStatus(false);
 
     // 1. อ่านเสียงจากไมค์ PDM: ขณะ AI พูดอ่านทีละ 512 bytes (16ms) เพื่อไม่บล็อก Core 1 นานจนรับแพ็กเก็ตเสียงไม่ทัน!
     static uint8_t audioPacket[1025];
@@ -1569,8 +1823,8 @@ void serviceLiveHandsFreeLoop() {
             liveSpokenBlocks++;
 
             unsigned long silentFor = millis() - liveLastVoiceMs;
-            // ถ่ายภาพสด SVGA คมชัด (สีสมจริง) ซ้อนทับในช่วงเงียบ 150ms เพื่อให้ AI เห็นวัตถุ/ธนบัตรล่าสุดเป๊ะ!
-            if (!liveFrameCapturedForTurn && silentFor >= 150) {
+            // ถ่ายภาพสด SVGA คมชัด ซ้อนทับในช่วงเงียบ 120ms เพื่อให้ AI เห็นวัตถุ/ธนบัตรล่าสุดเป๊ะและตอบไวสุด!
+            if (!liveFrameCapturedForTurn && silentFor >= 120) {
                 liveFrameCapturedForTurn = true;
                 if (millis() - liveLastFrameMs > 250) {
                     sendLiveJpegFrame(false);
@@ -1805,98 +2059,38 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
     processWithGemini(fallbackPrompt);
 }
 
-void handleVoiceQAMode() {
-    lastActivityTime = millis();
-    // 1. Live Push-to-Talk (Zero-Disconnect): กดค้างส่งเสียงสดตรงเข้า Gemini Live ทะลุ Noise Gate + แฟลช XGA ตอนปล่อยปุ่ม!
-    if (handsFreeEnabled && liveWsConnected && liveMicRunning) {
-        if (liveAiSpeaking) {
-            cancelLiveAiSpeech("กดค้างถามใหม่");
-            unsigned long waitStart = millis();
-            while (millis() - waitStart < 40) { liveWS.loop(); delay(5); }
-        }
-        liveUserSpeaking         = false;
-        liveFrameCapturedForTurn = false;
-        liveVoiceHitCount        = 0;
-        preRollFilled            = 0;
-        preRollIdx               = 0;
-
-        vibrate(1, 100, 0);
-        delay(25);
-        // ทิ้งเสียงมอเตอร์สั่น 2 บล็อกก่อนเริ่มส่งเสียงพูดจริง
-        static uint8_t pttPacket[1025];
-        int16_t* samples = (int16_t*)(pttPacket + 1);
-        for (int i = 0; i < 2; i++) livePdmMic.readBytes((char*)samples, 1024);
-
-        unsigned long recStart = millis();
-        size_t totalSentBytes = 0;
-        while (millis() - recStart < MIC_MAX_MS && liveWsConnected) {
-            liveWS.loop();
-            if (digitalRead(PIN_BUTTON) == HIGH) {
-                delay(15);
-                if (digitalRead(PIN_BUTTON) == HIGH) break;
-            }
-            size_t bytesRead = livePdmMic.readBytes((char*)samples, 1024);
-            if (bytesRead >= 256) {
-                processHallAudioBlock(samples, bytesRead / 2);
-                pttPacket[0] = MSG_ESP_AUDIO_PCM;
-                liveWS.sendBIN(pttPacket, bytesRead + 1);
-                totalSentBytes += bytesRead;
-            }
-        }
-        if (totalSentBytes >= 4800 && liveWsConnected) {
-            rtcUsedMah += 1.0f;
-            sendLiveJpegFrame(true); // แชะภาพคมชัดสูง+แฟลช XGA ตรงจังหวะปล่อยปุ่ม!
-            uint8_t endSig[1] = { MSG_ESP_SPEECH_END };
-            liveWS.sendBIN(endSig, 1);
-            liveWS.loop();
-            vibrate(1, 50, 0);
-            Serial.printf("[Live 2B] Push-to-Talk ส่งเสียง %u bytes + ภาพแฟลช XGA สำเร็จ!\n", (unsigned)totalSentBytes);
-            return;
-        }
-        if (liveWsConnected) {
-            // กดสั้นเกินไปจนยังไม่ได้พูดอะไร
-            uint8_t endSig[1] = { MSG_ESP_SPEECH_END };
-            liveWS.sendBIN(endSig, 1);
-            return;
-        }
-    }
-
-    // 2. Auto REST Fallback เมื่อพักโหมด Live หรือ Relay ออฟไลน์
-    bool wasLiveActive = (handsFreeEnabled && savedRelayUrl.length() >= 8);
-    if (wasLiveActive) stopLiveMode();
-    if (!ensureWiFiConnected()) return;
-
-    vibrate(1, 150, 0);
-    String wavBase64 = recordQuestionWavBase64();
-    processWithGemini(PROMPT_MODE_4_QA, wavBase64, true); // ส่งพร้อมความจำบทสนทนา 3 รอบล่าสุด
-}
-
 // ----------------------------------------------------------------------------
-// 15. ตรวจจับการกดปุ่มเดียว (1/2/3/4/5 คลิก และกดค้าง) + โหมด Deep Sleep
+// 15. ตรวจจับการกดปุ่มเดียว V3.8 (กด 1/2/3/4 ครั้ง และกดค้างเพื่อเปิด-ปิดโหมดคุยสด) + Deep Sleep
 // ----------------------------------------------------------------------------
 int readButtonAction() {
     if (digitalRead(PIN_BUTTON) == HIGH) return 0;
 
     unsigned long pressStart = millis();
-    delay(30);
+    delay(25);
     while (digitalRead(PIN_BUTTON) == LOW) {
-        if (millis() - pressStart >= 750) return 4; // กดค้าง -> โหมด 4 Push-to-Talk
+        if (millis() - pressStart >= 750) {
+            // กดค้าง >= 0.75 วิ -> สั่นยืนยันแล้วรอปล่อยปุ่มเพื่อสลับเปิด/พักโหมดคุยสดไร้สัมผัส (ไม่เกิดคลิกซ้อน!)
+            vibrate(1, 110, 0);
+            while (digitalRead(PIN_BUTTON) == LOW) delay(15);
+            delay(60);
+            return 4; // กดค้าง -> เปิด/พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode)
+        }
         delay(10);
     }
 
     int clickCount = 1;
     unsigned long lastRelease = millis();
-    while (millis() - lastRelease < 480) {
+    while (millis() - lastRelease < 360) {
         if (digitalRead(PIN_BUTTON) == LOW) {
-            delay(30);
+            delay(25);
             while (digitalRead(PIN_BUTTON) == LOW) delay(10);
             clickCount++;
             lastRelease = millis();
-            if (clickCount >= 5) return 6; // กด 5 ครั้ง -> เปิด/ปิดโหมดคุยสด Hands-Free
+            if (clickCount >= 4) return 5; // กด 4 ครั้ง -> เข้าหน้าตั้งค่า SeeSpeak-Setup
         }
         delay(10);
     }
-    return (clickCount == 4) ? 5 : clickCount;
+    return clickCount; // 1 = อ่านข้อความ/หยุดเสียง, 2 = อธิบายวัตถุ, 3 = นับธนบัตร
 }
 
 void enterDeepSleep() {
@@ -1913,7 +2107,7 @@ void enterDeepSleep() {
 }
 
 // ----------------------------------------------------------------------------
-// 16. SETUP & LOOP
+// 16. SETUP & LOOP (บูตไวสุด -> เชื่อม Gemini Live Singapore ทันที + สลับ Wi-Fi 1->2->3 อัตโนมัติ!)
 // ----------------------------------------------------------------------------
 void setup() {
     Serial.begin(115200);
@@ -1934,7 +2128,7 @@ void setup() {
     }
 
     bool wokeFromSleep = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0);
-    vibrate(1, 180, 0);
+    vibrate(1, 140, 0);
 
     if (digitalRead(PIN_BUTTON) == LOW) {
         unsigned long releaseWait = millis();
@@ -1946,26 +2140,21 @@ void setup() {
     ensureAudioLibReady();
     bool camOk = initCamera();
 
-    if (connectBestWiFi(6500)) {
+    if (connectBestWiFi(5500)) {
         configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com"); // ซิงค์เวลาให้ TLS WebSocket (wss://) เสถียร
         int batPct = getBatteryPercent();
         if (!camOk) {
             speakThai("ตรวจไม่พบโมดูลกล้อง กรุณาตรวจสอบสายแพกล้องค่ะ");
-        } else if (wokeFromSleep) {
-            vibrate(2, 100, 80);
-            speakThai("ซีสปีคพร้อมใช้งาน แบตเตอรี่คงเหลือ " + String(batPct) + " เปอร์เซ็นต์ค่ะ");
         } else {
-            vibrate(2, 100, 80);
-            String msg = "สวัสดีค่ะ แว่นตาอัจฉริยะซีสปีคพร้อมใช้งาน แบตเตอรี่คงเหลือ " + String(batPct) + " เปอร์เซ็นต์ ";
-            if (handsFreeEnabled && savedRelayUrl.length() >= 8) {
-                msg += "เปิดโหมดคุยสดไร้สัมผัสแล้ว พูดถามได้เลย หรือกดปุ่ม 1 ครั้งอ่านข้อความ 2 ครั้งอธิบายวัตถุ 3 ครั้งนับธนบัตร กดค้างถามตอบค่ะ";
-            } else {
-                msg += "กดปุ่ม 1 ครั้งอ่านข้อความ 2 ครั้งอธิบายวัตถุ 3 ครั้งนับธนบัตร และกดค้างพร้อมพูดเพื่อถามตอบค่ะ";
-            }
+            // คำทักทายสั้นกระชับ (~2.2 วิ) เพื่อให้เชื่อมต่อ Gemini Live ได้ไวที่สุดหลังเปิดเครื่อง!
+            vibrate(2, 70, 60);
+            String msg = wokeFromSleep
+                ? ("ซีสปีคพร้อมแล้วค่ะ แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ค่ะ")
+                : ("ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ พูดถามได้เลยค่ะ");
             speakThai(msg);
         }
         checkBatteryAndWarn();
-        startLiveModeIfConfigured();
+        startLiveModeIfConfigured(); // เชื่อมท่อ Gemini Live Singapore ทันที (สั่นสั้น 2 ทีเมื่อพร้อมคุย!)
     } else {
         startSetupPortal();
     }
@@ -1984,45 +2173,42 @@ void loop() {
     }
 
     if (audio != nullptr) audio->loop();
+    serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
     checkBatteryAndWarn();
 
     int action = readButtonAction();
     if (action == 1) {
         if (liveAiSpeaking) {
-            // กด 1 ครั้งขณะ AI กำลังพูดสด -> สั่งหยุดเสียงและล้างคิวทั้งฝั่งแว่นและเซิร์ฟเวอร์ทันที!
             cancelLiveAiSpeech("กดปุ่ม 1 ครั้ง");
         } else if (millis() - lastAiCancelMs < 900) {
-            // หน่วงกันเผลอกดซ้ำหลังหยุด AI ไม่ให้หลุดไปสั่งโหมด OCR โดยไม่ตั้งใจ
             Serial.println("[Live 2B] ข้ามการกดซ้ำหลังหยุดเสียง AI");
         } else {
-            vibrate(1, 90, 0);
-            delay(140);
+            vibrate(1, 80, 0);
+            delay(100);
             triggerLiveButtonMode(1, PROMPT_MODE_1_OCR);
         }
     } else if (action == 2) {
-        vibrate(2, 90, 70);
-        delay(140);
+        vibrate(2, 80, 60);
+        delay(100);
         triggerLiveButtonMode(2, PROMPT_MODE_2_SCENE);
     } else if (action == 3) {
-        vibrate(3, 90, 70);
-        delay(140);
+        vibrate(3, 80, 60);
+        delay(100);
         triggerLiveButtonMode(3, PROMPT_MODE_3_BANKNOTE);
     } else if (action == 4) {
-        handleVoiceQAMode();
-    } else if (action == 5) {
-        startSetupPortal();
-        return;
-    } else if (action == 6) {
-        // กด 5 ครั้ง: เปิด/ปิด โหมดคุยสดไร้สัมผัส (Hands-Free) ชั่วคราว (สะดวกมากเวลาเดินเข้าโซนเสียงดังในฮอลล์แข่ง)
+        // กดค้าง (~0.75 วิ): เปิด / พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ทันที!
         handsFreeEnabled = !handsFreeEnabled;
         if (handsFreeEnabled) {
-            speakThai("เปิดโหมดคุยสดไร้สัมผัสแล้วค่ะ");
+            speakThai("เปิดโหมดคุยสดแล้ว พูดถามได้เลยค่ะ");
             startLiveModeIfConfigured();
         } else {
             stopLiveMode();
-            speakThai("พักโหมดคุยสดชั่วคราว สามารถใช้งานผ่านปุ่มกดได้ตามปกติค่ะ");
+            speakThai("พักโหมดคุยสดแล้ว กดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติ หรือกดค้างเพื่อเปิดคุยสดใหม่ค่ะ");
         }
+    } else if (action == 5) {
+        startSetupPortal();
+        return;
     }
 
     if (millis() - lastActivityTime > AUTO_SLEEP_TIMEOUT_MS) {

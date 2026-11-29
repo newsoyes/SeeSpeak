@@ -1,19 +1,19 @@
 """
-SeeSpeak V3.7 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro)
-=======================================================================
+SeeSpeak V3.8 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Singapore Ultra-Fast)
+==============================================================================================
 ทำหน้าที่เป็น "ล่ามตัวกลางความเร็วสูง" ระหว่างแว่นตา XIAO ESP32S3 Sense กับ Google Gemini Live API:
+- ถามแบตเตอรี่และเวลาไทยสด ๆ ด้วยเสียง (Live Function Calling: get_battery_status + get_thai_datetime):
+  แว่นส่งค่า % และโวลต์จริงจากขา D3 ผ่าน MSG_ESP_BATTERY_INFO (0x09) + Query Params -> ถาม "แบตเหลือเท่าไหร่แล้ว / กี่โมงแล้ว" ตอบทันทีใน ~0.8 วิ!
 - ล็อกภาษาไทย 100%: ห้ามหลุดตอบภาษาจีน/อังกฤษ และมีตัวกรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (กันลั่นตอบซ้ำตอนเงียบ!)
 - โหมดปุ่มกดผ่าน Gemini Live (MSG_ESP_BUTTON_CMD = 0x08): กดปุ่ม 1/2/3 ครั้ง ส่งภาพคมชัดสูง+แฟลชเข้าท่อ Live เดิมทันที
-  ตอบกลับใน ~0.8-1.2 วินาทีด้วยเสียงผู้หญิงน่ารักคนเดิม (Leda/Laomedeia) โดย **ไม่ตัดสาย Live** และจำบริบทต่อเนื่องได้!
-- Anti-Stutter Audio Engine: Burst 8 แพ็กเก็ตแรก (512ms) ที่ 0ms เพื่อเติม Jitter Buffer บนแว่นทันที + Stateful Resampler
-  ไร้เสียงคลิกระหว่างรอยต่อแพ็กเก็ต + Steady Pacing 1.45x (44ms/64ms) รองรับเน็ตมือถือข้ามโซน Oregon<->ไทย ได้ลื่นไม่กระตุก!
-- Ultra-Fast Auto-Resume (~0.35s) + Proactive goAway Handling: ลอง Resume เฉพาะโมเดลเดิม 1 ครั้ง ถ้าหมดอายุเปิดท่อใหม่ทันที
-  พร้อมฉีดบริบท 3 รอบล่าสุดกลับเข้าไป ไม่เสียเวลาลองโมเดลอื่นและไม่เสียความจำ!
-- แสดง inputAudioTranscription ("ผู้ใช้พูดว่า: ...") และ outputAudioTranscription ใน Render Log เพื่อดีบักได้ชัดเจน
+  ตอบกลับใน ~0.8-1.1 วิ ด้วยเสียงผู้หญิงน่ารักคนเดิม (Leda) โดย **ไม่ตัดสาย Live** และจำบริบทต่อเนื่องได้!
+- Singapore Ultra-Fast Anti-Stutter Audio Engine: Burst 6 แพ็กเก็ตแรก (384ms) ที่ 0ms + Stateful Resampler ไร้คลิก + Steady 48ms/64ms
+- Ultra-Fast Auto-Resume (~0.35s) + Proactive goAway Handling: ไม่ตัดสายแว่นและรักษาความจำบทสนทนาต่อเนื่อง
 """
 
 import asyncio
 import base64
+import datetime
 import json
 import logging
 import os
@@ -31,14 +31,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-app = FastAPI(title="SeeSpeak V3.7 Gemini Live Relay", version="3.7.0")
+app = FastAPI(title="SeeSpeak V3.8 Gemini Live Relay", version="3.8.0")
 
 # ---------------------------------------------------------------------------
 # ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
 # ---------------------------------------------------------------------------
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-# เสียงผู้หญิงน่ารักสดใส: Leda (วัยรุ่นใสๆ), Laomedeia (ร่าเริงน่ารัก), Autonoe (สดใส), Zephyr (นุ่มใส), Aoede (สุภาพอบอุ่น)
-GEMINI_VOICE_NAME = os.getenv("GEMINI_VOICE_NAME", "Laomedeia").strip()
+GEMINI_VOICE_NAME = os.getenv("GEMINI_VOICE_NAME", "Leda").strip()
 
 _env_models = os.getenv("GEMINI_LIVE_MODELS", "").strip()
 if _env_models:
@@ -56,6 +55,12 @@ GEMINI_LIVE_WS_URL = (
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 )
 
+THAI_DAYS = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"]
+THAI_MONTHS = [
+    "", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+    "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
+]
+
 SEESPEAK_SYSTEM_PROMPT = (
     "คุณคือ น้องซีสปีค (SeeSpeak) ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตาสำหรับผู้บกพร่องทางสายตาในประเทศไทย "
     "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตาและได้ยินเสียงคำถามของผู้ใช้งานตลอดเวลา\n"
@@ -64,17 +69,37 @@ SEESPEAK_SYSTEM_PROMPT = (
     "(ยกเว้นอ่านชื่อยี่ห้อหรือข้อความภาษาอังกฤษที่ปรากฏบนป้าย/สินค้าแล้วอธิบายเป็นภาษาไทย) "
     "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส อ่อนโยน ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ\n"
     "2. [ห้ามตอบมั่วจากเสียงรบกวน] หากเสียงที่ส่งเข้ามาเป็นเพียงเสียงรบกวน เสียงพัดลม เสียงกระแทก หรือไม่มีคำพูดภาษาไทยที่ฟังเข้าใจได้ "
-    "ห้ามเดาเป็นภาษาอื่น และห้ามตอบคำถามเดิมซ้ำ ให้ตอบสั้นๆ เป็นภาษาไทยเพียงคำเดียวว่า 'เมื่อกี้ฟังไม่ชัด รบกวนพูดอีกครั้งนะคะ'\n"
-    "3. [การตรวจสอบธนบัตรไทยอย่างแม่นยำ] เมื่อผู้ใช้ถามเรื่องเงินหรือธนบัตรไทย ต้องสังเกต 'ตัวเลขอารบิกและเลขไทย' บนธนบัตรเป็นอันดับแรกเสมอ "
+    "ห้ามเดาเป็นภาษาอื่น และห้ามตอบคำถามเดิมซ้ำ ให้ตอบสั้นๆ เป็นภาษาไทยว่า 'เมื่อกี้ฟังไม่ชัด รบกวนพูดอีกครั้งนะคะ'\n"
+    "3. [เช็กแบตเตอรี่และเวลาไทยสด ๆ] หากผู้ใช้ถามว่าแบตเตอรี่เหลือกี่เปอร์เซ็นต์ แบตเหลือเท่าไหร่ หรือต้องชาร์จหรือยัง "
+    "ให้เรียกใช้ฟังก์ชัน get_battery_status เสมอแล้วตอบตัวเลขเปอร์เซ็นต์แบตเตอรี่จริงให้ชัดเจนทันที "
+    "และหากผู้ใช้ถามเวลาหรือวันที่ ให้เรียกใช้ฟังก์ชัน get_thai_datetime เสมอเพื่อบอกเวลาประเทศไทยที่ถูกต้องแม่นยำ\n"
+    "4. [การตรวจสอบธนบัตรไทยอย่างแม่นยำ] เมื่อผู้ใช้ถามเรื่องเงินหรือธนบัตรไทย ต้องสังเกต 'ตัวเลขอารบิกและเลขไทย' บนธนบัตรเป็นอันดับแรกเสมอ "
     "(20/๒๐ = สีเขียว, 50/๕๐ = สีฟ้า, 100/๑๐๐ = สีแดง, 500/๕๐๐ = สีม่วง, 1000/๑๐๐๐ = สีเทาน้ำตาล) "
-    "ห้ามเดาว่าเป็นแบงก์พันหากไม่เห็นเลข 1000 หรือ ๑๐๐๐ ชัดเจน หากแสงมืดหรือภาพไม่ชัดให้บอกตามตรงว่าเห็นไม่ชัดและแนะนำให้ขยับธนบัตรหรือกดปุ่ม 3 ครั้งเปิดแฟลช "
+    "ห้ามเดาว่าเป็นแบงก์พันหากไม่เห็นเลข 1000 หรือ ๑๐๐๐ ชัดเจน หากภาพมืดหรือสว่างจ้าไม่ชัดให้บอกตามตรงและแนะนำให้ขยับธนบัตรหรือกดปุ่ม 3 ครั้ง "
     "และเมื่อมั่นใจมูลค่าแล้ว ให้พูดสรุป 'ยอดเงินรวมทั้งหมด' ขึ้นเป็นคำแรกเสมอ\n"
-    "4. [บอกตำแหน่งและทิศทาง] หากผู้ใช้ถามเรื่องสี สิ่งของ หรือสภาพแวดล้อมตรงหน้า ให้ตอบตรงประเด็นทันที "
+    "5. [บอกตำแหน่งและทิศทาง] หากผู้ใช้ถามเรื่องสี สิ่งของ หรือสภาพแวดล้อมตรงหน้า ให้ตอบตรงประเด็นทันที "
     "พร้อมระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ\n"
-    "5. [การอ่านข้อความ] หากผู้ใช้ขอให้อ่านข้อความ ป้าย ฉลากยา ราคา หรือบัตร ให้อ่านเฉพาะข้อความที่มองเห็นจริงชัดเจน "
+    "6. [การอ่านข้อความ] หากผู้ใช้ขอให้อ่านข้อความ ป้าย ฉลากยา ราคา หรือบัตร ให้อ่านเฉพาะข้อความที่มองเห็นจริงชัดเจน "
     "ห้ามแต่งเติมชื่อหรือตัวเลขเองหากภาพเบลอ\n"
-    "6. [ความจำต่อเนื่อง] จดจำบริบทของบทสนทนาก่อนหน้าเสมอ เพื่อให้ผู้ใช้ถามต่อเนื่องได้ทันที"
+    "7. [ความจำต่อเนื่อง] จดจำบริบทของบทสนทนาก่อนหน้าเสมอ เพื่อให้ผู้ใช้ถามต่อเนื่องได้ทันที"
 )
+
+LIVE_TOOLS_DECLARATION = [
+    {
+        "functionDeclarations": [
+            {
+                "name": "get_battery_status",
+                "description": "อ่านเปอร์เซ็นต์แบตเตอรี่ แรงดันไฟฟ้า (โวลต์) และสถานะแบตจริงล่าสุดจากแว่นตา SeeSpeak",
+                "parameters": {"type": "OBJECT", "properties": {}},
+            },
+            {
+                "name": "get_thai_datetime",
+                "description": "อ่านวัน วันที่ และเวลาปัจจุบันของประเทศไทย (UTC+7)",
+                "parameters": {"type": "OBJECT", "properties": {}},
+            },
+        ]
+    }
+]
 
 BUTTON_MODE_PROMPTS = {
     1: (
@@ -93,37 +118,41 @@ BUTTON_MODE_PROMPTS = {
     ),
 }
 
-# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.7)
-MSG_ESP_AUDIO_PCM   = 0x01  # ESP32 -> Relay: 16kHz 16-bit mono PCM audio
-MSG_ESP_JPEG_CHUNK  = 0x02  # ESP32 -> Relay: JPEG frame chunk (intermediate)
-MSG_ESP_JPEG_END    = 0x04  # ESP32 -> Relay: JPEG frame final chunk (live video + cache latest JPEG)
-MSG_ESP_SPEECH_END  = 0x05  # ESP32 -> Relay: User paused speaking -> send explicit activityEnd
-MSG_ESP_CANCEL_AI   = 0x06  # ESP32 -> Relay: User interrupted ("หยุด/พอ") or tapped button -> stop AI audio immediately
-MSG_ESP_BUTTON_CMD  = 0x08  # ESP32 -> Relay: Button mode trigger [0x08, mode_id (1=OCR, 2=Scene, 3=Banknote)] using latest high-res JPEG
+# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.8)
+MSG_ESP_AUDIO_PCM    = 0x01  # ESP32 -> Relay: 16kHz 16-bit mono PCM audio
+MSG_ESP_JPEG_CHUNK   = 0x02  # ESP32 -> Relay: JPEG frame chunk (intermediate)
+MSG_ESP_JPEG_END     = 0x04  # ESP32 -> Relay: JPEG frame final chunk (live video + cache latest JPEG)
+MSG_ESP_SPEECH_END   = 0x05  # ESP32 -> Relay: User paused speaking -> send explicit activityEnd
+MSG_ESP_CANCEL_AI    = 0x06  # ESP32 -> Relay: User interrupted ("หยุด/พอ") or tapped button -> stop AI audio immediately
+MSG_ESP_BUTTON_CMD   = 0x08  # ESP32 -> Relay: Button mode trigger [0x08, mode_id (1=OCR, 2=Scene, 3=Banknote)]
+MSG_ESP_BATTERY_INFO = 0x09  # ESP32 -> Relay: Real-time battery telemetry [0x09, pct, mv_hi, mv_lo]
 
-MSG_AI_AUDIO_PCM    = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
-MSG_AI_SPEAK_START  = 0x11  # Relay -> ESP32: AI starts speaking
-MSG_AI_SPEAK_END    = 0x12  # Relay -> ESP32: AI finished or cancelled speaking
+MSG_AI_AUDIO_PCM     = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
+MSG_AI_SPEAK_START   = 0x11  # Relay -> ESP32: AI starts speaking
+MSG_AI_SPEAK_END     = 0x12  # Relay -> ESP32: AI finished or cancelled speaking
 
 OUTBOUND_PCM_CHUNK_BYTES = 2048  # 64 ms @ 16kHz 16-bit mono
-BURST_CHUNKS_ZERO_DELAY  = 8     # 8 แพ็กเก็ตแรก (512 ms) ส่งทันที 0 ms เพื่อเติม Jitter Buffer บนแว่นทันที!
-STEADY_PACING_SEC        = 0.044 # แพ็กเก็ตถัดไปส่งที่ 44 ms ต่อ 64 ms (1.45x real-time) ลื่นไม่กระตุกแม้ผ่าน 4G ข้ามโซน!
+BURST_CHUNKS_ZERO_DELAY  = 6     # 6 แพ็กเก็ตแรก (384 ms) ส่งทันที 0 ms เพื่อเติม Jitter Buffer บนแว่นทันที!
+STEADY_PACING_SEC        = 0.048 # แพ็กเก็ตถัดไปส่งที่ 48 ms ต่อ 64 ms (1.33x real-time) ลื่นและจบคำตอบไวขึ้นบนโซน Singapore!
 
-# เกณฑ์กรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (ป้องกันการส่งเสียงคลิก/พัดลมสั้นๆ ไปบังคับให้ Gemini ตอบมั่ว!)
-MIN_TURN_AUDIO_BYTES     = 4800  # อย่างน้อย 150 ms @ 16kHz 16-bit mono
-MIN_TURN_PEAK_RMS        = 320.0 # อย่างน้อยต้องมีพลังเสียงพูดจริงในเทิร์นนั้น
+# เกณฑ์กรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (ป้องกันเสียงคลิก/พัดลมสั้นๆ ลั่นตอบมั่ว!)
+MIN_TURN_AUDIO_BYTES     = 4096  # อย่างน้อย 128 ms @ 16kHz 16-bit mono
+MIN_TURN_PEAK_RMS        = 300.0 # อย่างน้อยต้องมีพลังเสียงพูดจริงในเทิร์นนั้น
 
-# สถานะล่าสุดสำหรับดูใน /health เพื่อช่วยดีบักได้ทันที
+# สถานะล่าสุดสำหรับดูใน /health (ดูเปอร์เซ็นต์แบตสดจากมือถือได้เลย!)
 runtime_state = {
     "last_active_model": None,
     "last_error": None,
     "hint": None,
     "last_user_transcript": None,
     "last_ai_reply": None,
+    "last_battery_pct": None,
+    "last_battery_v": None,
     "api_key_prefix": (GEMINI_API_KEY[:6] + "...") if len(GEMINI_API_KEY) >= 6 else "",
     "sessions_served": 0,
     "images_forwarded": 0,
     "button_cmds_handled": 0,
+    "tool_calls_handled": 0,
     "turns_completed": 0,
     "noise_turns_dropped": 0,
     "cancels_handled": 0,
@@ -138,7 +167,7 @@ class StatefulDownsampler24to16:
 
     def __init__(self):
         self._prev_sample: Optional[float] = None
-        self._phase: float = 0.0  # ตำแหน่งเศษทศนิยม (step = 1.5 samples of 24k per 1 sample of 16k)
+        self._phase: float = 0.0
 
     def reset(self):
         self._prev_sample = None
@@ -159,7 +188,6 @@ class StatefulDownsampler24to16:
             buf = cur
             offset = 0.0
 
-        # ดัชนีที่ต้องสุ่มค่าใน buf ด้วยสเต็ป 1.5 (24000 / 16000)
         start_pos = offset + self._phase
         max_pos = float(buf.size - 1)
         if start_pos > max_pos:
@@ -191,6 +219,46 @@ def calc_pcm16_rms(pcm_bytes: bytes) -> float:
     return float(np.sqrt(np.mean(arr * arr)))
 
 
+def format_thai_datetime() -> dict:
+    tz_th = datetime.timezone(datetime.timedelta(hours=7))
+    now = datetime.datetime.now(tz_th)
+    day_th = THAI_DAYS[now.weekday()]
+    month_th = THAI_MONTHS[now.month]
+    year_be = now.year + 543
+    return {
+        "day_of_week": f"วัน{day_th}",
+        "date_thai": f"{now.day} {month_th} พ.ศ. {year_be}",
+        "time_24h": f"{now.hour:02d}:{now.minute:02d} น.",
+        "summary_thai": f"วัน{day_th}ที่ {now.day} {month_th} {year_be} เวลา {now.hour} นาฬิกา {now.minute} นาที",
+    }
+
+
+def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict:
+    if bat_pct is None:
+        return {
+            "available": False,
+            "summary_thai": "ยังไม่ได้รับค่าแบตเตอรี่จากแว่นตาในขณะนี้",
+        }
+    v = round((bat_mv or 0) / 1000.0, 2) if bat_mv else None
+    if bat_pct >= 80:
+        level_th = "แบตเตอรี่เต็มพร้อมใช้งานได้ยาวนาน"
+    elif bat_pct >= 40:
+        level_th = "แบตเตอรี่อยู่ในระดับปกติ"
+    elif bat_pct >= 20:
+        level_th = "แบตเตอรี่เริ่มเหลือน้อย ควรเตรียมชาร์จเร็วๆ นี้"
+    else:
+        level_th = "แบตเตอรี่ใกล้หมดมาก กรุณาเสียบชาร์จทันที"
+    res = {
+        "available": True,
+        "battery_percent": bat_pct,
+        "status_thai": level_th,
+        "summary_thai": f"แบตเตอรี่คงเหลือ {bat_pct} เปอร์เซ็นต์ ({level_th})",
+    }
+    if v and v > 2.5:
+        res["voltage_v"] = v
+    return res
+
+
 async def connect_gemini_live(
     api_key: str,
     resume_handle: Optional[str] = None,
@@ -205,7 +273,6 @@ async def connect_gemini_live(
     if memory_summary and not resume_handle:
         system_text += f"\n\n[สรุปบทสนทนาล่าสุดก่อนต่อท่อใหม่ เพื่อรักษาความต่อเนื่อง:\n{memory_summary}]"
 
-    # จัดลำดับการลองแบบฉลาด: ลอง resume handle กับโมเดลเดิมแค่ 1 ครั้ง (ไม่เสียเวลา 2 วิไปลอง handle ตายกับอีก 3 โมเดล!)
     attempts = []
     if resume_handle and preferred_model:
         attempts.append((preferred_model, resume_handle))
@@ -246,6 +313,7 @@ async def connect_gemini_live(
                 "systemInstruction": {
                     "parts": [{"text": system_text}],
                 },
+                "tools": LIVE_TOOLS_DECLARATION,
                 "realtimeInputConfig": {
                     "automaticActivityDetection": {
                         "disabled": True,
@@ -293,11 +361,15 @@ async def health_check():
     return JSONResponse(
         {
             "status": "ok",
-            "version": "3.7.0",
-            "service": "SeeSpeak V3.7 Gemini Live Relay (2B Pro)",
+            "version": "3.8.0",
+            "service": "SeeSpeak V3.8 Gemini Live Relay (2B Pro — Singapore Ultra-Fast)",
             "api_key_configured": bool(GEMINI_API_KEY),
             "voice": GEMINI_VOICE_NAME,
             "models": LIVE_MODEL_CANDIDATES,
+            "battery": {
+                "percent": runtime_state["last_battery_pct"],
+                "voltage_v": runtime_state["last_battery_v"],
+            },
             "runtime": runtime_state,
         }
     )
@@ -345,8 +417,22 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         await esp_ws.close(code=1008, reason="Missing GEMINI_API_KEY")
         return
 
+    # อ่านค่าแบตตั้งต้นจาก Query Params หากแว่นส่งมาตอนเชื่อมต่อ (?bat=92&mv=4120)
+    init_bat_pct: Optional[int] = None
+    init_bat_mv: Optional[int] = None
+    try:
+        if "bat" in esp_ws.query_params:
+            init_bat_pct = max(0, min(100, int(esp_ws.query_params["bat"])))
+            runtime_state["last_battery_pct"] = init_bat_pct
+        if "mv" in esp_ws.query_params:
+            init_bat_mv = int(esp_ws.query_params["mv"])
+            if init_bat_mv > 2000:
+                runtime_state["last_battery_v"] = round(init_bat_mv / 1000.0, 2)
+    except Exception:
+        pass
+
     runtime_state["sessions_served"] += 1
-    logger.info("แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s) -> กำลังเปิดท่อ Gemini Live...", esp_ws.client)
+    logger.info("แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%) -> กำลังเปิดท่อ Gemini Live...", esp_ws.client, init_bat_pct)
 
     try:
         initial_ws, active_model = await connect_gemini_live(api_key)
@@ -364,11 +450,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         "model": active_model,
         "handle": None,
         "go_away_pending": False,
+        "bat_pct": init_bat_pct,
+        "bat_mv": init_bat_mv,
     }
     esp_closed = asyncio.Event()
     jpeg_buffer = bytearray()
     latest_jpeg_b64: str = ""
-    recent_history: list[str] = []  # เก็บสรุป 3 รอบล่าสุดไว้ฉีดคืนหากต้องเปิดท่อ Gemini ใหม่
+    recent_history: list[str] = []
     downsampler = StatefulDownsampler24to16()
 
     ai_is_speaking = False
@@ -379,8 +467,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     gemini_send_lock = asyncio.Lock()
     gemini_reconnect_lock = asyncio.Lock()
-
-    # คิวส่งเสียงขนาดใหญ่ (~160 วินาที @ 16kHz) รองรับคำตอบยาวๆ โดยไม่ล้น
     outbound_q: asyncio.Queue[bytes] = asyncio.Queue(maxsize=2500)
 
     def drain_outbound_queue():
@@ -397,7 +483,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return "\n".join(recent_history[-4:])
 
     async def reconnect_upstream(reason: str) -> bool:
-        """ต่อท่อ Gemini Live ใหม่เงียบๆ ภายใน ~0.35s โดยไม่ตัดสายแว่น ESP32 และรักษาความจำเดิม"""
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal turn_audio_bytes, turn_peak_rms
         async with gemini_reconnect_lock:
@@ -435,7 +520,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     return True
                 except Exception as exc:
                     logger.warning("ลองต่อท่อ Gemini ใหม่ครั้งที่ %d ไม่สำเร็จ: %s", attempt + 1, exc)
-                    await asyncio.sleep(0.35)
+                    await asyncio.sleep(0.3)
             return False
 
     async def send_gemini_json(payload: dict) -> bool:
@@ -451,7 +536,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 return False
 
     async def esp_to_gemini():
-        """รับเสียง PCM ดิบ, ภาพ JPEG, คำสั่งปุ่มกด (0x08), และสัญญาณหยุดพูด (0x06) จากแว่น ESP32-S3"""
+        """รับเสียง PCM ดิบ, ภาพ JPEG, คำสั่งปุ่มกด (0x08), ค่าแบตเตอรี่สด (0x09), และสัญญาณหยุดพูด (0x06)"""
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal latest_jpeg_b64, turn_audio_bytes, turn_peak_rms
         try:
@@ -474,6 +559,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     runtime_state["cancels_handled"] += 1
                     logger.info("ได้รับคำสั่งหยุดเสียง AI (0x06) -> ล้างคิวทิ้ง %d แพ็กเก็ตทันที!", drained)
                     await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
+
+                elif opcode == MSG_ESP_BATTERY_INFO and len(payload) >= 3:
+                    pct = max(0, min(100, int(payload[0])))
+                    mv = (int(payload[1]) << 8) | int(payload[2])
+                    session["bat_pct"] = pct
+                    session["bat_mv"] = mv
+                    runtime_state["last_battery_pct"] = pct
+                    if mv > 2000:
+                        runtime_state["last_battery_v"] = round(mv / 1000.0, 2)
+                    logger.info("อัปเดตแบตเตอรี่สดจากแว่น: %d%% (%.2f V)", pct, mv / 1000.0)
 
                 elif opcode == MSG_ESP_AUDIO_PCM and payload:
                     blk_rms = calc_pcm16_rms(payload)
@@ -525,7 +620,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     mode_id = payload[0]
                     prompt_text = BUTTON_MODE_PROMPTS.get(mode_id)
                     if prompt_text and latest_jpeg_b64:
-                        # ล้างเสียงเก่าค้างท่อและปิด activity หากยังเปิดค้าง
                         drain_outbound_queue()
                         downsampler.reset()
                         if user_activity_open:
@@ -579,7 +673,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             drop_current_turn_audio = False
                             await send_gemini_json({"realtimeInput": {"activityEnd": {}}})
                         else:
-                            # เสียงสั้น/เบาเกินไป -> ปิด activity แล้วทิ้งเสียงตอบหลอนของเทิร์นนี้ (ไม่ให้พูดซ้ำ/หลุดภาษาอื่น!)
                             runtime_state["noise_turns_dropped"] += 1
                             drop_current_turn_audio = True
                             await send_gemini_json({"realtimeInput": {"activityEnd": {}}})
@@ -594,7 +687,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def gemini_to_queue():
-        """อ่านข้อมูลจาก Gemini Live API เต็มความเร็ว พร้อม Auto-Resume อัตโนมัติและจับ goAway ล่วงหน้า"""
+        """อ่านข้อมูล + Function Call (แบต/เวลาไทย) จาก Gemini Live API เต็มความเร็ว"""
         nonlocal ai_is_speaking, drop_current_turn_audio
         current_user_parts = []
         current_reply_parts = []
@@ -613,7 +706,27 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         raw_msg = raw_msg.decode("utf-8", errors="ignore")
                     packet = json.loads(raw_msg)
 
-                    # จับสัญญาณ goAway จาก Google เพื่อรีเฟรชท่อล่วงหน้าตอนว่างแบบไม่มีวันหลุด!
+                    # จัดการ Function Call แบบเรียลไทม์ (0.001 ms): เช็กแบตสด & เวลาประเทศไทย!
+                    if "toolCall" in packet:
+                        calls = packet["toolCall"].get("functionCalls", [])
+                        if calls:
+                            responses = []
+                            for fc in calls:
+                                fn_name = fc.get("name", "")
+                                fc_id = fc.get("id", "")
+                                runtime_state["tool_calls_handled"] += 1
+                                if fn_name == "get_battery_status":
+                                    result = format_battery_status(session["bat_pct"], session["bat_mv"])
+                                    logger.info("ToolCall get_battery_status -> %s", result.get("summary_thai"))
+                                elif fn_name == "get_thai_datetime":
+                                    result = format_thai_datetime()
+                                    logger.info("ToolCall get_thai_datetime -> %s", result.get("summary_thai"))
+                                else:
+                                    result = {"error": f"unknown tool {fn_name}"}
+                                responses.append({"id": fc_id, "name": fn_name, "response": result})
+                            await send_gemini_json({"toolResponse": {"functionResponses": responses}})
+                        continue
+
                     if "goAway" in packet:
                         runtime_state["go_aways_handled"] += 1
                         session["go_away_pending"] = True
@@ -675,7 +788,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             if len(recent_history) > 6:
                                 del recent_history[:-6]
 
-                        runtime_state["turns_completed"] += 1
+                        if ai_is_speaking or reply_text or user_text:
+                            runtime_state["turns_completed"] += 1
                         was_dropped = drop_current_turn_audio
                         drop_current_turn_audio = False
                         downsampler.reset()
@@ -708,7 +822,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     break
 
     async def queue_to_esp():
-        """ส่งเสียงลงแว่น: 8 แพ็กเก็ตแรก (512ms) ส่งทันที 0ms แล้วคุมที่ 1.45x (44ms/64ms) ป้องกันเสียงกระตุกข้ามโซน!"""
+        """ส่งเสียงลงแว่น: 6 แพ็กเก็ตแรก (384ms) ส่งทันที 0ms แล้วคุมที่ 1.33x (48ms/64ms) ลื่นและจบไว!"""
         turn_chunks = 0
         try:
             while not esp_closed.is_set():
