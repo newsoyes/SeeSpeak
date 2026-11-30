@@ -132,6 +132,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_ESP_BUTTON_CMD   0x08  // สั่งโหมดปุ่มกด (1=OCR, 2=Scene, 3=Banknote) ผ่านท่อ Live เดิมแบบไม่ตัดสาย!
 #define MSG_ESP_BATTERY_INFO 0x09  // ส่งค่า % และแรงดันแบตเตอรี่จริงจากขา D3 ขึ้น Relay เพื่อให้ถามแบตด้วยเสียงสดได้!
 #define MSG_ESP_WELCOME      0x0A  // สั่งพูดบทต้อนรับเปิดเครื่องครบทุกฟังก์ชันด้วยเสียงจริง Gemini Live (ไม่ซ้ำตอนเน็ตหลุดแล้วต่อใหม่!)
+#define MSG_ESP_KEEPALIVE    0x0B  // ส่ง Keepalive 1 ไบต์ทุก 18 วิ กัน 4G ฮอตสปอตและ Render Proxy ตัดสายตอนเงียบ!
 
 #define MSG_AI_AUDIO_PCM     0x10
 #define MSG_AI_SPEAK_START   0x11
@@ -190,6 +191,9 @@ uint8_t       pendingGreetMode       = 0;     // 1=บูตเต็ม(คุ�
 unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render ตื่นสูงสุด 28 วิ ก่อนสลับไป TTS สำรอง
 const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 28000;
 String        cachedWifiScanJson     = "[]";  // เก็บรายชื่อ Wi-Fi 2.4 GHz ที่สแกนได้ก่อนเปิด SoftAP เพื่อแสดงทันที 0 ms!
+unsigned long lastLiveKeepaliveMs    = 0;     // จับเวลาส่ง Keepalive 18 วิ
+bool          needLiveHardRecover    = false; // รีเซ็ต Wi-Fi/TLS สะอาดอัตโนมัติเมื่อต่อ Relay ไม่ติด 3 รอบติด!
+unsigned long lastHardRecoverMs      = 0;
 
 // สถานะโหมดคุยสด (2B Live Streaming)
 bool liveWsConnected                  = false;
@@ -887,22 +891,25 @@ bool tryConnectSingleWiFi(const String& ssid, const String& pass, unsigned long 
     return false;
 }
 
-bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 5500) {
+bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 6500) {
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(false); // ปิด AutoReconnect ตัวเก่าที่ติดลูปอยู่แต่ SSID เดิม เพื่อควบคุมการสลับ 1->2->3 เอง!
 
     const char* slotNames[3] = { " Wi-Fi หลัก", " Wi-Fi สำรอง 1", " Wi-Fi สำรอง 2" };
 
-    // 1. ยึด Wi-Fi หลัก (สล็อต 1) เป็นอันดับแรกทันที โดยไม่เสียเวลารอสแกน -> บูตไวสุด!
+    // 1. ยึด Wi-Fi หลัก (สล็อต 1) เป็นอันดับแรกทันที ให้เวลาฮอตสปอตมือถือจับมือสูงสุด 6.5 วิ!
     if (savedSSID[0].length() > 0) {
-        if (tryConnectSingleWiFi(savedSSID[0], savedPass[0], min(perNetworkTimeoutMs, 4500UL), slotNames[0])) {
+        if (tryConnectSingleWiFi(savedSSID[0], savedPass[0], max(perNetworkTimeoutMs, 6500UL), slotNames[0])) {
             return true;
         }
     }
 
-    // ถ้าไม่มี Wi-Fi สำรองเลย ไม่ต้องเสียเวลาสแกน
-    if (savedSSID[1].length() == 0 && savedSSID[2].length() == 0) {
+    // ถ้าไม่มี Wi-Fi สำรองเลย หรือชื่อซ้ำกับอันหลักทั้งหมด ไม่ต้องเสียเวลาสแกน
+    bool hasDistinctBackup =
+        (savedSSID[1].length() > 0 && savedSSID[1] != savedSSID[0]) ||
+        (savedSSID[2].length() > 0 && savedSSID[2] != savedSSID[0]);
+    if (!hasDistinctBackup) {
         return false;
     }
 
@@ -913,10 +920,14 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 5500) {
     Serial.printf("[Wi-Fi] Wi-Fi หลักไม่ติด -> สแกนพบรอบข้าง %d เครือข่าย กำลังเช็กสำรอง 1 และ 2...\n", foundCount);
 
     bool tried[3] = { true, false, false };
-    // ลองเชื่อมสำรองที่ตรวจพบในอากาศตามลำดับความสำคัญ: สำรอง 1 -> สำรอง 2
+    // ลองเชื่อมสำรองที่ตรวจพบในอากาศตามลำดับความสำคัญ: สำรอง 1 -> สำรอง 2 (ข้ามชื่อที่ซ้ำกับช่องก่อนหน้า)
     if (foundCount > 0) {
         for (int slot = 1; slot < 3; slot++) {
             if (savedSSID[slot].length() == 0) continue;
+            if (savedSSID[slot] == savedSSID[0] || (slot == 2 && savedSSID[2] == savedSSID[1])) {
+                tried[slot] = true;
+                continue;
+            }
             bool visible = false;
             for (int i = 0; i < foundCount; i++) {
                 if (WiFi.SSID(i) == savedSSID[slot]) {
@@ -935,10 +946,10 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 5500) {
     }
     WiFi.scanDelete();
 
-    // 3. เผื่อฮอตสปอตสำรอง 1/2 ซ่อนชื่อ หรือเพิ่งเปิดขึ้นมาหลังสแกน -> ลองยิงตรงให้ครบทุกสล็อต!
+    // 3. เผื่อฮอตสปอตสำรอง 1/2 ซ่อนชื่อ หรือเพิ่งเปิดขึ้นมาหลังสแกน -> ลองยิงตรงให้ครบทุกสล็อตที่ไม่ซ้ำ!
     for (int slot = 1; slot < 3; slot++) {
         if (!tried[slot] && savedSSID[slot].length() > 0) {
-            if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], 4500, slotNames[slot])) {
+            if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], 5500, slotNames[slot])) {
                 return true;
             }
         }
@@ -1558,9 +1569,9 @@ bool initCamera() {
         }
         applyCameraTuning(s);
 
-        // พักความละเอียดที่ SVGA (800x600 quality 10) -> ภาพคมชัดและเร็ว พร้อมล้างเฟรมแรก 6 เฟรมให้แสง Auto Exposure นิ่ง!
-        s->set_framesize(s, FRAMESIZE_SVGA);
-        s->set_quality(s, 10);
+        // พักความละเอียดที่ VGA (640x480 quality 13 ~12-15 KB) -> อัปโหลดไว 2.5x บนฮอตสปอตมือถือไม่ค้าง! (ปุ่มกด 1-3 สลับเป็น XGA อัตโนมัติ)
+        s->set_framesize(s, FRAMESIZE_VGA);
+        s->set_quality(s, 13);
         for (int i = 0; i < 6; i++) {
             camera_fb_t* warm = esp_camera_fb_get();
             if (warm) esp_camera_fb_return(warm);
@@ -1574,8 +1585,8 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
     sensor_t* s = esp_camera_sensor_get();
     bool resized = false;
     if (s != nullptr) {
-        framesize_t target = highResMode ? targetHighRes : FRAMESIZE_SVGA;
-        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 12 : 10) : 10;
+        framesize_t target = highResMode ? targetHighRes : FRAMESIZE_VGA;
+        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 12 : 10) : 13;
         if (s->status.framesize != target) {
             s->set_framesize(s, target);
             resized = true;
@@ -1658,7 +1669,7 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
     if (!liveWsConnected) return false;
     camera_fb_t* fb = highResWithFlash
         ? captureSmartPhoto(true, true, FRAMESIZE_XGA)   // โหมดปุ่มกด: เปิดแฟลช + XGA (1024x768) คมกริบ!
-        : captureSmartPhoto(false, false, FRAMESIZE_SVGA); // โหมดคุยสด: SVGA (800x600) คมชัดและเร็ว!
+        : captureSmartPhoto(false, false, FRAMESIZE_VGA); // โหมดคุยสด: VGA (640x480 ~12-15KB) อัปไว 2.5x บน 4G ไม่หลุดง่าย!
     if (!fb || fb->len < 2000) {
         if (fb) esp_camera_fb_return(fb);
         return false;
@@ -1677,15 +1688,15 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
         sent += chunkLen;
     }
     Serial.printf("[Live 2B] ส่งภาพ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : "สด SVGA",
+                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : "สด VGA",
                   detectedCamName.c_str(), fb->len);
     esp_camera_fb_return(fb);
 
-    // หลังส่งภาพ XGA โหมดปุ่มกด ให้สลับกล้องพักที่ SVGA ทันทีเพื่อประหยัดบัส PSRAM
+    // หลังส่งภาพ XGA โหมดปุ่มกด ให้สลับกล้องพักที่ VGA ทันทีเพื่อประหยัดบัส PSRAM
     if (highResWithFlash) {
         if (sensor_t* s = esp_camera_sensor_get()) {
-            s->set_framesize(s, FRAMESIZE_SVGA);
-            s->set_quality(s, 10);
+            s->set_framesize(s, FRAMESIZE_VGA);
+            s->set_quality(s, 13);
         }
     }
     liveLastFrameMs = millis();
@@ -1740,17 +1751,19 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             liveBargeHitCount       = 0;
             liveEchoPeakRms         = 0.0f;
             clearLiveAudioRing();
-            liveConnectedMs  = millis();
-            liveFailStreak   = 0;
-            liveWS.setReconnectInterval(800); // เชื่อมใหม่เร็วสุด 0.8 วิบนโซน Singapore!
-            Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9.2 -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s)\n",
-                          savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก");
+            liveConnectedMs      = millis();
+            lastLiveKeepaliveMs  = millis();
+            liveFailStreak       = 0;
+            needLiveHardRecover  = false;
+            liveWS.setReconnectInterval(1200); // เชื่อมใหม่เร็วสุด 1.2 วิบนโซน Singapore!
+            Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9.3 -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+                          savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
             if (!liveAnnouncedConnect) {
                 liveAnnouncedConnect = true;
                 vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมใช้งานทันที!
             }
             sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
-            sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก SVGA ขึ้นไปล่วงหน้า
+            sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก VGA ขึ้นไปล่วงหน้า
             if (!liveBootGreeted && pendingGreetMode > 0) {
                 liveBootGreeted = true;
                 liveBootConnectStartMs = 0;
@@ -1778,7 +1791,8 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             } else if (wasStable) {
                 liveFailStreak = 0;
                 liveWS.setReconnectInterval(1500);
-                Serial.println("[Live 2B] การเชื่อมต่อ Relay หลุด (กำลังลองต่อใหม่อัตโนมัติใน 1.5 วิ...)");
+                Serial.printf("[Live 2B] การเชื่อมต่อ Relay หลุด (RSSI=%d, Heap=%u -> ลองต่อใหม่ใน 1.5 วิ...)\n",
+                              WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
             } else {
                 liveFailStreak++;
                 // ระหว่างรอ Render Free Tier ตื่นหลังเปิดเครื่อง (ภายใน 28 วิแรก) -> ลองต่อซ้ำถี่ทุก 1.5 วิ เพื่อให้ได้เสียงต้อนรับ Gemini Live แน่นอน!
@@ -1787,12 +1801,20 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 if (waitingBootWake) {
                     liveWS.setReconnectInterval(1500);
                     Serial.printf("[Live 2B] รอเซิร์ฟเวอร์ Render สิงคโปร์ตื่น (ลองครั้งที่ %d -> เชื่อมซ้ำใน 1.5 วิ)...\n", liveFailStreak);
+                } else if (liveFailStreak >= 3 && (millis() - lastHardRecoverMs > 25000)) {
+                    // หากต่อ Relay ไม่ติด 3 รอบติด -> รีเซ็ต Wi-Fi/TLS สะอาดหรือสลับไป Wi-Fi สำรองอัตโนมัติ (แก้หลุดค้างยาว 100%!)
+                    needLiveHardRecover = true;
+                    liveWS.setReconnectInterval(5000);
+                    Serial.printf("[Live 2B] ต่อ Relay ไม่ติด %d รอบ (RSSI=%d, Heap=%u) -> รีเซ็ตท่อ Wi-Fi/TLS อัตโนมัติ!\n",
+                                  liveFailStreak, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
                 } else if (liveFailStreak >= 5) {
-                    liveWS.setReconnectInterval(15000);
-                    Serial.println("[Live 2B] เชื่อมต่อ Relay ไม่สำเร็จต่อเนื่อง -> ตรวจ GEMINI_API_KEY บน Render.com (/test-key) พักรอ 15 วิ...");
+                    liveWS.setReconnectInterval(12000);
+                    Serial.printf("[Live 2B] เชื่อมต่อ Relay ไม่สำเร็จต่อเนื่อง (RSSI=%d, Heap=%u) พักรอ 12 วิ...\n",
+                                  WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
                 } else {
                     liveWS.setReconnectInterval(1500);
-                    Serial.println("[Live 2B] การเชื่อมต่อ Relay หลุด (กำลังลองต่อใหม่อัตโนมัติใน 1.5 วิ...)");
+                    Serial.printf("[Live 2B] การเชื่อมต่อ Relay หลุดครั้งที่ %d (RSSI=%d, Heap=%u -> ลองต่อใหม่ใน 1.5 วิ...)\n",
+                                  liveFailStreak, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
                 }
             }
             break;
@@ -1914,6 +1936,11 @@ void startLiveModeIfConfigured() {
                     + "&voice=" + savedVoice;
     if (initMv > 2000) fullPath += "&mv=" + String(initMv);
 
+    // ปิดท่อเดิมให้สะอาดก่อนทุกครั้ง ป้องกัน WiFiClientSecure รั่ว 40KB SRAM!
+    liveExpectedDisconnect = true;
+    liveWS.disconnect();
+    delay(30);
+
     if (useSsl) {
         liveWS.beginSSL(host.c_str(), port, fullPath.c_str());
     } else {
@@ -1922,10 +1949,11 @@ void startLiveModeIfConfigured() {
     liveAnnouncedConnect   = false;
     liveExpectedDisconnect = false;
     liveFailStreak         = 0;
+    needLiveHardRecover    = false;
     liveWS.onEvent(onLiveWsEvent);
     liveWS.setReconnectInterval(1500);
-    liveWS.enableHeartbeat(20000, 15000, 4); // ปิงทุก 20 วิ รอ Pong 15 วิ รองรับ 4G มือถือและไม่ตัดสายง่าย!
-    Serial.printf("[Live 2B] กำลังเชื่อม Relay ด่วน %s:%u%s\n", host.c_str(), port, fullPath.c_str());
+    liveWS.enableHeartbeat(15000, 12000, 3); // ปิงทุก 15 วิ รอ Pong 12 วิ ตรวจจับสายค้างไวและไม่หลุดง่ายบน 4G!
+    Serial.printf("[Live 2B] กำลังเชื่อม Relay ด่วน %s:%u%s (Heap=%u)\n", host.c_str(), port, fullPath.c_str(), (unsigned)ESP.getFreeHeap());
 }
 
 void stopLiveMode() {
@@ -1960,6 +1988,13 @@ void serviceLiveHandsFreeLoop() {
 
     // อัปเดตเปอร์เซ็นต์แบตเตอรี่จริงขึ้น Relay ทุก 45 วินาที (หรือเมื่อลดลง >= 2%)
     sendLiveBatteryStatus(false);
+
+    // ส่ง Keepalive 1 ไบต์ทุก 18 วินาทีตอนเงียบ เพื่อกันฮอตสปอต 4G และ Render Proxy ตัดสาย!
+    if (!liveAiSpeaking && !liveUserSpeaking && (millis() - lastLiveKeepaliveMs >= 18000)) {
+        uint8_t ka[1] = { MSG_ESP_KEEPALIVE };
+        liveWS.sendBIN(ka, 1);
+        lastLiveKeepaliveMs = millis();
+    }
 
     // เปิดหรือปิดไมค์ PDM ตามสถานะ handsFreeEnabled (หากพักไมค์อยู่จะไม่รับเสียงคนพูด แต่ยังตอบปุ่ม 1-3 ด้วยเสียง Gemini Live!)
     ensureLiveMicState();
@@ -2232,10 +2267,10 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
 
     String base64Image = base64::encode(fb->buf, fb->len);
     esp_camera_fb_return(fb);
-    // สลับกล้องพักไว้ที่ SVGA คมชัด (ประหยัดบัส PSRAM และพร้อมสำหรับ Live ทันที)
+    // สลับกล้องพักไว้ที่ VGA (ประหยัดบัส PSRAM และพร้อมสำหรับ Live ทันที)
     if (sensor_t* s = esp_camera_sensor_get()) {
-        s->set_framesize(s, FRAMESIZE_SVGA);
-        s->set_quality(s, 10);
+        s->set_framesize(s, FRAMESIZE_VGA);
+        s->set_quality(s, 13);
     }
 
     String fullPrompt = String(modePrompt);
@@ -2411,7 +2446,7 @@ void setup() {
     ensureAudioLibReady();
     bool camOk = initCamera();
 
-    if (connectBestWiFi(5500)) {
+    if (connectBestWiFi(6500)) {
         configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com"); // ซิงค์เวลาให้ TLS WebSocket (wss://) เสถียร
         delay(250); // รอ DHCP/DNS นิ่งเล็กน้อยเพื่อให้เชื่อม TLS ครั้งแรกติดทันที
         int batPct = getBatteryPercent();
@@ -2459,6 +2494,18 @@ void loop() {
     if (audio != nullptr) audio->loop();
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
+
+    // Auto-Heal: หากท่อ Relay หลุดและต่อไม่ติด 3 รอบติด (เช่น ฮอตสปอต 4G ค้าง NAT) -> รีเซ็ต Wi-Fi/สลับสำรอง + เปิดท่อ TLS ใหม่สะอาด!
+    if (needLiveHardRecover && !liveWsConnected && savedRelayUrl.length() >= 8) {
+        needLiveHardRecover = false;
+        lastHardRecoverMs   = millis();
+        Serial.println("[Auto-Heal] กำลังรีเฟรช Wi-Fi (หลัก -> สำรอง 1 -> สำรอง 2) และเปิดท่อ Gemini Live ใหม่สะอาด...");
+        stopLiveMode();
+        if (connectBestWiFi(6000)) {
+            delay(250);
+            startLiveModeIfConfigured();
+        }
+    }
 
     // เฉพาะกรณีที่รอเชื่อม Relay เกิน 28 วินาทีแล้ว (เซิร์ฟเวอร์ขัดข้อง/ออฟไลน์จริง ๆ) -> จึงค่อยพูดบทแนะนำสำรองผ่าน TTS 1 ครั้ง!
     if (!liveBootGreeted && pendingGreetMode > 0 && !liveWsConnected &&

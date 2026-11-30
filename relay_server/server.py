@@ -34,7 +34,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.2")
+app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.3")
 
 # ---------------------------------------------------------------------------
 # ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
@@ -52,7 +52,6 @@ else:
         "models/gemini-3.8-live",
         "models/gemini-3.1-flash-live-preview",
         "models/gemini-2.5-flash-native-audio-latest",
-        "models/gemini-2.5-flash-native-audio-preview-12-25",
     ]
 
 GEMINI_LIVE_WS_URL = (
@@ -70,9 +69,10 @@ SEESPEAK_SYSTEM_PROMPT = (
     "คุณคือ น้องซีสปีค (SeeSpeak) ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตาสำหรับผู้บกพร่องทางสายตาในประเทศไทย "
     "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตาและได้ยินเสียงคำถามของผู้ใช้งานตลอดเวลา\n"
     "กฎเหล็กที่ต้องปฏิบัติตามอย่างเคร่งครัด 100%:\n"
-    "1. [กฎภาษาเด็ดขาด] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้น 100% ทุกกรณี ห้ามพูดภาษาจีน ภาษาอังกฤษ หรือภาษาอื่นโดยเด็ดขาด! "
+    "1. [กฎภาษาและล็อกเสียงพูดเด็ดขาด] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้น 100% ทุกกรณี ห้ามพูดภาษาจีน ภาษาอังกฤษ หรือภาษาอื่นโดยเด็ดขาด! "
     "(ยกเว้นอ่านชื่อยี่ห้อหรือข้อความภาษาอังกฤษที่ปรากฏบนป้าย/สินค้าแล้วอธิบายเป็นภาษาไทย) "
-    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส อ่อนโยน ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ\n"
+    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส โทนเสียงใสสม่ำเสมอทุกคำตอบ กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ "
+    "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งานโดยเด็ดขาด!\n"
     "2. [ห้ามตอบมั่วจากเสียงรบกวน] หากเสียงที่ส่งเข้ามาเป็นเพียงเสียงรบกวน เสียงพัดลม เสียงกระแทก หรือไม่มีคำพูดภาษาไทยที่ฟังเข้าใจได้ "
     "ห้ามเดาเป็นภาษาอื่น และห้ามตอบคำถามเดิมซ้ำ ให้ตอบสั้นๆ เป็นภาษาไทยว่า 'เมื่อกี้ฟังไม่ชัด รบกวนพูดอีกครั้งนะคะ'\n"
     "3. [เช็กแบตเตอรี่และเวลาไทยสด ๆ] หากผู้ใช้ถามว่าแบตเตอรี่เหลือกี่เปอร์เซ็นต์ แบตเหลือเท่าไหร่ หรือต้องชาร์จหรือยัง "
@@ -131,11 +131,16 @@ MSG_ESP_SPEECH_END   = 0x05  # ESP32 -> Relay: User paused speaking -> send expl
 MSG_ESP_CANCEL_AI    = 0x06  # ESP32 -> Relay: User interrupted ("หยุด/พอ") or tapped button -> stop AI audio immediately
 MSG_ESP_BUTTON_CMD   = 0x08  # ESP32 -> Relay: Button mode trigger [0x08, mode_id (1=OCR, 2=Scene, 3=Banknote)]
 MSG_ESP_BATTERY_INFO = 0x09  # ESP32 -> Relay: Real-time battery telemetry [0x09, pct, mv_hi, mv_lo]
-MSG_ESP_WELCOME      = 0x0A  # ESP32 -> Relay: Native Gemini Live boot welcome [0x0A, mode (1=full guide, 2=wake)]
+MSG_ESP_WELCOME      = 0x0A  # ESP32 -> Relay: Native Gemini Live boot welcome [0x0A, mode (1=full guide, 2=wake, 3=pause, 4=btn-boot)]
+MSG_ESP_KEEPALIVE    = 0x0B  # ESP32 -> Relay: 1-byte keepalive ping (ป้องกัน 4G NAT / Render Proxy ตัดสายตอนเงียบ!)
 
 MSG_AI_AUDIO_PCM     = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
 MSG_AI_SPEAK_START   = 0x11  # Relay -> ESP32: AI starts speaking
 MSG_AI_SPEAK_END     = 0x12  # Relay -> ESP32: AI finished or cancelled speaking
+
+# รีเฟรชท่อ Gemini Live เงียบ ๆ ทุก 6 รอบเสียงพูดสด (โดยคงความจำ 4 รอบล่าสุดและไม่ตัดสายแว่น)
+# ป้องกันอาการ Native Audio Voice Drift ที่คุยกับผู้พูดเสียงทุ้มนาน ๆ แล้วเสียง AI ไหลกลายเป็นเสียงผู้ชาย!
+MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
 
 OUTBOUND_PCM_CHUNK_BYTES = 2048  # 64 ms @ 16kHz 16-bit mono
 BURST_CHUNKS_ZERO_DELAY  = 6     # 6 แพ็กเก็ตแรก (384 ms) ส่งทันที 0 ms เพื่อเติม Jitter Buffer บนแว่นทันที!
@@ -323,7 +328,8 @@ async def connect_gemini_live(
             system_text
             .replace("ผู้ช่วยสาวน้อยอัจฉริยะ", "ผู้ช่วยหนุ่มอัจฉริยะ")
             .replace(
-                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส อ่อนโยน ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ",
+                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส โทนเสียงใสสม่ำเสมอทุกคำตอบ กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ "
+                "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งานโดยเด็ดขาด!",
                 "ใช้น้ำเสียงผู้ชายสุภาพ เป็นกันเอง สดใส ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ครับ หรือ นะครับ",
             )
             .replace("รบกวนพูดอีกครั้งนะคะ", "รบกวนพูดอีกครั้งนะครับ")
@@ -420,7 +426,7 @@ async def health_check():
     return JSONResponse(
         {
             "status": "ok",
-            "version": "3.9.2",
+            "version": "3.9.3",
             "service": "SeeSpeak V3.9 Gemini Live Relay (Voice Picker + Native Live Welcome)",
             "api_key_configured": bool(GEMINI_API_KEY),
             "voice": GEMINI_VOICE_NAME,
@@ -566,14 +572,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     pass
                 session["ws"] = None
             session["go_away_pending"] = False
-            logger.warning("ท่อ Gemini รีเฟรช (%s) -> กำลังต่อใหม่อัตโนมัติแบบไม่ตัดสายแว่น...", reason)
-            for attempt in range(3):
+            session["handle"] = None  # ล้าง handle เก่าเสมอ เพื่อให้ Google ล็อก prebuiltVoiceConfig (เสียงผู้หญิง) ใหม่สะอาด 100%!
+            logger.warning("ท่อ Gemini รีเฟรช (%s) -> กำลังเปิดท่อใหม่พร้อมล็อกเสียง %s แบบไม่ตัดสายแว่น...", reason, session["voice"])
+            backoffs = (0.3, 0.7, 1.5, 2.5, 3.5)
+            for attempt, delay_s in enumerate(backoffs):
                 if esp_closed.is_set():
                     return False
                 try:
                     new_ws, new_model = await connect_gemini_live(
                         api_key,
-                        resume_handle=session["handle"],
+                        resume_handle=None,  # ไม่ใช้ resume_handle เพื่อกันอาการ Voice Drift กลายเป็นเสียงผู้ชาย!
                         preferred_model=session["model"],
                         memory_summary=build_memory_summary(),
                         voice_name=session["voice"],
@@ -587,11 +595,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_peak_rms = 0.0
                     downsampler.reset()
                     runtime_state["upstream_resumes"] += 1
-                    logger.info("ต่อท่อ Gemini ใหม่สำเร็จแบบไร้รอยต่อ (%s)!", new_model)
+                    logger.info("ต่อท่อ Gemini ใหม่สำเร็จแบบไร้รอยต่อ (%s, เสียง %s)!", new_model, session["voice"])
                     return True
                 except Exception as exc:
-                    logger.warning("ลองต่อท่อ Gemini ใหม่ครั้งที่ %d ไม่สำเร็จ: %s", attempt + 1, exc)
-                    await asyncio.sleep(0.3)
+                    logger.warning("ลองต่อท่อ Gemini ใหม่ครั้งที่ %d/%d ไม่สำเร็จ: %s", attempt + 1, len(backoffs), exc)
+                    await asyncio.sleep(delay_s)
             return False
 
     async def send_gemini_json(payload: dict) -> bool:
@@ -621,6 +629,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                 opcode = data[0]
                 payload = data[1:]
+
+                if opcode == MSG_ESP_KEEPALIVE:
+                    continue
 
                 if opcode == MSG_ESP_CANCEL_AI:
                     drained = drain_outbound_queue()
@@ -789,12 +800,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         nonlocal ai_is_speaking, drop_current_turn_audio
         current_user_parts = []
         current_reply_parts = []
+        voice_turns_on_pipe = 0
+        voice_anchor_refresh_due = False
         while not esp_closed.is_set():
             ws = session["ws"]
             if ws is None:
                 ok = await reconnect_upstream("no active upstream")
                 if not ok:
                     break
+                voice_turns_on_pipe = 0
+                voice_anchor_refresh_due = False
                 continue
             try:
                 async for raw_msg in ws:
@@ -888,6 +903,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                         if ai_is_speaking or reply_text or user_text:
                             runtime_state["turns_completed"] += 1
+                            if user_text:
+                                voice_turns_on_pipe += 1
+                                if voice_turns_on_pipe >= MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH:
+                                    voice_anchor_refresh_due = True
                         was_dropped = drop_current_turn_audio
                         drop_current_turn_audio = False
                         downsampler.reset()
@@ -897,14 +916,21 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         else:
                             ai_is_speaking = False
 
-                        if session["go_away_pending"] and not user_activity_open:
+                        if (session["go_away_pending"] or voice_anchor_refresh_due) and not user_activity_open:
                             break
 
                 if not esp_closed.is_set():
                     if ai_is_speaking:
                         ai_is_speaking = False
                         await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
-                    reason = "proactive goAway refresh" if session["go_away_pending"] else "upstream closed cleanly"
+                    if voice_anchor_refresh_due:
+                        reason = f"proactive voice-anchor refresh after {voice_turns_on_pipe} voice turns"
+                    elif session["go_away_pending"]:
+                        reason = "proactive goAway refresh"
+                    else:
+                        reason = "upstream closed cleanly"
+                    voice_turns_on_pipe = 0
+                    voice_anchor_refresh_due = False
                     ok = await reconnect_upstream(reason)
                     if not ok:
                         break
@@ -915,6 +941,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if ai_is_speaking:
                     ai_is_speaking = False
                     await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
+                voice_turns_on_pipe = 0
+                voice_anchor_refresh_due = False
                 ok = await reconnect_upstream(str(exc))
                 if not ok:
                     break
