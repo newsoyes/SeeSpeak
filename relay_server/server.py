@@ -1,12 +1,15 @@
 """
-SeeSpeak V3.8 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Singapore Ultra-Fast)
+SeeSpeak V3.9 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Singapore Ultra-Fast)
 ==============================================================================================
 ทำหน้าที่เป็น "ล่ามตัวกลางความเร็วสูง" ระหว่างแว่นตา XIAO ESP32S3 Sense กับ Google Gemini Live API:
+- เลือกเสียงผู้ช่วยจากหน้า SeeSpeak-Setup (?voice=Leda/Laomedeia/Aoede/Zephyr/Puck) พร้อมปรับคำลงท้าย ค่ะ/ครับ อัตโนมัติ!
+- บทพูดต้อนรับและแนะนำวิธีใช้ครบทุกฟังก์ชันตอนเปิดเครื่องผ่านเสียงจริงของ Gemini Live (MSG_ESP_WELCOME = 0x0A):
+  พูดไว ชัดเจน น่ารักเป็นธรรมชาติ ไม่มีเสียงหุ่นยนต์ และไม่พูดซ้ำเมื่อเน็ตต่อใหม่!
 - ถามแบตเตอรี่และเวลาไทยสด ๆ ด้วยเสียง (Live Function Calling: get_battery_status + get_thai_datetime):
   แว่นส่งค่า % และโวลต์จริงจากขา D3 ผ่าน MSG_ESP_BATTERY_INFO (0x09) + Query Params -> ถาม "แบตเหลือเท่าไหร่แล้ว / กี่โมงแล้ว" ตอบทันทีใน ~0.8 วิ!
 - ล็อกภาษาไทย 100%: ห้ามหลุดตอบภาษาจีน/อังกฤษ และมีตัวกรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (กันลั่นตอบซ้ำตอนเงียบ!)
 - โหมดปุ่มกดผ่าน Gemini Live (MSG_ESP_BUTTON_CMD = 0x08): กดปุ่ม 1/2/3 ครั้ง ส่งภาพคมชัดสูง+แฟลชเข้าท่อ Live เดิมทันที
-  ตอบกลับใน ~0.8-1.1 วิ ด้วยเสียงผู้หญิงน่ารักคนเดิม (Leda) โดย **ไม่ตัดสาย Live** และจำบริบทต่อเนื่องได้!
+  ตอบกลับใน ~0.8-1.1 วิ ด้วยเสียงผู้ช่วยคนเดิม โดย **ไม่ตัดสาย Live** และจำบริบทต่อเนื่องได้!
 - Singapore Ultra-Fast Anti-Stutter Audio Engine: Burst 6 แพ็กเก็ตแรก (384ms) ที่ 0ms + Stateful Resampler ไร้คลิก + Steady 48ms/64ms
 - Ultra-Fast Auto-Resume (~0.35s) + Proactive goAway Handling: ไม่ตัดสายแว่นและรักษาความจำบทสนทนาต่อเนื่อง
 """
@@ -31,13 +34,15 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-app = FastAPI(title="SeeSpeak V3.8 Gemini Live Relay", version="3.8.0")
+app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.0")
 
 # ---------------------------------------------------------------------------
 # ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
 # ---------------------------------------------------------------------------
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_VOICE_NAME = os.getenv("GEMINI_VOICE_NAME", "Leda").strip()
+ALLOWED_VOICES = {"Leda", "Laomedeia", "Aoede", "Zephyr", "Puck", "Autonoe", "Kore", "Fenrir"}
+MALE_VOICES = {"Puck", "Fenrir"}
 
 _env_models = os.getenv("GEMINI_LIVE_MODELS", "").strip()
 if _env_models:
@@ -118,7 +123,7 @@ BUTTON_MODE_PROMPTS = {
     ),
 }
 
-# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.8)
+# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.9)
 MSG_ESP_AUDIO_PCM    = 0x01  # ESP32 -> Relay: 16kHz 16-bit mono PCM audio
 MSG_ESP_JPEG_CHUNK   = 0x02  # ESP32 -> Relay: JPEG frame chunk (intermediate)
 MSG_ESP_JPEG_END     = 0x04  # ESP32 -> Relay: JPEG frame final chunk (live video + cache latest JPEG)
@@ -126,6 +131,7 @@ MSG_ESP_SPEECH_END   = 0x05  # ESP32 -> Relay: User paused speaking -> send expl
 MSG_ESP_CANCEL_AI    = 0x06  # ESP32 -> Relay: User interrupted ("หยุด/พอ") or tapped button -> stop AI audio immediately
 MSG_ESP_BUTTON_CMD   = 0x08  # ESP32 -> Relay: Button mode trigger [0x08, mode_id (1=OCR, 2=Scene, 3=Banknote)]
 MSG_ESP_BATTERY_INFO = 0x09  # ESP32 -> Relay: Real-time battery telemetry [0x09, pct, mv_hi, mv_lo]
+MSG_ESP_WELCOME      = 0x0A  # ESP32 -> Relay: Native Gemini Live boot welcome [0x0A, mode (1=full guide, 2=wake)]
 
 MSG_AI_AUDIO_PCM     = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
 MSG_AI_SPEAK_START   = 0x11  # Relay -> ESP32: AI starts speaking
@@ -142,6 +148,7 @@ MIN_TURN_PEAK_RMS        = 300.0 # อย่างน้อยต้องมี
 # สถานะล่าสุดสำหรับดูใน /health (ดูเปอร์เซ็นต์แบตสดจากมือถือได้เลย!)
 runtime_state = {
     "last_active_model": None,
+    "last_voice": GEMINI_VOICE_NAME,
     "last_error": None,
     "hint": None,
     "last_user_transcript": None,
@@ -152,6 +159,7 @@ runtime_state = {
     "sessions_served": 0,
     "images_forwarded": 0,
     "button_cmds_handled": 0,
+    "welcomes_spoken": 0,
     "tool_calls_handled": 0,
     "turns_completed": 0,
     "noise_turns_dropped": 0,
@@ -259,17 +267,56 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
     return res
 
 
+def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> str:
+    """สร้างบทพูดต้อนรับเปิดเครื่องและแนะนำทุกฟังก์ชัน ให้ Gemini Live พูดด้วยเสียงจริงที่ไวและเป็นธรรมชาติ"""
+    is_male = voice_name in MALE_VOICES
+    p = "ครับ" if is_male else "ค่ะ"
+    pe = "ครับ" if is_male else "คะ"
+    bat_str = f" แบตเตอรี่คงเหลือ {bat_pct} เปอร์เซ็นต์" if (bat_pct is not None) else ""
+    if mode == 2:
+        script = f"ซีสปีคพร้อมใช้งานแล้ว{p}{bat_str} พูดถามสิ่งตรงหน้าได้เลยนะ{pe}"
+    else:
+        script = (
+            f"สวัสดี{p} แว่นตาอัจฉริยะซีสปีคพร้อมใช้งาน{bat_str}{p} "
+            f"ตอนนี้เปิดโหมดคุยสดไร้สัมผัสแล้ว สามารถพูดถามสิ่งตรงหน้า ถามเวลา หรือถามแบตได้เลย{p} "
+            f"หรือใช้ปุ่มลัดดังนี้{p} "
+            f"กด 1 ครั้ง อ่านข้อความหรือหยุดเสียง, "
+            f"กด 2 ครั้ง อธิบายวัตถุตรงหน้า, "
+            f"กด 3 ครั้ง นับธนบัตรและเหรียญไทย, "
+            f"กด 4 ครั้ง เปิดหน้าตั้งค่าไวไฟ เสียง และกล้อง, "
+            f"และกดค้าง เพื่อเปิดหรือพักโหมดคุยสด{p} "
+            f"มีอะไรให้ช่วยถามได้เลยนะ{pe}"
+        )
+    return (
+        "จงพูดทักทายเปิดเครื่องเป็นภาษาไทยด้วยน้ำเสียงสดใส ชัดเจน เป็นธรรมชาติ จังหวะกระชับไม่ช้าเกินไป "
+        "ตามข้อความต่อไปนี้ให้ครบทุกฟังก์ชัน ห้ามข้ามฟังก์ชันใดและห้ามพูดภาษาอื่น:\n"
+        + script
+    )
+
+
 async def connect_gemini_live(
     api_key: str,
     resume_handle: Optional[str] = None,
     preferred_model: Optional[str] = None,
     memory_summary: str = "",
+    voice_name: Optional[str] = None,
 ):
     """เชื่อมต่อ Gemini Live API แบบเร็วสุด: ถ้า resume โมเดลเดิมไม่ผ่าน ให้เปิดท่อใหม่โมเดลหลักทันทีใน ~0.35s"""
     last_error: Optional[Exception] = None
     url = f"{GEMINI_LIVE_WS_URL}?key={api_key}"
+    chosen_voice = voice_name if (voice_name in ALLOWED_VOICES) else GEMINI_VOICE_NAME
 
     system_text = SEESPEAK_SYSTEM_PROMPT
+    if chosen_voice in MALE_VOICES:
+        system_text = (
+            system_text
+            .replace("ผู้ช่วยสาวน้อยอัจฉริยะ", "ผู้ช่วยหนุ่มอัจฉริยะ")
+            .replace(
+                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส อ่อนโยน ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ",
+                "ใช้น้ำเสียงผู้ชายสุภาพ เป็นกันเอง สดใส ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ครับ หรือ นะครับ",
+            )
+            .replace("รบกวนพูดอีกครั้งนะคะ", "รบกวนพูดอีกครั้งนะครับ")
+        )
     if memory_summary and not resume_handle:
         system_text += f"\n\n[สรุปบทสนทนาล่าสุดก่อนต่อท่อใหม่ เพื่อรักษาความต่อเนื่อง:\n{memory_summary}]"
 
@@ -289,7 +336,7 @@ async def connect_gemini_live(
             logger.info(
                 "กำลังเชื่อมต่อ Gemini Live API รุ่น: %s (เสียง: %s%s)",
                 model_name,
-                GEMINI_VOICE_NAME,
+                chosen_voice,
                 ", resume" if handle else "",
             )
             ws = await websockets.connect(
@@ -305,7 +352,7 @@ async def connect_gemini_live(
                     "speechConfig": {
                         "voiceConfig": {
                             "prebuiltVoiceConfig": {
-                                "voiceName": GEMINI_VOICE_NAME,
+                                "voiceName": chosen_voice,
                             }
                         }
                     },
@@ -327,8 +374,9 @@ async def connect_gemini_live(
             raw_ack = await asyncio.wait_for(ws.recv(), timeout=8.0)
             ack = json.loads(raw_ack)
             if "setupComplete" in ack:
-                logger.info("เชื่อมต่อ Gemini Live API สำเร็จ (%s)!", model_name)
+                logger.info("เชื่อมต่อ Gemini Live API สำเร็จ (%s, เสียง %s)!", model_name, chosen_voice)
                 runtime_state["last_active_model"] = model_name
+                runtime_state["last_voice"] = chosen_voice
                 runtime_state["last_error"] = None
                 runtime_state["hint"] = "พร้อมใช้งานปกติ"
                 return ws, model_name
@@ -361,10 +409,11 @@ async def health_check():
     return JSONResponse(
         {
             "status": "ok",
-            "version": "3.8.0",
-            "service": "SeeSpeak V3.8 Gemini Live Relay (2B Pro — Singapore Ultra-Fast)",
+            "version": "3.9.0",
+            "service": "SeeSpeak V3.9 Gemini Live Relay (Voice Picker + Native Live Welcome)",
             "api_key_configured": bool(GEMINI_API_KEY),
             "voice": GEMINI_VOICE_NAME,
+            "allowed_voices": sorted(ALLOWED_VOICES),
             "models": LIVE_MODEL_CANDIDATES,
             "battery": {
                 "percent": runtime_state["last_battery_pct"],
@@ -431,11 +480,20 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     except Exception:
         pass
 
+    # อ่านค่าเสียงผู้ช่วยที่เลือกจากหน้า SeeSpeak-Setup (?voice=Leda/Laomedeia/Aoede/Zephyr/Puck)
+    req_voice = esp_ws.query_params.get("voice", "").strip()
+    active_voice = req_voice if (req_voice in ALLOWED_VOICES) else GEMINI_VOICE_NAME
+
     runtime_state["sessions_served"] += 1
-    logger.info("แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%) -> กำลังเปิดท่อ Gemini Live...", esp_ws.client, init_bat_pct)
+    logger.info(
+        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, voice=%s) -> กำลังเปิดท่อ Gemini Live...",
+        esp_ws.client,
+        init_bat_pct,
+        active_voice,
+    )
 
     try:
-        initial_ws, active_model = await connect_gemini_live(api_key)
+        initial_ws, active_model = await connect_gemini_live(api_key, voice_name=active_voice)
     except Exception as exc:
         runtime_state["last_error"] = str(exc)
         logger.error("เปิดเซสชัน Gemini Live ไม่สำเร็จ: %s", exc)
@@ -443,11 +501,12 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return
 
     await esp_ws.accept()
-    logger.info("เปิดท่อคุยสด SeeSpeak <-> %s (เสียง %s) เรียบร้อยแล้ว!", active_model, GEMINI_VOICE_NAME)
+    logger.info("เปิดท่อคุยสด SeeSpeak <-> %s (เสียง %s) เรียบร้อยแล้ว!", active_model, active_voice)
 
     session = {
         "ws": initial_ws,
         "model": active_model,
+        "voice": active_voice,
         "handle": None,
         "go_away_pending": False,
         "bat_pct": init_bat_pct,
@@ -506,6 +565,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         resume_handle=session["handle"],
                         preferred_model=session["model"],
                         memory_summary=build_memory_summary(),
+                        voice_name=session["voice"],
                     )
                     session["ws"] = new_ws
                     session["model"] = new_model
@@ -569,6 +629,33 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if mv > 2000:
                         runtime_state["last_battery_v"] = round(mv / 1000.0, 2)
                     logger.info("อัปเดตแบตเตอรี่สดจากแว่น: %d%% (%.2f V)", pct, mv / 1000.0)
+
+                elif opcode == MSG_ESP_WELCOME:
+                    w_mode = payload[0] if payload else 1
+                    welcome_prompt = build_welcome_prompt(w_mode, session["bat_pct"], session["voice"])
+                    drain_outbound_queue()
+                    downsampler.reset()
+                    drop_current_turn_audio = False
+                    runtime_state["welcomes_spoken"] += 1
+                    logger.info(
+                        "ส่งบทพูดต้อนรับเปิดเครื่องผ่าน Gemini Live (mode=%d, voice=%s, bat=%s%%)",
+                        w_mode,
+                        session["voice"],
+                        session["bat_pct"],
+                    )
+                    await send_gemini_json(
+                        {
+                            "clientContent": {
+                                "turns": [
+                                    {
+                                        "role": "user",
+                                        "parts": [{"text": welcome_prompt}],
+                                    }
+                                ],
+                                "turnComplete": True,
+                            }
+                        }
+                    )
 
                 elif opcode == MSG_ESP_AUDIO_PCM and payload:
                     blk_rms = calc_pcm16_rms(payload)

@@ -7,21 +7,22 @@
 //   * หมายเหตุฮาร์ดแวร์: ห้ามเสียบ MicroSD Card ในช่องบนบอร์ด เนื่องจากขา SD (D8/D9/D10)
 //     ใช้ร่วมกับแอมป์ลำโพง MAX98357A (BCLK/LRC/DIN)
 // ----------------------------------------------------------------------------
-// ฟีเจอร์ใหม่ระดับภาค (SeeSpeak V3.8 — Architecture 2B Pro Ultra-Fast Singapore):
+// ฟีเจอร์ใหม่ระดับภาค (SeeSpeak V3.9 — Architecture 2B Pro Ultra-Fast Singapore):
 //   1. 🗣️ โหมดคุยสดไร้สัมผัส (Hands-Free Live Voice AI — Architecture 2B Pro):
-//      - เชื่อมต่อ Cloud Relay v3.8 โซน Singapore (ปิง ~94ms) -> Google Gemini Live API เร็วสุดใน ~4 วิหลังเปิดเครื่อง!
+//      - บทพูดต้อนรับและแนะนำทุกฟังก์ชันตอนเปิดเครื่องด้วยเสียงจริงของ Gemini Live (พูดไว ชัดเจน เป็นธรรมชาติ ไม่ใช้เสียงหุ่นยนต์!)
+//      - เลือกเสียงผู้ช่วยได้ 5 สไตล์จากหน้า SeeSpeak-Setup (Leda, Laomedeia, Aoede, Zephyr, Puck) พร้อมคำลงท้าย ค่ะ/ครับ อัตโนมัติ!
+//      - เชื่อมต่อ Cloud Relay v3.9 โซน Singapore (ปิง ~94ms) -> Google Gemini Live API เร็วสุดใน ~2.5 วิหลังเปิดเครื่อง!
 //      - ถามเปอร์เซ็นต์แบตจริง ("แบตเหลือเท่าไหร่แล้ว") และเวลาไทย ("กี่โมงแล้ว") ด้วยเสียงสด ๆ ได้ทันทีผ่าน Live Function Calling!
-//      - รับคำถามถัดไปได้ทันทีหลัง AI พูดจบ (ลด Cooldown เหลือ 200ms + Jitter Pre-Buffer 128ms เหมาะกับโซน Singapore!)
-//      - ล็อกภาษาไทย 100% + แก้ภาพสว่างเกินบนกล้อง OV5640 5MP (ปิด Night Mode AEC2=0, AE Level=-1) + สีธนบัตรตรงจริง!
+//      - รับคำถามถัดไปได้ทันทีหลัง AI พูดจบ (Cooldown 200ms + Jitter Pre-Buffer 128ms เหมาะกับโซน Singapore!)
+//      - ล็อกภาษาไทย 100% + จูนกล้อง OV5640/OV3660 สด ๆ จากหน้าเว็บ SeeSpeak-Setup พร้อมดูภาพทดสอบได้ทันที (ไม่ต้องลงโค้ดใหม่!)
 //   2. 🔘 ระบบปุ่มกดเดียวที่ใช้งานง่ายที่สุด (Hybrid Live-First + Auto REST Fallback):
 //      - กด 1 ครั้ง: โหมดอ่านข้อความ (แฟลช + XGA ผ่าน Gemini Live ~0.8 วิ) / หรือกดหยุดเสียง AI ทันที
 //      - กด 2 ครั้ง: โหมดอธิบายวัตถุและทิศทางตรงหน้า (แฟลช + XGA ผ่าน Gemini Live)
 //      - กด 3 ครั้ง: โหมดนับธนบัตรและเหรียญไทย (แฟลช + XGA ผ่าน Gemini Live — สรุปยอดรวมขึ้นก่อนเสมอ)
-//      - กด 4 ครั้ง: เข้าหน้าตั้งค่าผ่านมือถือ "SeeSpeak-Setup" (คลิกเลือก Wi-Fi หลัก/สำรอง 1/สำรอง 2 + ดูภาพกล้องและแบตสด!)
+//      - กด 4 ครั้ง: เข้าหน้าตั้งค่าผ่านมือถือ "SeeSpeak-Setup" (แตะเลือก Wi-Fi หลัก/สำรอง 1/สำรอง 2 + เลือกเสียงผู้ช่วย + จูนกล้องสด + ดูแบต!)
 //      - กดค้าง (~0.75 วิ): เปิด / พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ทันที!
 //        * หากพักโหมดคุยสด หรือ Relay ออฟไลน์ -> ปุ่ม 1/2/3 สลับไปยิงตรง REST API (gemini-3.5-flash-lite) อัตโนมัติ 100%!
 //   3. 📡 True Multi-WiFi Failover 3 เครือข่าย: ยึด Wi-Fi หลักก่อนเสมอ หากหลุด/ไม่พบจะวิ่งเชื่อมสำรอง 1 -> สำรอง 2 อัตโนมัติทั้งตอนบูตและระหว่างใช้งาน!
-//   3. 📡 Multi-WiFi Failover: จำชื่อ Wi-Fi ได้สูงสุด 3 เครือข่าย สลับไปตัวสำรองอัตโนมัติเมื่อเน็ตหลุด
 //   4. 🧠 Conversation Memory: จำบริบทบทสนทนาต่อเนื่องได้ทั้งโหมดคุยสดและโหมดปุ่มกด
 //   5. 🔊 Offline Thai Voice MP3: พูดเตือนตั้งค่า Wi-Fi / เน็ตหลุด / แบตใกล้หมด ได้แม้ไม่มีเน็ต
 // ============================================================================
@@ -64,8 +65,8 @@
 // ----------------------------------------------------------------------------
 const char* DEFAULT_WIFI_SSID_1    = "SeeSpeak_Hotspot";
 const char* DEFAULT_WIFI_PASS_1    = "YOUR_WIFI_PASSWORD";
-const char* DEFAULT_GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"; // ใส่ Gemini API Key ของคุณที่นี่ หรือตั้งค่าผ่านหน้าเว็บ SeeSpeak-Setup
-const char* DEFAULT_RELAY_URL      = "wss://your-your-seespeak-relay.onrender.com/ws/seespeak"; // ใส่ลิงก์ Cloud Relay บน Render.com ของคุณ
+const char* DEFAULT_GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"; // ใส่ Gemini API Key หรือตั้งผ่านหน้าเว็บ SeeSpeak-Setup
+const char* DEFAULT_RELAY_URL      = "wss://YOUR-RELAY-SERVER.onrender.com/ws/seespeak"; // ใส่ลิงก์ Cloud Relay บน Render.com ของคุณ
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -122,7 +123,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define CAMERA_VFLIP    0
 #define CAMERA_HMIRROR  1
 
-// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.8.0)
+// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.9.0)
 #define MSG_ESP_AUDIO_PCM    0x01
 #define MSG_ESP_JPEG_CHUNK   0x02
 #define MSG_ESP_JPEG_END     0x04
@@ -130,6 +131,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_ESP_CANCEL_AI    0x06  // สั่งหยุดเสียง AI กลางคัน (จากการพูดแทรก "หยุด/พอ" หรือกดปุ่ม 1 ครั้ง)
 #define MSG_ESP_BUTTON_CMD   0x08  // สั่งโหมดปุ่มกด (1=OCR, 2=Scene, 3=Banknote) ผ่านท่อ Live เดิมแบบไม่ตัดสาย!
 #define MSG_ESP_BATTERY_INFO 0x09  // ส่งค่า % และแรงดันแบตเตอรี่จริงจากขา D3 ขึ้น Relay เพื่อให้ถามแบตด้วยเสียงสดได้!
+#define MSG_ESP_WELCOME      0x0A  // สั่งพูดบทต้อนรับเปิดเครื่องครบทุกฟังก์ชันด้วยเสียงจริง Gemini Live (ไม่ซ้ำตอนเน็ตหลุดแล้วต่อใหม่!)
 
 #define MSG_AI_AUDIO_PCM     0x10
 #define MSG_AI_SPEAK_START   0x11
@@ -161,15 +163,31 @@ WiFiClientSecure geminiClient;
 HTTPClient geminiHttp;
 bool geminiClientInitialized = false;
 
-// ข้อมูลการเชื่อมต่อที่จำไว้ใน NVS Flash (รองรับ Wi-Fi สูงสุด 3 ชื่อ)
+// ข้อมูลการเชื่อมต่อที่จำไว้ใน NVS Flash (รองรับ Wi-Fi สูงสุด 3 ชื่อ + เสียงผู้ช่วย + ค่าจูนกล้อง)
 String savedSSID[3]    = {"", "", ""};
 String savedPass[3]    = {"", "", ""};
 String savedApiKey     = "";
 String savedRelayUrl   = "";
+String savedVoice      = "Leda"; // เสียงผู้ช่วย Gemini Live: Leda, Laomedeia, Aoede, Zephyr, Puck
 bool   handsFreeEnabled = true;  // เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อมีการตั้งค่า Relay URL
 const int DEFAULT_SPEAKER_VOLUME = 18;
 int    savedVolume     = DEFAULT_SPEAKER_VOLUME;
 int    noiseGateRms    = DEFAULT_NOISE_GATE_RMS;
+
+// ค่าจูนกล้องที่บันทึกใน NVS (-99 = ใช้ค่าอัตโนมัติที่เหมาะสมที่สุดตามรุ่นเซนเซอร์ OV5640 / OV3660)
+int    camAec2         = -99;
+int    camAeLevel      = -99;
+int    camBrightness   = 0;
+int    camContrast     = 1;
+int    camSaturation   = 1;
+int    camSharpness    = 2;
+int    camGainCeil     = -99;
+bool   isCamOv5640     = false;
+
+// สถานะบทพูดต้อนรับเปิดเครื่องด้วยเสียงจริง Gemini Live (พูดครั้งเดียวตอนบูต ไม่พูดซ้ำเมื่อเน็ตต่อใหม่!)
+bool    liveBootGreeted     = false;
+uint8_t pendingGreetMode    = 0;     // 1 = บทแนะนำเต็มครบทุกฟังก์ชัน, 2 = ทักทายสั้นตอนตื่น/เปิดคุยสด
+bool    needFallbackWelcome = false; // เผื่อ Relay ออฟไลน์ตอนเปิดเครื่อง -> พูดเตือนผ่าน TTS แทนครั้งเดียว
 
 // สถานะโหมดคุยสด (2B Live Streaming)
 bool liveWsConnected                  = false;
@@ -272,6 +290,10 @@ const char* PROMPT_MODE_4_QA =
 void enterDeepSleep();
 void stopLiveMode();
 void startLiveModeIfConfigured();
+void applyCameraTuning(sensor_t* s);
+int  getEffectiveCamAec2();
+int  getEffectiveCamAeLevel();
+int  getEffectiveCamGainCeil();
 
 // ----------------------------------------------------------------------------
 // 4. ฟังก์ชันจัดการเสียง I2S_NUM_1 แบบไม่ชนกัน (PSRAM Ring Buffer + auto_clear กันเสียงค้าง 100%)
@@ -530,8 +552,12 @@ String buildMemoryContextString() {
 }
 
 // ----------------------------------------------------------------------------
-// 6. โหลดและบันทึกค่าถาวร (NVS Flash: Wi-Fi 3 ชื่อ, API Key, Relay URL, ความดัง, Noise Gate)
+// 6. โหลดและบันทึกค่าถาวร (NVS Flash: Wi-Fi 3 ชื่อ, API Key, Relay URL, เสียงผู้ช่วย, จูนกล้อง, ความดัง, Noise Gate)
 // ----------------------------------------------------------------------------
+bool isValidVoiceName(const String& v) {
+    return (v == "Leda" || v == "Laomedeia" || v == "Aoede" || v == "Zephyr" || v == "Puck");
+}
+
 void loadSettings() {
     prefs.begin("seespeak_v3", true);
     savedSSID[0]     = prefs.getString("ssid1", DEFAULT_WIFI_SSID_1);
@@ -542,18 +568,31 @@ void loadSettings() {
     savedPass[2]     = prefs.getString("pass3", "");
     savedApiKey      = prefs.getString("apikey", DEFAULT_GEMINI_API_KEY);
     savedRelayUrl    = prefs.getString("relay", DEFAULT_RELAY_URL);
+    savedVoice       = prefs.getString("voice", "Leda");
     savedVolume      = prefs.getInt("vol", DEFAULT_SPEAKER_VOLUME);
     handsFreeEnabled = prefs.getBool("live_on", true);
     noiseGateRms     = prefs.getInt("ngate", DEFAULT_NOISE_GATE_RMS);
+    camAec2          = prefs.getInt("c_aec2", -99);
+    camAeLevel       = prefs.getInt("c_ae", -99);
+    camBrightness    = prefs.getInt("c_br", 0);
+    camContrast      = prefs.getInt("c_ct", 1);
+    camSaturation    = prefs.getInt("c_sat", 1);
+    camSharpness     = prefs.getInt("c_sh", 2);
+    camGainCeil      = prefs.getInt("c_gc", -99);
     prefs.end();
 
     if (savedSSID[0].length() == 0) savedSSID[0] = DEFAULT_WIFI_SSID_1;
-    if (savedApiKey.length() == 0) {
-        savedApiKey = DEFAULT_GEMINI_API_KEY;
-    }
-    if (savedRelayUrl.length() == 0) {
-        savedRelayUrl = DEFAULT_RELAY_URL;
-    }
+    if (!isValidVoiceName(savedVoice)) savedVoice = "Leda";
+    camBrightness = constrain(camBrightness, -2, 2);
+    camContrast   = constrain(camContrast, -2, 2);
+    camSaturation = constrain(camSaturation, -2, 2);
+    camSharpness  = constrain(camSharpness, -2, 2);
+    if (camAec2 != -99)   camAec2     = constrain(camAec2, 0, 1);
+    if (camAeLevel != -99) camAeLevel = constrain(camAeLevel, -2, 2);
+    if (camGainCeil != -99) camGainCeil = constrain(camGainCeil, 0, 3);
+
+    if (savedApiKey.length() == 0) savedApiKey = DEFAULT_GEMINI_API_KEY;
+    if (savedRelayUrl.length() == 0) savedRelayUrl = DEFAULT_RELAY_URL;
     if (savedVolume < 6 || savedVolume > 21) savedVolume = DEFAULT_SPEAKER_VOLUME;
     // อัปเกรดค่า Noise Gate เก่า (650 หรือ 380) เป็นค่าใหม่ V3.7 (420) ที่กันคลิก/พัดลมลั่นแต่ยังรับเสียงพูดได้ไว
     if (noiseGateRms == 650 || noiseGateRms == 380 || noiseGateRms < 200 || noiseGateRms > 2500) {
@@ -565,13 +604,21 @@ void loadSettings() {
 }
 
 void saveSettings(String s1, String p1, String s2, String p2, String s3, String p3,
-                  String newApiKey, String newRelayUrl, int newVol, bool newLiveOn, int newNGate) {
+                  String newApiKey, String newRelayUrl, String newVoice,
+                  int newVol, bool newLiveOn, int newNGate,
+                  int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc) {
     s1.trim(); p1.trim(); s2.trim(); p2.trim(); s3.trim(); p3.trim();
-    newApiKey.trim(); newRelayUrl.trim();
-    if (newVol < 6) newVol = 6;
-    if (newVol > 21) newVol = 21;
-    if (newNGate < 200) newNGate = 200;
-    if (newNGate > 2500) newNGate = 2500;
+    newApiKey.trim(); newRelayUrl.trim(); newVoice.trim();
+    if (!isValidVoiceName(newVoice)) newVoice = "Leda";
+    newVol   = constrain(newVol, 6, 21);
+    newNGate = constrain(newNGate, 200, 2500);
+    newBr    = constrain(newBr, -2, 2);
+    newCt    = constrain(newCt, -2, 2);
+    newSat   = constrain(newSat, -2, 2);
+    newSh    = constrain(newSh, -2, 2);
+    if (newAec2 != -99) newAec2 = constrain(newAec2, 0, 1);
+    if (newAe != -99)   newAe   = constrain(newAe, -2, 2);
+    if (newGc != -99)   newGc   = constrain(newGc, 0, 3);
 
     prefs.begin("seespeak_v3", false);
     if (s1.length() > 0) prefs.putString("ssid1", s1);
@@ -582,12 +629,28 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putString("pass3", p3);
     if (newApiKey.length() > 0) prefs.putString("apikey", newApiKey);
     prefs.putString("relay", newRelayUrl);
+    prefs.putString("voice", newVoice);
     prefs.putInt("vol", newVol);
     prefs.putBool("live_on", newLiveOn);
     prefs.putInt("ngate", newNGate);
+    prefs.putInt("c_aec2", newAec2);
+    prefs.putInt("c_ae", newAe);
+    prefs.putInt("c_br", newBr);
+    prefs.putInt("c_ct", newCt);
+    prefs.putInt("c_sat", newSat);
+    prefs.putInt("c_sh", newSh);
+    prefs.putInt("c_gc", newGc);
     prefs.end();
 
-    savedVolume = newVol;
+    savedVoice    = newVoice;
+    savedVolume   = newVol;
+    camAec2       = newAec2;
+    camAeLevel    = newAe;
+    camBrightness = newBr;
+    camContrast   = newCt;
+    camSaturation = newSat;
+    camSharpness  = newSh;
+    camGainCeil   = newGc;
     if (audio != nullptr) audio->setVolume(savedVolume);
 }
 
@@ -963,13 +1026,20 @@ String buildSetupHtmlPage() {
     String batVolt  = hasHardwareBatAdc ? (" • " + String(readHardwareBatteryMv() / 1000.0f, 2) + "V") : "";
     String ngateStr = String(noiseGateRms);
 
+    int effAec2 = getEffectiveCamAec2();
+    int effAe   = getEffectiveCamAeLevel();
+    int effGc   = getEffectiveCamGainCeil();
+    int defAec2 = isCamOv5640 ? 0 : 1;
+    int defAe   = isCamOv5640 ? -1 : 0;
+    int defGc   = isCamOv5640 ? 0 : 1;
+
     String html = R"rawliteral(
 <!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V3.8</title>
+<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V3.9</title>
 <link rel="icon" type="image/png" href="/seespeak.png">
 <style>
   * { box-sizing: border-box; }
@@ -986,15 +1056,17 @@ String buildSetupHtmlPage() {
   .badge-pill { display: inline-block; background: rgba(16,185,129,0.2); border: 1px solid rgba(52,211,153,0.45);
                 color: #A7F3D0; font-size: 0.85rem; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin-top: 6px; }
   label { display: block; font-size: 1rem; font-weight: bold; margin-top: 12px; margin-bottom: 4px; color: #F1F5F9; }
-  input[type=text], input[type=password], input[type=number] {
+  input[type=text], input[type=password], input[type=number], select {
     width: 100%; padding: 11px 12px; font-size: 1rem; border-radius: 10px;
     border: 2px solid #475569; background: #0F172A; color: #FFF; transition: border-color .2s; }
   input.flash-ok { border-color: #34D399 !important; background: #06281E !important; }
   .hint { font-size: 0.85rem; color: #94A3B8; margin-top: 4px; }
   .box-sec { background: rgba(15,23,42,0.72); border: 1.5px solid #334155; border-radius: 14px; padding: 12px; margin-top: 12px; }
-  .sec-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .btn-mini { padding: 7px 12px; border-radius: 9px; border: 1px solid #38BDF8; background: rgba(2,132,199,0.25);
-              color: #BAE6FD; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+  .sec-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .btn-mini { padding: 7px 11px; border-radius: 9px; border: 1px solid #38BDF8; background: rgba(2,132,199,0.25);
+              color: #BAE6FD; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
+  .btn-mini.warn { border-color: #F59E0B; background: rgba(217,119,6,0.22); color: #FDE68A; }
+  .btn-mini.ghost { border-color: #64748B; background: rgba(51,65,85,0.45); color: #E2E8F0; }
   .net-row { background: #1E293B; border: 1px solid #475569; border-radius: 11px; padding: 9px 10px; margin-top: 7px; }
   .net-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; margin-bottom: 7px; }
   .net-rssi { color: #93C5FD; font-size: 0.8rem; }
@@ -1020,6 +1092,12 @@ String buildSetupHtmlPage() {
             border-radius: 8px; padding: 4px 8px; font-size: 1rem; cursor: pointer; }
   .cam-wrap { margin-top: 8px; text-align: center; }
   .cam-wrap img { width: 100%; border-radius: 10px; border: 1px solid #475569; display: none; margin-top: 8px; }
+  .cam-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+  .tune-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
+  .tune-item label { font-size: 0.84rem; margin: 0 0 3px; color: #CBD5E1; display: flex; justify-content: space-between; }
+  .tune-item input[type=range] { width: 100%; accent-color: #38BDF8; }
+  .tune-item select { padding: 7px 8px; font-size: 0.85rem; border-width: 1.5px; }
+  .val-pill { color: #38BDF8; font-weight: 800; }
   .guide-list { font-size: 0.86rem; color: #CBD5E1; line-height: 1.65; margin: 4px 0 0; padding-left: 18px; }
   .btn-save { width: 100%; margin-top: 20px; padding: 15px; font-size: 1.15rem; font-weight: bold;
               background: linear-gradient(135deg, #2563EB 0%, #0284C7 100%); color: #FFF; border: none; border-radius: 14px; cursor: pointer; }
@@ -1028,8 +1106,8 @@ String buildSetupHtmlPage() {
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V3.8" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V3.8</h1>
+    <img src="/seespeak.png" alt="SeeSpeak V3.9" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V3.9</h1>
     <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral( • )rawliteral" + detectedCamName + R"rawliteral(</div>
   </div>
 
@@ -1067,13 +1145,22 @@ String buildSetupHtmlPage() {
     </div>
 
     <div class="box-sec">
-      <label for="relay" style="margin-top:0;">🗣️ โหมดคุยสดไร้สัมผัส (Cloud Relay — Singapore Ultra-Fast):</label>
-      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://your-your-seespeak-relay.onrender.com/ws/seespeak">
+      <label for="voice" style="margin-top:0;">🎙️ เลือกเสียงผู้ช่วย Gemini Live (พูดต้อนรับและตอบคำถาม):</label>
+      <select id="voice" name="voice">
+        <option value="Leda" )rawliteral" + String(savedVoice == "Leda" ? "selected" : "") + R"rawliteral(>👧 Leda — ผู้หญิงวัยรุ่น สดใส น่ารัก (ค่าเริ่มต้น)</option>
+        <option value="Laomedeia" )rawliteral" + String(savedVoice == "Laomedeia" ? "selected" : "") + R"rawliteral(>🌸 Laomedeia — ผู้หญิงร่าเริง นุ่มนวล</option>
+        <option value="Aoede" )rawliteral" + String(savedVoice == "Aoede" ? "selected" : "") + R"rawliteral(>✨ Aoede — ผู้หญิงสุภาพ อบอุ่น ชัดเจน</option>
+        <option value="Zephyr" )rawliteral" + String(savedVoice == "Zephyr" ? "selected" : "") + R"rawliteral(>💨 Zephyr — ผู้หญิงสดใส กระฉับกระเฉง</option>
+        <option value="Puck" )rawliteral" + String(savedVoice == "Puck" ? "selected" : "") + R"rawliteral(>🧑 Puck — ผู้ชายสุภาพ เป็นกันเอง (ลงท้ายครับ)</option>
+      </select>
+
+      <label for="relay" style="margin-top:12px;">🗣️ ลิงก์ Cloud Relay (Singapore Ultra-Fast):</label>
+      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://YOUR-RELAY-SERVER.onrender.com/ws/seespeak">
       <div class="check-row">
         <input type="checkbox" id="live_on" name="live_on" value="1" )rawliteral" + String(handsFreeEnabled ? "checked" : "") + R"rawliteral(>
-        <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อเปิดเครื่อง</label>
+        <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัส + เสียงแนะนำอัตโนมัติตอนเปิดเครื่อง</label>
       </div>
-      <label for="ngate" style="font-size:0.93rem;margin-top:10px;">ความไวไมโครโฟน (Noise Gate: 350=ห้องเงียบ, 420=ทั่วไป, 750=ฮอลล์ดัง):</label>
+      <label for="ngate" style="font-size:0.92rem;margin-top:10px;">ความไวไมโครโฟน (Noise Gate: 350=ห้องเงียบ, 420=ทั่วไป, 750=ฮอลล์ดัง):</label>
       <input type="number" id="ngate" name="ngate" min="200" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(">
     </div>
 
@@ -1088,11 +1175,52 @@ String buildSetupHtmlPage() {
     </div>
 
     <div class="box-sec">
-      <div class="sec-top">
-        <label style="margin:0;">📷 เช็กภาพกล้องสดจากแว่น (ไม่ต้องลงโค้ดใหม่)</label>
-        <button type="button" class="btn-mini" onclick="testCam()">📸 ถ่ายดูภาพ</button>
+      <label style="margin-top:0;">📷 จูนกล้องสดและเช็กภาพจริง (ปรับแสงหน้างานได้ไม่ต้องลงโค้ดใหม่)</label>
+      <div class="cam-btns">
+        <button type="button" class="btn-mini" onclick="testCam(0)">📸 ดูภาพสด</button>
+        <button type="button" class="btn-mini warn" onclick="testCam(1)">🔦 ดูภาพ+แฟลช</button>
+        <button type="button" class="btn-mini ghost" onclick="resetCam()">↺ ค่าเริ่มต้น</button>
       </div>
       <div class="cam-wrap"><img id="camImg" alt="ภาพทดสอบจากกล้อง"></div>
+      <div class="tune-grid">
+        <div class="tune-item">
+          <label for="c_ae">ชดเชยแสง (AE) <span class="val-pill" id="v_ae">)rawliteral" + String(effAe) + R"rawliteral(</span></label>
+          <input type="range" id="c_ae" name="c_ae" min="-2" max="2" value=")rawliteral" + String(effAe) + R"rawliteral(" oninput="v_ae.textContent=this.value" onchange="tuneCam('ae',this.value)">
+        </div>
+        <div class="tune-item">
+          <label for="c_br">ความสว่าง (BR) <span class="val-pill" id="v_br">)rawliteral" + String(camBrightness) + R"rawliteral(</span></label>
+          <input type="range" id="c_br" name="c_br" min="-2" max="2" value=")rawliteral" + String(camBrightness) + R"rawliteral(" oninput="v_br.textContent=this.value" onchange="tuneCam('br',this.value)">
+        </div>
+        <div class="tune-item">
+          <label for="c_ct">คอนทราสต์ (CT) <span class="val-pill" id="v_ct">)rawliteral" + String(camContrast) + R"rawliteral(</span></label>
+          <input type="range" id="c_ct" name="c_ct" min="-2" max="2" value=")rawliteral" + String(camContrast) + R"rawliteral(" oninput="v_ct.textContent=this.value" onchange="tuneCam('ct',this.value)">
+        </div>
+        <div class="tune-item">
+          <label for="c_sat">ความสดสี (SAT) <span class="val-pill" id="v_sat">)rawliteral" + String(camSaturation) + R"rawliteral(</span></label>
+          <input type="range" id="c_sat" name="c_sat" min="-2" max="2" value=")rawliteral" + String(camSaturation) + R"rawliteral(" oninput="v_sat.textContent=this.value" onchange="tuneCam('sat',this.value)">
+        </div>
+        <div class="tune-item">
+          <label for="c_sh">ความคมชัด (SH) <span class="val-pill" id="v_sh">)rawliteral" + String(camSharpness) + R"rawliteral(</span></label>
+          <input type="range" id="c_sh" name="c_sh" min="-2" max="2" value=")rawliteral" + String(camSharpness) + R"rawliteral(" oninput="v_sh.textContent=this.value" onchange="tuneCam('sh',this.value)">
+        </div>
+        <div class="tune-item">
+          <label for="c_gc">เพดาน ISO (Gain)</label>
+          <select id="c_gc" name="c_gc" onchange="tuneCam('gc',this.value)">
+            <option value="0" )rawliteral" + String(effGc == 0 ? "selected" : "") + R"rawliteral(>2X (ห้องสว่าง แนะนำ)</option>
+            <option value="1" )rawliteral" + String(effGc == 1 ? "selected" : "") + R"rawliteral(>4X (แสงปานกลาง)</option>
+            <option value="2" )rawliteral" + String(effGc == 2 ? "selected" : "") + R"rawliteral(>8X (แสงน้อย)</option>
+            <option value="3" )rawliteral" + String(effGc == 3 ? "selected" : "") + R"rawliteral(>16X (มืดมาก)</option>
+          </select>
+        </div>
+        <div class="tune-item" style="grid-column:1 / -1;">
+          <label for="c_aec2">โหมดกลางคืน (AEC2 Night Mode — ปิดไว้สำหรับ OV5640 กันภาพขาวจ้า)</label>
+          <select id="c_aec2" name="c_aec2" onchange="tuneCam('aec2',this.value)">
+            <option value="0" )rawliteral" + String(effAec2 == 0 ? "selected" : "") + R"rawliteral(>ปิด (0) — แนะนำสำหรับ OV5640 กันภาพสว่างเกิน</option>
+            <option value="1" )rawliteral" + String(effAec2 == 1 ? "selected" : "") + R"rawliteral(>เปิด (1) — สำหรับที่มืดมากหรือกล้อง OV3660</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint">ปรับแล้วภาพจะอัปเดตให้ดูทันที กดปุ่มบันทึกด้านล่างเพื่อจำค่ากล้องนี้ไว้ถาวรในเครื่อง</div>
     </div>
 
     <label for="apikey">🔑 Gemini API Key (สำหรับโหมดปุ่มกดสำรองเมื่อพักคุยสด):</label>
@@ -1100,19 +1228,21 @@ String buildSetupHtmlPage() {
     <div class="hint">สถานะคีย์ปัจจุบัน: )rawliteral" + maskedKey + R"rawliteral(</div>
 
     <div class="box-sec">
-      <label style="margin-top:0;">💡 ปุ่มกดเดียว V3.8 (จำง่ายขึ้น!):</label>
+      <label style="margin-top:0;">💡 สรุปวิธีใช้งานปุ่มเดียว SeeSpeak V3.9:</label>
       <ul class="guide-list">
         <li><b>พูดถามได้เลย:</b> ถามสิ่งตรงหน้า, อ่านป้าย, นับเงิน, <b>“แบตเหลือเท่าไหร่”</b>, <b>“กี่โมงแล้ว”</b></li>
         <li><b>กดค้าง (~1 วิ):</b> เปิด / พัก โหมดคุยสดไร้สัมผัส</li>
         <li><b>กด 1 / 2 / 3 ครั้ง:</b> อ่านข้อความ (หรือหยุดเสียง) / อธิบายวัตถุ / นับธนบัตร</li>
-        <li><b>กด 4 ครั้ง:</b> เข้าหน้าตั้งค่า SeeSpeak-Setup นี้</li>
+        <li><b>กด 4 ครั้ง:</b> เข้าหน้าตั้งค่า Wi-Fi / เสียงผู้ช่วย / จูนกล้อง นี้</li>
       </ul>
     </div>
 
-    <button type="submit" class="btn-save">✅ บันทึกและรีสตาร์ทเชื่อมต่อทันที</button>
+    <button type="submit" class="btn-save">✅ บันทึกทั้งหมดและรีสตาร์ทเชื่อมต่อทันที</button>
   </form>
 </main>
 <script>
+var DEF_AEC2=)rawliteral" + String(defAec2) + R"rawliteral(, DEF_AE=)rawliteral" + String(defAe) + R"rawliteral(, DEF_GC=)rawliteral" + String(defGc) + R"rawliteral(;
+var lastCamFlash=0;
 function togglePw(id, btn){
   var el=document.getElementById(id);
   if(el.type==='password'){el.type='text';btn.innerText='🙈';}
@@ -1174,10 +1304,27 @@ function scanWifi(){
     btn.disabled = false; btn.textContent = '🔄 สแกนใหม่';
   });
 }
-function testCam(){
+function testCam(useFlash){
+  lastCamFlash = useFlash ? 1 : 0;
   var img = document.getElementById('camImg');
   img.style.display = 'block';
-  img.src = '/cam_test?t=' + Date.now();
+  img.src = '/cam_test?flash=' + lastCamFlash + '&t=' + Date.now();
+}
+function tuneCam(k, v){
+  fetch('/cam_set?' + k + '=' + encodeURIComponent(v)).then(function(){
+    var img = document.getElementById('camImg');
+    if(img.style.display === 'block') testCam(lastCamFlash);
+  }).catch(function(){});
+}
+function resetCam(){
+  document.getElementById('c_ae').value = DEF_AE;  document.getElementById('v_ae').textContent = DEF_AE;
+  document.getElementById('c_br').value = 0;       document.getElementById('v_br').textContent = 0;
+  document.getElementById('c_ct').value = 1;       document.getElementById('v_ct').textContent = 1;
+  document.getElementById('c_sat').value = 1;      document.getElementById('v_sat').textContent = 1;
+  document.getElementById('c_sh').value = 2;       document.getElementById('v_sh').textContent = 2;
+  document.getElementById('c_gc').value = DEF_GC;
+  document.getElementById('c_aec2').value = DEF_AEC2;
+  fetch('/cam_set?reset=1').then(function(){ testCam(lastCamFlash); }).catch(function(){});
 }
 function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
   document.getElementById('bL').className='vol-preset'+(v<=14?' active':'');
@@ -1195,7 +1342,7 @@ scanWifi();
 void startSetupPortal() {
     stopLiveMode();
     inSetupMode = true;
-    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.8 ===");
+    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9 ===");
 
     vibrate(2, 120, 100);
     delay(120);
@@ -1213,10 +1360,46 @@ void startSetupPortal() {
     server.on("/scan", HTTP_GET, []() {
         server.send(200, "application/json; charset=utf-8", buildWifiScanJson());
     });
+    server.on("/cam_set", HTTP_GET, []() {
+        if (server.hasArg("reset")) {
+            camAec2       = -99;
+            camAeLevel    = -99;
+            camBrightness = 0;
+            camContrast   = 1;
+            camSaturation = 1;
+            camSharpness  = 2;
+            camGainCeil   = -99;
+        } else {
+            if (server.hasArg("aec2")) camAec2       = constrain(server.arg("aec2").toInt(), 0, 1);
+            if (server.hasArg("ae"))   camAeLevel    = constrain(server.arg("ae").toInt(), -2, 2);
+            if (server.hasArg("br"))   camBrightness = constrain(server.arg("br").toInt(), -2, 2);
+            if (server.hasArg("ct"))   camContrast   = constrain(server.arg("ct").toInt(), -2, 2);
+            if (server.hasArg("sat"))  camSaturation = constrain(server.arg("sat").toInt(), -2, 2);
+            if (server.hasArg("sh"))   camSharpness  = constrain(server.arg("sh").toInt(), -2, 2);
+            if (server.hasArg("gc"))   camGainCeil   = constrain(server.arg("gc").toInt(), 0, 3);
+        }
+        applyCameraTuning(esp_camera_sensor_get());
+        for (int i = 0; i < 3; i++) {
+            camera_fb_t* w = esp_camera_fb_get();
+            if (w) esp_camera_fb_return(w);
+            delay(25);
+        }
+        server.send(200, "text/plain", "OK");
+    });
     server.on("/cam_test", HTTP_GET, []() {
-        camera_fb_t* flush = esp_camera_fb_get();
-        if (flush) esp_camera_fb_return(flush);
+        bool useFlash = server.hasArg("flash") && server.arg("flash") == "1";
+        if (useFlash) {
+            digitalWrite(PIN_FLASH_LED, HIGH);
+            delay(110);
+        }
+        int flushN = useFlash ? 3 : 2;
+        for (int i = 0; i < flushN; i++) {
+            camera_fb_t* flush = esp_camera_fb_get();
+            if (flush) esp_camera_fb_return(flush);
+            delay(30);
+        }
         camera_fb_t* fb = esp_camera_fb_get();
+        if (useFlash) digitalWrite(PIN_FLASH_LED, LOW);
         if (!fb) { server.send(500, "text/plain", "Camera error"); return; }
         server.sendHeader("Cache-Control", "no-store");
         server.send_P(200, "image/jpeg", (const char*)fb->buf, fb->len);
@@ -1241,14 +1424,22 @@ void startSetupPortal() {
             server.arg("ssid2"), server.arg("pass2"),
             server.arg("ssid3"), server.arg("pass3"),
             server.arg("apikey"), server.arg("relay"),
+            server.hasArg("voice") ? server.arg("voice") : savedVoice,
             server.hasArg("vol") ? server.arg("vol").toInt() : savedVolume,
             server.hasArg("live_on"),
-            server.hasArg("ngate") ? server.arg("ngate").toInt() : noiseGateRms
+            server.hasArg("ngate") ? server.arg("ngate").toInt() : noiseGateRms,
+            server.hasArg("c_aec2") ? server.arg("c_aec2").toInt() : camAec2,
+            server.hasArg("c_ae") ? server.arg("c_ae").toInt() : camAeLevel,
+            server.hasArg("c_br") ? server.arg("c_br").toInt() : camBrightness,
+            server.hasArg("c_ct") ? server.arg("c_ct").toInt() : camContrast,
+            server.hasArg("c_sat") ? server.arg("c_sat").toInt() : camSaturation,
+            server.hasArg("c_sh") ? server.arg("c_sh").toInt() : camSharpness,
+            server.hasArg("c_gc") ? server.arg("c_gc").toInt() : camGainCeil
         );
         server.send(200, "text/html; charset=utf-8",
             "<!DOCTYPE html><html lang='th'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>"
             "<body style='font-family:sans-serif;background:#0F172A;color:#FFF;text-align:center;padding:30px;'>"
-            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.8 สำเร็จ!</h2><p>กำลังรีสตาร์ทและเชื่อม Wi-Fi หลัก → สำรอง 1 → สำรอง 2...</p></body></html>");
+            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.9 สำเร็จ!</h2><p>กำลังรีสตาร์ทพร้อมเสียงผู้ช่วยและค่าจูนกล้องใหม่...</p></body></html>");
         vibrate(2, 120, 80);
         delay(1500);
         ESP.restart();
@@ -1264,8 +1455,38 @@ void startSetupPortal() {
 }
 
 // ----------------------------------------------------------------------------
-// 11. โมดูลกล้อง OV5640 (5MP 68° Fixed Focus) และ OV3660 (Auto-Detect)
+// 11. โมดูลกล้อง OV5640 (5MP 68° Fixed Focus) และ OV3660 (Auto-Detect + จูนสดจากหน้าเว็บ)
 // ----------------------------------------------------------------------------
+int getEffectiveCamAec2()     { return (camAec2 == -99) ? (isCamOv5640 ? 0 : 1) : constrain(camAec2, 0, 1); }
+int getEffectiveCamAeLevel()  { return (camAeLevel == -99) ? (isCamOv5640 ? -1 : 0) : constrain(camAeLevel, -2, 2); }
+int getEffectiveCamGainCeil() { return (camGainCeil == -99) ? (isCamOv5640 ? 0 : 1) : constrain(camGainCeil, 0, 3); }
+
+void applyCameraTuning(sensor_t* s) {
+    if (s == nullptr) return;
+    int effAec2 = getEffectiveCamAec2();
+    int effAe   = getEffectiveCamAeLevel();
+    int effGc   = getEffectiveCamGainCeil();
+    gainceiling_t gcMap[4] = { GAINCEILING_2X, GAINCEILING_4X, GAINCEILING_8X, GAINCEILING_16X };
+
+    s->set_vflip(s, CAMERA_VFLIP);
+    s->set_hmirror(s, CAMERA_HMIRROR);
+    s->set_whitebal(s, 1);
+    s->set_awb_gain(s, 1);
+    s->set_exposure_ctrl(s, 1);
+    s->set_gain_ctrl(s, 1);
+    s->set_aec2(s, effAec2);
+    s->set_ae_level(s, effAe);
+    if (isCamOv5640) s->set_lenc(s, 1);
+    s->set_brightness(s, camBrightness);
+    s->set_contrast(s, camContrast);
+    s->set_saturation(s, camSaturation);
+    s->set_sharpness(s, camSharpness);
+    s->set_gainceiling(s, gcMap[effGc]);
+
+    Serial.printf("[Camera Tune] %s -> AEC2=%d AE=%d BR=%d CT=%d SAT=%d SH=%d GC=%d\n",
+                  detectedCamName.c_str(), effAec2, effAe, camBrightness, camContrast, camSaturation, camSharpness, effGc);
+}
+
 bool initCamera() {
     camera_config_t config = {};
     config.ledc_channel = LEDC_CHANNEL_0;
@@ -1290,7 +1511,7 @@ bool initCamera() {
     config.pixel_format = PIXFORMAT_JPEG;
     config.grab_mode    = CAMERA_GRAB_LATEST;
     config.fb_location  = CAMERA_FB_IN_PSRAM;
-    config.frame_size   = FRAMESIZE_UXGA; // จองบัฟเฟอร์ PSRAM ใหญ่พอสำหรับโหมด OCR (1600x1200) แล้วพักที่ VGA ด้านล่าง
+    config.frame_size   = FRAMESIZE_UXGA; // จองบัฟเฟอร์ PSRAM ใหญ่พอสำหรับโหมด OCR (1600x1200) แล้วพักที่ SVGA ด้านล่าง
     config.jpeg_quality = 12;
     config.fb_count     = 2;
 
@@ -1303,35 +1524,17 @@ bool initCamera() {
     sensor_t* s = esp_camera_sensor_get();
     if (s != nullptr) {
         Serial.printf("[Camera] ตรวจพบเซนเซอร์ PID: 0x%04X\n", s->id.PID);
-        s->set_vflip(s, CAMERA_VFLIP);
-        s->set_hmirror(s, CAMERA_HMIRROR);
-        s->set_whitebal(s, 1);
-        s->set_awb_gain(s, 1);
-        s->set_exposure_ctrl(s, 1);
-        s->set_gain_ctrl(s, 1);
-
         if (s->id.PID == OV5640_PID) {
+            isCamOv5640 = true;
             detectedCamName = "OV5640 5MP";
-            Serial.println("[Camera] ปรับจูนโปรไฟล์เฉพาะ OV5640 5MP (ปิด Night Mode AEC2=0 กันภาพสว่างจ้า + สีธนบัตรคมชัด!)");
-            s->set_aec2(s, 0);      // สำคัญมาก! บน OV5640 ถ้าเปิด AEC2=1 คือ Night Mode จะทำให้ภาพในห้องสว่างขาวโพลน!
-            s->set_ae_level(s, -1); // ลดชดเชยแสง 1 ระดับ กันภาพโอเวอร์เวลาส่องไฟ/หน้าต่าง
-            s->set_lenc(s, 1);
-            s->set_brightness(s, 0);
-            s->set_contrast(s, 1);
-            s->set_saturation(s, 1); // สีสดชัดเจนสำหรับแยกธนบัตรไทย (เขียว/ฟ้า/แดง/ม่วง/เทา)
-            s->set_sharpness(s, 2);
-            s->set_gainceiling(s, GAINCEILING_2X);
         } else if (s->id.PID == OV3660_PID) {
+            isCamOv5640 = false;
             detectedCamName = "OV3660 3MP";
-            Serial.println("[Camera] ปรับจูนโปรไฟล์สำหรับ OV3660 3MP (แก้สีเพี้ยนธนบัตร Saturation=+1)");
-            s->set_aec2(s, 1);
-            s->set_ae_level(s, 0);
-            s->set_brightness(s, 0);
-            s->set_contrast(s, 1);
-            s->set_saturation(s, 1);
-            s->set_sharpness(s, 2);
-            s->set_gainceiling(s, GAINCEILING_4X);
+        } else {
+            isCamOv5640 = false;
+            detectedCamName = "Camera";
         }
+        applyCameraTuning(s);
 
         // พักความละเอียดที่ SVGA (800x600 quality 10) -> ภาพคมชัดและเร็ว พร้อมล้างเฟรมแรก 6 เฟรมให้แสง Auto Exposure นิ่ง!
         s->set_framesize(s, FRAMESIZE_SVGA);
@@ -1518,13 +1721,22 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             liveConnectedMs  = millis();
             liveFailStreak   = 0;
             liveWS.setReconnectInterval(800); // เชื่อมใหม่เร็วสุด 0.8 วิบนโซน Singapore!
-            Serial.println("[Live 2B] เชื่อมต่อ Cloud Relay v3.8 -> Gemini Live API สำเร็จ! พูดถามได้เลย (ถามแบต/เวลาได้ด้วย!)");
+            Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9 -> Gemini Live API สำเร็จ! (เสียง: %s) พูดถามได้เลย!\n", savedVoice.c_str());
             if (!liveAnnouncedConnect) {
                 liveAnnouncedConnect = true;
                 vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมรับเสียงทันที!
             }
-            sendLiveBatteryStatus(true); // อัปเดตแบตจริงขึ้น Relay ทันที
-            sendLiveJpegFrame(false);    // ส่งภาพมุมมองแรก SVGA ขึ้นไปล่วงหน้า
+            sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
+            sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก SVGA ขึ้นไปล่วงหน้า
+            if (!liveBootGreeted && pendingGreetMode > 0) {
+                liveBootGreeted = true;
+                needFallbackWelcome = false;
+                uint8_t greetPkt[2] = { MSG_ESP_WELCOME, pendingGreetMode };
+                liveWS.sendBIN(greetPkt, 2);
+                Serial.printf("[Live 2B] สั่งพูดบทต้อนรับเปิดเครื่องผ่านเสียงจริง Gemini Live (mode=%u, voice=%s)\n",
+                              pendingGreetMode, savedVoice.c_str());
+                pendingGreetMode = 0;
+            }
             break;
 
         case WStype_DISCONNECTED: {
@@ -1546,6 +1758,9 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 Serial.println("[Live 2B] การเชื่อมต่อ Relay หลุด (กำลังลองต่อใหม่อัตโนมัติใน 1.5 วิ...)");
             } else {
                 liveFailStreak++;
+                if (!liveBootGreeted && pendingGreetMode > 0 && liveFailStreak == 2) {
+                    needFallbackWelcome = true; // เผื่อ Relay กำลังตื่น/ออฟไลน์ -> ให้พูดแนะนำสำรองครั้งเดียวใน loop()
+                }
                 if (liveFailStreak >= 3) {
                     liveWS.setReconnectInterval(15000);
                     Serial.println("[Live 2B] เชื่อมต่อ Relay ไม่สำเร็จต่อเนื่อง -> ตรวจ GEMINI_API_KEY บน Render.com (/test-key) พักรอ 15 วิ...");
@@ -1643,10 +1858,12 @@ void startLiveModeIfConfigured() {
         }
     }
 
-    // แนบค่าแบตจริงใน Query Params ทันทีตอนจับมือเชื่อมต่อ (รู้ค่าแบตตั้งแต่ t = 0 ms!)
+    // แนบค่าแบตจริงและเสียงผู้ช่วยที่เลือกไว้ใน Query Params ทันทีตอนจับมือเชื่อมต่อ (รู้ตั้งแต่มิลลิวินาทีแรก!)
     int initPct = getBatteryPercent();
     uint32_t initMv = hasHardwareBatAdc ? readHardwareBatteryMv() : 0;
-    String fullPath = path + ((path.indexOf('?') >= 0) ? "&" : "?") + "bat=" + String(initPct);
+    String fullPath = path + ((path.indexOf('?') >= 0) ? "&" : "?")
+                    + "bat=" + String(initPct)
+                    + "&voice=" + savedVoice;
     if (initMv > 2000) fullPath += "&mv=" + String(initMv);
 
     if (useSsl) {
@@ -2145,16 +2362,24 @@ void setup() {
         int batPct = getBatteryPercent();
         if (!camOk) {
             speakThai("ตรวจไม่พบโมดูลกล้อง กรุณาตรวจสอบสายแพกล้องค่ะ");
+        } else if (handsFreeEnabled && savedRelayUrl.length() >= 8) {
+            // V3.9 Native Gemini Live Welcome: ไม่ต้องรอเสียงหุ่นยนต์ TTS! เชื่อมท่อ Singapore ทันทีแล้วให้ Gemini Live พูดแนะนำครบทุกฟังก์ชันด้วยเสียงจริงที่น่ารักและไวสุด!
+            vibrate(2, 65, 55);
+            liveBootGreeted     = false;
+            needFallbackWelcome = false;
+            pendingGreetMode    = wokeFromSleep ? 2 : 1;
+            checkBatteryAndWarn();
+            startLiveModeIfConfigured();
         } else {
-            // คำทักทายสั้นกระชับ (~2.2 วิ) เพื่อให้เชื่อมต่อ Gemini Live ได้ไวที่สุดหลังเปิดเครื่อง!
+            // โหมดปุ่มกดอย่างเดียว (ปิดโหมดคุยสดอยู่) -> พูดแนะนำฟังก์ชันทั้งหมดผ่าน TTS ปกติ
             vibrate(2, 70, 60);
             String msg = wokeFromSleep
-                ? ("ซีสปีคพร้อมแล้วค่ะ แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ค่ะ")
-                : ("ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ พูดถามได้เลยค่ะ");
+                ? ("ซีสปีคพร้อมใช้งานแล้ว แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ค่ะ")
+                : ("สวัสดีค่ะ แว่นตาอัจฉริยะซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
+                   + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเพื่อเปิดโหมดคุยสดไร้สัมผัสค่ะ");
             speakThai(msg);
+            checkBatteryAndWarn();
         }
-        checkBatteryAndWarn();
-        startLiveModeIfConfigured(); // เชื่อมท่อ Gemini Live Singapore ทันที (สั่นสั้น 2 ทีเมื่อพร้อมคุย!)
     } else {
         startSetupPortal();
     }
@@ -2175,6 +2400,21 @@ void loop() {
     if (audio != nullptr) audio->loop();
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
+
+    // หากตอนเปิดเครื่อง Relay ยังตื่นไม่ทัน/ออฟไลน์ -> พูดแนะนำวิธีใช้งานสำรองผ่าน TTS 1 ครั้งโดยไม่ปล่อยให้ผู้ใช้รอเงียบ
+    if (needFallbackWelcome) {
+        needFallbackWelcome = false;
+        if (!liveWsConnected && !liveBootGreeted) {
+            liveBootGreeted  = true;
+            pendingGreetMode = 0;
+            stopLiveMode();
+            int batPct = getBatteryPercent();
+            speakThai("สวัสดีค่ะ ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
+                      + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเปิดพักโหมดคุยสดค่ะ");
+            startLiveModeIfConfigured();
+        }
+    }
+
     checkBatteryAndWarn();
 
     int action = readButtonAction();
@@ -2200,8 +2440,14 @@ void loop() {
         // กดค้าง (~0.75 วิ): เปิด / พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ทันที!
         handsFreeEnabled = !handsFreeEnabled;
         if (handsFreeEnabled) {
-            speakThai("เปิดโหมดคุยสดแล้ว พูดถามได้เลยค่ะ");
-            startLiveModeIfConfigured();
+            if (savedRelayUrl.length() >= 8) {
+                liveBootGreeted     = false;
+                needFallbackWelcome = false;
+                pendingGreetMode    = 2; // ให้ Gemini Live พูดทักทายสั้น ๆ ด้วยเสียงผู้ช่วยจริงทันทีเมื่อเชื่อมต่อ!
+                startLiveModeIfConfigured();
+            } else {
+                speakThai("เปิดโหมดคุยสดแล้ว กรุณาใส่ลิงก์เซิร์ฟเวอร์ในหน้าตั้งค่าค่ะ");
+            }
         } else {
             stopLiveMode();
             speakThai("พักโหมดคุยสดแล้ว กดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติ หรือกดค้างเพื่อเปิดคุยสดใหม่ค่ะ");
