@@ -34,7 +34,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.0")
+app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.1")
 
 # ---------------------------------------------------------------------------
 # ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
@@ -268,29 +268,28 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
 
 
 def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> str:
-    """สร้างบทพูดต้อนรับเปิดเครื่องและแนะนำทุกฟังก์ชัน ให้ Gemini Live พูดด้วยเสียงจริงที่ไวและเป็นธรรมชาติ"""
+    """สร้างบทพูดต้อนรับเปิดเครื่องและแนะนำทุกฟังก์ชันแบบกระชับไว (~11-13 วิ) ด้วยเสียงจริงของ Gemini Live"""
     is_male = voice_name in MALE_VOICES
     p = "ครับ" if is_male else "ค่ะ"
     pe = "ครับ" if is_male else "คะ"
-    bat_str = f" แบตเตอรี่คงเหลือ {bat_pct} เปอร์เซ็นต์" if (bat_pct is not None) else ""
+    bat_str = f" แบต {bat_pct} เปอร์เซ็นต์" if (bat_pct is not None) else ""
     if mode == 2:
-        script = f"ซีสปีคพร้อมใช้งานแล้ว{p}{bat_str} พูดถามสิ่งตรงหน้าได้เลยนะ{pe}"
+        script = f"ซีสปีคพร้อมใช้งานแล้ว{p}{bat_str} พูดถามได้เลยนะ{pe}"
     else:
         script = (
-            f"สวัสดี{p} แว่นตาอัจฉริยะซีสปีคพร้อมใช้งาน{bat_str}{p} "
-            f"ตอนนี้เปิดโหมดคุยสดไร้สัมผัสแล้ว สามารถพูดถามสิ่งตรงหน้า ถามเวลา หรือถามแบตได้เลย{p} "
-            f"หรือใช้ปุ่มลัดดังนี้{p} "
-            f"กด 1 ครั้ง อ่านข้อความหรือหยุดเสียง, "
-            f"กด 2 ครั้ง อธิบายวัตถุตรงหน้า, "
-            f"กด 3 ครั้ง นับธนบัตรและเหรียญไทย, "
-            f"กด 4 ครั้ง เปิดหน้าตั้งค่าไวไฟ เสียง และกล้อง, "
-            f"และกดค้าง เพื่อเปิดหรือพักโหมดคุยสด{p} "
-            f"มีอะไรให้ช่วยถามได้เลยนะ{pe}"
+            f"สวัสดี{p} ซีสปีคพร้อมใช้งาน{bat_str}{p} "
+            f"เปิดคุยสดแล้ว พูดถามสิ่งตรงหน้า แบต หรือเวลาได้เลย "
+            f"ปุ่มลัด กด 1 ครั้งอ่านข้อความหรือหยุดเสียง "
+            f"กด 2 ครั้งบอกวัตถุ "
+            f"กด 3 ครั้งนับเงิน "
+            f"กด 4 ครั้งตั้งค่า "
+            f"กดค้างเปิดพักคุยสด{p}"
         )
     return (
-        "จงพูดทักทายเปิดเครื่องเป็นภาษาไทยด้วยน้ำเสียงสดใส ชัดเจน เป็นธรรมชาติ จังหวะกระชับไม่ช้าเกินไป "
-        "ตามข้อความต่อไปนี้ให้ครบทุกฟังก์ชัน ห้ามข้ามฟังก์ชันใดและห้ามพูดภาษาอื่น:\n"
+        "อ่านออกเสียงเฉพาะข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวแบบกระชับ ไว สดใส ชัดเจน เป็นภาษาไทยเท่านั้น "
+        "ห้ามพูดเพิ่ม ห้ามอธิบายเสริม และห้ามพูดภาษาอื่น:\n\""
         + script
+        + "\""
     )
 
 
@@ -409,7 +408,7 @@ async def health_check():
     return JSONResponse(
         {
             "status": "ok",
-            "version": "3.9.0",
+            "version": "3.9.1",
             "service": "SeeSpeak V3.9 Gemini Live Relay (Voice Picker + Native Live Welcome)",
             "api_key_configured": bool(GEMINI_API_KEY),
             "voice": GEMINI_VOICE_NAME,
