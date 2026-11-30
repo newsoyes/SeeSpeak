@@ -34,7 +34,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.1")
+app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.2")
 
 # ---------------------------------------------------------------------------
 # ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
@@ -268,13 +268,25 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
 
 
 def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> str:
-    """สร้างบทพูดต้อนรับเปิดเครื่องและแนะนำทุกฟังก์ชันแบบกระชับไว (~11-13 วิ) ด้วยเสียงจริงของ Gemini Live"""
+    """สร้างบทพูดต้อนรับและสถานะโหมดต่าง ๆ ด้วยเสียงจริงของ Gemini Live (mode 1=บูตเต็ม, 2=เปิดคุยสด/ตื่น, 3=พักไมค์คุยสด, 4=บูตโหมดปุ่มกด)"""
     is_male = voice_name in MALE_VOICES
     p = "ครับ" if is_male else "ค่ะ"
     pe = "ครับ" if is_male else "คะ"
     bat_str = f" แบต {bat_pct} เปอร์เซ็นต์" if (bat_pct is not None) else ""
     if mode == 2:
-        script = f"ซีสปีคพร้อมใช้งานแล้ว{p}{bat_str} พูดถามได้เลยนะ{pe}"
+        script = f"เปิดโหมดคุยสดไร้สัมผัสแล้ว{p}{bat_str} พูดถามสิ่งตรงหน้าได้เลยนะ{pe}"
+    elif mode == 3:
+        script = (
+            f"พักไมค์โหมดคุยสดแล้ว{p} ยังกดปุ่ม 1 ถึง 3 ครั้งใช้งานด้วยเสียงเอไอได้ปกติ "
+            f"หรือกดค้างเพื่อเปิดคุยสดใหม่นะ{pe}"
+        )
+    elif mode == 4:
+        script = (
+            f"สวัสดี{p} ซีสปีคพร้อมใช้งาน{bat_str}{p} "
+            f"ตอนนี้พักไมค์คุยสดอยู่ กด 1 ครั้งอ่านข้อความหรือหยุดเสียง "
+            f"กด 2 ครั้งบอกวัตถุ กด 3 ครั้งนับเงิน กด 4 ครั้งตั้งค่า "
+            f"หรือกดค้างเพื่อเปิดโหมดคุยสดไร้สัมผัสนะ{pe}"
+        )
     else:
         script = (
             f"สวัสดี{p} ซีสปีคพร้อมใช้งาน{bat_str}{p} "
@@ -408,7 +420,7 @@ async def health_check():
     return JSONResponse(
         {
             "status": "ok",
-            "version": "3.9.1",
+            "version": "3.9.2",
             "service": "SeeSpeak V3.9 Gemini Live Relay (Voice Picker + Native Live Welcome)",
             "api_key_configured": bool(GEMINI_API_KEY),
             "voice": GEMINI_VOICE_NAME,

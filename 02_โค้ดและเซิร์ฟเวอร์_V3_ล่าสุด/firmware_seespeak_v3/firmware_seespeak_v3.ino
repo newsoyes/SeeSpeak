@@ -185,9 +185,11 @@ int    camGainCeil     = -99;
 bool   isCamOv5640     = false;
 
 // สถานะบทพูดต้อนรับเปิดเครื่องด้วยเสียงจริง Gemini Live (พูดครั้งเดียวตอนบูต ไม่พูดซ้ำเมื่อเน็ตต่อใหม่!)
-bool    liveBootGreeted     = false;
-uint8_t pendingGreetMode    = 0;     // 1 = บทแนะนำเต็มครบทุกฟังก์ชัน, 2 = ทักทายสั้นตอนตื่น/เปิดคุยสด
-bool    needFallbackWelcome = false; // เผื่อ Relay ออฟไลน์ตอนเปิดเครื่อง -> พูดเตือนผ่าน TTS แทนครั้งเดียว
+bool          liveBootGreeted        = false;
+uint8_t       pendingGreetMode       = 0;     // 1=บูตเต็ม(คุยสดเปิด), 2=ตื่น/เปิดคุยสด, 3=พักไมค์คุยสด, 4=บูต(ไมค์พักอยู่)
+unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render ตื่นสูงสุด 28 วิ ก่อนสลับไป TTS สำรอง
+const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 28000;
+String        cachedWifiScanJson     = "[]";  // เก็บรายชื่อ Wi-Fi 2.4 GHz ที่สแกนได้ก่อนเปิด SoftAP เพื่อแสดงทันที 0 ms!
 
 // สถานะโหมดคุยสด (2B Live Streaming)
 bool liveWsConnected                  = false;
@@ -965,7 +967,7 @@ void serviceWiFiAutoFailover() {
         return;
     }
     if (millis() - wifiLostSinceMs >= 5000) {
-        bool wasLive = (handsFreeEnabled && savedRelayUrl.length() >= 8);
+        bool wasLive = (savedRelayUrl.length() >= 8);
         if (wasLive) stopLiveMode();
         if (connectBestWiFi(5000)) {
             vibrate(2, 60, 60);
@@ -993,7 +995,7 @@ String escapeHtmlAttr(String s) {
 }
 
 String buildWifiScanJson() {
-    int n = WiFi.scanNetworks(false, false, false, 180);
+    int n = WiFi.scanNetworks(false, false, false, 150);
     String json = "[";
     bool first = true;
     for (int i = 0; i < n; i++) {
@@ -1007,6 +1009,9 @@ String buildWifiScanJson() {
         if (dup) continue;
         ssid.replace("\\", "\\\\");
         ssid.replace("\"", "\\\"");
+        ssid.replace("<", "\\u003c");
+        ssid.replace("\r", "");
+        ssid.replace("\n", "");
         if (!first) json += ",";
         first = false;
         json += "{\"s\":\"" + ssid + "\",\"r\":" + String(WiFi.RSSI(i)) + "}";
@@ -1242,11 +1247,13 @@ String buildSetupHtmlPage() {
 </main>
 <script>
 var DEF_AEC2=)rawliteral" + String(defAec2) + R"rawliteral(, DEF_AE=)rawliteral" + String(defAe) + R"rawliteral(, DEF_GC=)rawliteral" + String(defGc) + R"rawliteral(;
+var INIT_NETS=)rawliteral" + cachedWifiScanJson + R"rawliteral(;
 var lastCamFlash=0;
 function togglePw(id, btn){
   var el=document.getElementById(id);
-  if(el.type==='password'){el.type='text';btn.innerText='🙈';}
-  else{el.type='password';btn.innerText='👁️';}
+  if(!el) return;
+  if(el.type==='password'){el.type='text';btn.textContent='🙈';}
+  else{el.type='password';btn.textContent='👁️';}
 }
 function pickSlot(slot, btn){
   var ssid = btn.getAttribute('data-ssid') || '';
@@ -1255,7 +1262,7 @@ function pickSlot(slot, btn){
   inp.value = ssid;
   inp.classList.add('flash-ok');
   setTimeout(function(){ inp.classList.remove('flash-ok'); }, 900);
-  inp.scrollIntoView({behavior:'smooth', block:'center'});
+  if(inp.scrollIntoView) inp.scrollIntoView({behavior:'smooth', block:'center'});
   pw.focus();
 }
 function renderNets(arr){
@@ -1263,11 +1270,12 @@ function renderNets(arr){
   var hint = document.getElementById('scanHint');
   box.innerHTML = '';
   if(!arr || !arr.length){
-    hint.textContent = 'ไม่พบเครือข่าย 2.4 GHz รอบข้าง (กดสแกนใหม่ หรือพิมพ์ชื่อเองด้านล่าง)';
+    hint.textContent = 'ไม่พบเครือข่าย 2.4 GHz รอบข้าง (กดสแกนใหม่ หรือพิมพ์ชื่อเองด้านล่าง — หมายเหตุ: รองรับเฉพาะ 2.4 GHz)';
     return;
   }
-  hint.textContent = 'พบ ' + arr.length + ' เครือข่าย — กดปุ่มเพื่อใส่ช่อง หลัก / สำรอง 1 / สำรอง 2 ทันที:';
-  arr.forEach(function(n){
+  hint.textContent = 'พบ ' + arr.length + ' เครือข่าย (2.4 GHz) — แตะปุ่มเพื่อใส่ช่อง หลัก / สำรอง 1 / สำรอง 2 ทันที:';
+  for(var idx=0; idx<arr.length; idx++){
+    var n = arr[idx];
     var row = document.createElement('div');
     row.className = 'net-row';
     var head = document.createElement('div');
@@ -1280,28 +1288,34 @@ function renderNets(arr){
     head.appendChild(nm); head.appendChild(rs);
     var btns = document.createElement('div');
     btns.className = 'slot-btns';
-    [[1,'sbtn-1','ตั้งเป็นหลัก'],[2,'sbtn-2','ใส่สำรอง 1'],[3,'sbtn-3','ใส่สำรอง 2']].forEach(function(cfg){
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'sbtn ' + cfg[1];
-      b.textContent = cfg[2];
-      b.setAttribute('data-ssid', n.s);
-      b.onclick = function(){ pickSlot(cfg[0], this); };
-      btns.appendChild(b);
-    });
+    var cfgs = [[1,'sbtn-1','ตั้งเป็นหลัก'],[2,'sbtn-2','ใส่สำรอง 1'],[3,'sbtn-3','ใส่สำรอง 2']];
+    for(var c=0; c<cfgs.length; c++){
+      (function(cfg){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sbtn ' + cfg[1];
+        b.textContent = cfg[2];
+        b.setAttribute('data-ssid', n.s);
+        b.onclick = function(){ pickSlot(cfg[0], this); };
+        btns.appendChild(b);
+      })(cfgs[c]);
+    }
     row.appendChild(head); row.appendChild(btns);
     box.appendChild(row);
-  });
+  }
 }
 function scanWifi(){
   var btn = document.getElementById('scanBtn');
+  var hint = document.getElementById('scanHint');
   btn.disabled = true; btn.textContent = '⏳ กำลังสแกน...';
-  fetch('/scan').then(function(r){ return r.json(); }).then(function(arr){
+  hint.textContent = 'กำลังสแกนหา Wi-Fi 2.4 GHz รอบตัว...';
+  var done = function(){ btn.disabled = false; btn.textContent = '🔄 สแกนใหม่'; };
+  fetch('/scan?t=' + Date.now()).then(function(r){ return r.json(); }).then(function(arr){
     renderNets(arr);
+    done();
   }).catch(function(){
-    document.getElementById('scanHint').textContent = 'สแกนไม่สำเร็จ กดสแกนใหม่อีกครั้ง';
-  }).finally(function(){
-    btn.disabled = false; btn.textContent = '🔄 สแกนใหม่';
+    hint.textContent = 'สแกนไม่สำเร็จ กดสแกนใหม่อีกครั้ง (หรือพิมพ์ชื่อ Wi-Fi เองด้านล่าง)';
+    done();
   });
 }
 function testCam(useFlash){
@@ -1331,8 +1345,7 @@ function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
   document.getElementById('bM').className='vol-preset'+(v>14&&v<=19?' active':'');
   document.getElementById('bH').className='vol-preset'+(v>=20?' active':'');}
 function setVol(v){syncVol(v);fetch('/set_vol?vol='+v).catch(function(){});}
-syncVol()rawliteral" + volStr + R"rawliteral(;
-scanWifi();
+syncVol()rawliteral" + volStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.length){ renderNets(INIT_NETS); } else { scanWifi(); }
 </script>
 </body></html>
 )rawliteral";
@@ -1342,13 +1355,19 @@ scanWifi();
 void startSetupPortal() {
     stopLiveMode();
     inSetupMode = true;
-    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9 ===");
+    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9.2 ===");
 
     vibrate(2, 120, 100);
     delay(120);
     vibrate(1, 350, 0);
 
-    WiFi.disconnect(true);
+    // สแกนหา Wi-Fi 2.4 GHz รอบข้างในโหมด STA ล้วนก่อนเปิด SoftAP -> เห็นครบทุกชื่อและแสดงทันที 0 ms!
+    WiFi.disconnect(true, false);
+    WiFi.mode(WIFI_STA);
+    delay(120);
+    cachedWifiScanJson = buildWifiScanJson();
+    Serial.printf("[Setup] สแกน Wi-Fi ล่วงหน้าเสร็จแล้ว (%u bytes)\n", (unsigned)cachedWifiScanJson.length());
+
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(SETUP_AP_NAME);
     IPAddress apIP = WiFi.softAPIP();
@@ -1358,7 +1377,10 @@ void startSetupPortal() {
         server.send(200, "text/html; charset=utf-8", buildSetupHtmlPage());
     });
     server.on("/scan", HTTP_GET, []() {
-        server.send(200, "application/json; charset=utf-8", buildWifiScanJson());
+        String fresh = buildWifiScanJson();
+        if (fresh.length() > 2) cachedWifiScanJson = fresh;
+        server.sendHeader("Cache-Control", "no-store");
+        server.send(200, "application/json; charset=utf-8", cachedWifiScanJson);
     });
     server.on("/cam_set", HTTP_GET, []() {
         if (server.hasArg("reset")) {
@@ -1721,16 +1743,17 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             liveConnectedMs  = millis();
             liveFailStreak   = 0;
             liveWS.setReconnectInterval(800); // เชื่อมใหม่เร็วสุด 0.8 วิบนโซน Singapore!
-            Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9 -> Gemini Live API สำเร็จ! (เสียง: %s) พูดถามได้เลย!\n", savedVoice.c_str());
+            Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9.2 -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s)\n",
+                          savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก");
             if (!liveAnnouncedConnect) {
                 liveAnnouncedConnect = true;
-                vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมรับเสียงทันที!
+                vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมใช้งานทันที!
             }
             sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
             sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก SVGA ขึ้นไปล่วงหน้า
             if (!liveBootGreeted && pendingGreetMode > 0) {
                 liveBootGreeted = true;
-                needFallbackWelcome = false;
+                liveBootConnectStartMs = 0;
                 uint8_t greetPkt[2] = { MSG_ESP_WELCOME, pendingGreetMode };
                 liveWS.sendBIN(greetPkt, 2);
                 Serial.printf("[Live 2B] สั่งพูดบทต้อนรับเปิดเครื่องผ่านเสียงจริง Gemini Live (mode=%u, voice=%s)\n",
@@ -1751,21 +1774,25 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             liveBargeHitCount       = 0;
             clearLiveAudioRing(); // หยุดเสียงค้างทันทีเมื่อสายหลุด
             if (wasExpected) {
-                Serial.println("[Live 2B] พักท่อคุยสดชั่วคราว (สลับไปทำงานโหมดปุ่มกด)");
+                Serial.println("[Live 2B] พักท่อ Gemini Live ชั่วคราว");
             } else if (wasStable) {
                 liveFailStreak = 0;
                 liveWS.setReconnectInterval(1500);
                 Serial.println("[Live 2B] การเชื่อมต่อ Relay หลุด (กำลังลองต่อใหม่อัตโนมัติใน 1.5 วิ...)");
             } else {
                 liveFailStreak++;
-                if (!liveBootGreeted && pendingGreetMode > 0 && liveFailStreak == 2) {
-                    needFallbackWelcome = true; // เผื่อ Relay กำลังตื่น/ออฟไลน์ -> ให้พูดแนะนำสำรองครั้งเดียวใน loop()
-                }
-                if (liveFailStreak >= 3) {
+                // ระหว่างรอ Render Free Tier ตื่นหลังเปิดเครื่อง (ภายใน 28 วิแรก) -> ลองต่อซ้ำถี่ทุก 1.5 วิ เพื่อให้ได้เสียงต้อนรับ Gemini Live แน่นอน!
+                bool waitingBootWake = (!liveBootGreeted && pendingGreetMode > 0 && liveBootConnectStartMs > 0 &&
+                                        (millis() - liveBootConnectStartMs < LIVE_BOOT_WELCOME_WAIT_MS));
+                if (waitingBootWake) {
+                    liveWS.setReconnectInterval(1500);
+                    Serial.printf("[Live 2B] รอเซิร์ฟเวอร์ Render สิงคโปร์ตื่น (ลองครั้งที่ %d -> เชื่อมซ้ำใน 1.5 วิ)...\n", liveFailStreak);
+                } else if (liveFailStreak >= 5) {
                     liveWS.setReconnectInterval(15000);
                     Serial.println("[Live 2B] เชื่อมต่อ Relay ไม่สำเร็จต่อเนื่อง -> ตรวจ GEMINI_API_KEY บน Render.com (/test-key) พักรอ 15 วิ...");
                 } else {
-                    Serial.println("[Live 2B] การเชื่อมต่อ Relay หลุด (กำลังลองต่อใหม่อัตโนมัติ...)");
+                    liveWS.setReconnectInterval(1500);
+                    Serial.println("[Live 2B] การเชื่อมต่อ Relay หลุด (กำลังลองต่อใหม่อัตโนมัติใน 1.5 วิ...)");
                 }
             }
             break;
@@ -1826,8 +1853,47 @@ bool parseRelayUrl(const String& url, bool& useSsl, String& host, uint16_t& port
     return host.length() > 0;
 }
 
+void ensureLiveMicState() {
+    if (handsFreeEnabled) {
+        if (!liveMicRunning) {
+            livePdmMic.setPinsPdmRx(PIN_PDM_CLK, PIN_PDM_DATA);
+            if (livePdmMic.begin(I2S_MODE_PDM_RX, MIC_SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO)) {
+                liveMicRunning = true;
+                // ทิ้งเสียง Pop ตอนเปิดไมค์ PDM (~250 ms) และรีเซ็ตฟิลเตอร์เพื่อไม่ให้ลั่นพูดเอง
+                char dummy[512];
+                for (int i = 0; i < 8; i++) livePdmMic.readBytes(dummy, sizeof(dummy));
+                hpfPrevIn = 0.0f;
+                hpfPrevOut = 0.0f;
+                agcGain = 2.6f;
+                ambientNoiseRms = 260.0f;
+                liveTurnPeakRms = 0.0f;
+                liveVoiceHitCount = 0;
+                liveSpokenBlocks = 0;
+                liveUserSpeaking = false;
+                liveFrameCapturedForTurn = false;
+                preRollIdx = 0;
+                preRollFilled = 0;
+                Serial.println("[Live 2B] เปิดไมค์คุยสดไร้สัมผัสพร้อมรับคำพูดแล้ว!");
+            }
+        }
+    } else {
+        if (liveMicRunning) {
+            livePdmMic.end();
+            liveMicRunning = false;
+            liveUserSpeaking = false;
+            liveFrameCapturedForTurn = false;
+            liveVoiceHitCount = 0;
+            liveSpokenBlocks = 0;
+            preRollIdx = 0;
+            preRollFilled = 0;
+            Serial.println("[Live 2B] พักไมค์คุยสดแล้ว (แต่ยังคงท่อ Gemini Live ไว้สำหรับปุ่มกด 1-3 ครั้ง!)");
+        }
+    }
+}
+
 void startLiveModeIfConfigured() {
-    if (!handsFreeEnabled || savedRelayUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
+    // V3.9.2: เชื่อมท่อ Gemini Live ไว้ตลอดเสมอเมื่อมี Relay URL (แม้พักไมค์คุยสด เพื่อให้ปุ่ม 1/2/3 ยังใช้เสียงจริง Gemini Live ตอบได้!)
+    if (savedRelayUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
 
     bool useSsl = true;
     String host, path;
@@ -1838,25 +1904,7 @@ void startLiveModeIfConfigured() {
     }
 
     if (!startLiveSpeakerI2S()) return;
-
-    if (!liveMicRunning) {
-        livePdmMic.setPinsPdmRx(PIN_PDM_CLK, PIN_PDM_DATA);
-        if (livePdmMic.begin(I2S_MODE_PDM_RX, MIC_SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO)) {
-            liveMicRunning = true;
-            // ทิ้งเสียง Pop ตอนเปิดไมค์ PDM (~250 ms) และรีเซ็ตฟิลเตอร์เพื่อไม่ให้ลั่นพูดเองตอนเริ่มเชื่อม
-            char dummy[512];
-            for (int i = 0; i < 8; i++) livePdmMic.readBytes(dummy, sizeof(dummy));
-            hpfPrevIn = 0.0f;
-            hpfPrevOut = 0.0f;
-            agcGain = 2.6f;
-            ambientNoiseRms = 260.0f;
-            liveTurnPeakRms = 0.0f;
-            liveVoiceHitCount = 0;
-            liveSpokenBlocks = 0;
-            preRollIdx = 0;
-            preRollFilled = 0;
-        }
-    }
+    ensureLiveMicState(); // อุ่นไมค์ PDM ล่วงหน้าเฉพาะเมื่อเปิดโหมดคุยสดอยู่ (กันเสียงกระตุกตอนรับคำทักทายแรก!)
 
     // แนบค่าแบตจริงและเสียงผู้ช่วยที่เลือกไว้ใน Query Params ทันทีตอนจับมือเชื่อมต่อ (รู้ตั้งแต่มิลลิวินาทีแรก!)
     int initPct = getBatteryPercent();
@@ -1873,8 +1921,9 @@ void startLiveModeIfConfigured() {
     }
     liveAnnouncedConnect   = false;
     liveExpectedDisconnect = false;
+    liveFailStreak         = 0;
     liveWS.onEvent(onLiveWsEvent);
-    liveWS.setReconnectInterval(800);
+    liveWS.setReconnectInterval(1500);
     liveWS.enableHeartbeat(20000, 15000, 4); // ปิงทุก 20 วิ รอ Pong 15 วิ รองรับ 4G มือถือและไม่ตัดสายง่าย!
     Serial.printf("[Live 2B] กำลังเชื่อม Relay ด่วน %s:%u%s\n", host.c_str(), port, fullPath.c_str());
 }
@@ -1898,7 +1947,8 @@ void stopLiveMode() {
 }
 
 void serviceLiveHandsFreeLoop() {
-    if (!handsFreeEnabled || savedRelayUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
+    // ปั๊มท่อ Gemini Live ตลอดเวลาแม้จะพักไมค์คุยสดอยู่ -> ปุ่ม 1/2/3 ยังรับเสียงสด Gemini Live ได้ลื่น 100%!
+    if (savedRelayUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
 
     // ปั๊ม WebSocket หลายรอบเมื่อ AI กำลังพูดเพื่อดูดแพ็กเก็ตเสียงลง PSRAM Ring Buffer ทันที (แก้เสียงกระตุก!)
     int wsPump = (liveAiSpeaking || liveAiStreamOpen) ? 6 : 2;
@@ -1906,10 +1956,14 @@ void serviceLiveHandsFreeLoop() {
         liveWS.loop();
     }
 
-    if (!liveWsConnected || !liveMicRunning) return;
+    if (!liveWsConnected) return;
 
     // อัปเดตเปอร์เซ็นต์แบตเตอรี่จริงขึ้น Relay ทุก 45 วินาที (หรือเมื่อลดลง >= 2%)
     sendLiveBatteryStatus(false);
+
+    // เปิดหรือปิดไมค์ PDM ตามสถานะ handsFreeEnabled (หากพักไมค์อยู่จะไม่รับเสียงคนพูด แต่ยังตอบปุ่ม 1-3 ด้วยเสียง Gemini Live!)
+    ensureLiveMicState();
+    if (!handsFreeEnabled || !liveMicRunning) return;
 
     // 1. อ่านเสียงจากไมค์ PDM: ขณะ AI พูดอ่านทีละ 512 bytes (16ms) เพื่อไม่บล็อก Core 1 นานจนรับแพ็กเก็ตเสียงไม่ทัน!
     static uint8_t audioPacket[1025];
@@ -2156,8 +2210,8 @@ int postGeminiRequest(const char* endpointBase, const String& payload, String& r
 }
 
 void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool includeMemory = false) {
-    // พักโหมด Live ชั่วคราวเพื่อให้กล้องความละเอียดสูง UXGA และลำโพง TTS ทำงานเต็มที่
-    bool wasLiveActive = (handsFreeEnabled && savedRelayUrl.length() >= 8);
+    // ใช้เป็นระบบสำรองเฉพาะเมื่อ Gemini Live เชื่อมต่อไม่ได้/เกิดข้อผิดพลาดเท่านั้น!
+    bool wasLiveActive = (savedRelayUrl.length() >= 8);
     if (wasLiveActive) stopLiveMode();
 
     if (!ensureWiFiConnected()) {
@@ -2245,12 +2299,12 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
     if (wasLiveActive) startLiveModeIfConfigured();
 }
 
-// สั่งงานปุ่มกดโหมด 1/2/3 แบบ Hybrid Live-First:
-// - หากเชื่อม Gemini Live อยู่: ถ่ายภาพคมชัดสูง+แฟลช XGA แล้วส่งเข้าท่อ Live ทันที (~0.8-1.2 วิ ไม่ตัดสาย เสียงน่ารักคนเดิม!)
-// - หากพักโหมด Live (กด 5 ครั้ง) หรือ Relay ออฟไลน์: สลับไปยิงตรง Gemini REST API อัตโนมัติ 100%!
+// สั่งงานปุ่มกดโหมด 1/2/3 แบบ Hybrid Live-First (V3.9.2):
+// - หากเชื่อม Gemini Live อยู่ (ไม่ว่าไมค์คุยสดจะเปิดหรือพักอยู่ก็ตาม!): ส่งภาพคมชัดสูง+แฟลช XGA เข้าท่อ Live ทันที -> ตอบด้วยเสียงจริงน่ารักของ Gemini Live!
+// - เฉพาะกรณีที่ท่อ Gemini Live ขัดข้องหรือเชื่อมไม่ได้จริง ๆ เท่านั้น: สลับไปยิงตรง Gemini REST API + เสียง TTS สำรองอัตโนมัติ 100%!
 void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
     lastActivityTime = millis();
-    if (handsFreeEnabled && liveWsConnected) {
+    if (liveWsConnected) {
         if (liveAiSpeaking) {
             cancelLiveAiSpeech("กดเปลี่ยนโหมดปุ่มกด");
             unsigned long waitStart = millis();
@@ -2268,10 +2322,10 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
             liveWS.sendBIN(cmd, 2);
             liveWS.loop();
             vibrate(1, 50, 0);
-            Serial.printf("[Live 2B] สั่งโหมดปุ่มกด %u ผ่าน Gemini Live (แฟลช+XGA ไม่ตัดสาย!)\n", modeId);
+            Serial.printf("[Live 2B] สั่งโหมดปุ่มกด %u ผ่าน Gemini Live (แฟลช+XGA เสียงเอไอจริง ไม่ตัดสาย!)\n", modeId);
             return;
         }
-        Serial.printf("[Live 2B] ส่งภาพโหมด %u ไม่สำเร็จ -> สลับไปใช้ REST Fallback อัตโนมัติ\n", modeId);
+        Serial.printf("[Live 2B] ส่งภาพโหมด %u ไม่สำเร็จ -> สลับไปใช้ REST+TTS Fallback อัตโนมัติ\n", modeId);
     }
     processWithGemini(fallbackPrompt);
 }
@@ -2359,24 +2413,29 @@ void setup() {
 
     if (connectBestWiFi(5500)) {
         configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com"); // ซิงค์เวลาให้ TLS WebSocket (wss://) เสถียร
+        delay(250); // รอ DHCP/DNS นิ่งเล็กน้อยเพื่อให้เชื่อม TLS ครั้งแรกติดทันที
         int batPct = getBatteryPercent();
         if (!camOk) {
             speakThai("ตรวจไม่พบโมดูลกล้อง กรุณาตรวจสอบสายแพกล้องค่ะ");
-        } else if (handsFreeEnabled && savedRelayUrl.length() >= 8) {
-            // V3.9 Native Gemini Live Welcome: ไม่ต้องรอเสียงหุ่นยนต์ TTS! เชื่อมท่อ Singapore ทันทีแล้วให้ Gemini Live พูดแนะนำครบทุกฟังก์ชันด้วยเสียงจริงที่น่ารักและไวสุด!
+        } else if (savedRelayUrl.length() >= 8) {
+            // V3.9.2 Native Gemini Live Welcome: เชื่อมท่อ Singapore ทันที (รอปลุก Render ได้สูงสุด 28 วิ) เพื่อพูดแนะนำด้วยเสียงจริง Gemini Live!
             vibrate(2, 65, 55);
-            liveBootGreeted     = false;
-            needFallbackWelcome = false;
-            pendingGreetMode    = wokeFromSleep ? 2 : 1;
+            liveBootGreeted        = false;
+            liveBootConnectStartMs = millis();
+            if (handsFreeEnabled) {
+                pendingGreetMode = wokeFromSleep ? 2 : 1;
+            } else {
+                pendingGreetMode = wokeFromSleep ? 3 : 4;
+            }
             checkBatteryAndWarn();
             startLiveModeIfConfigured();
         } else {
-            // โหมดปุ่มกดอย่างเดียว (ปิดโหมดคุยสดอยู่) -> พูดแนะนำฟังก์ชันทั้งหมดผ่าน TTS ปกติ
+            // กรณีไม่ได้ตั้งค่าลิงก์ Relay -> พูดแนะนำฟังก์ชันผ่าน TTS สำรอง
             vibrate(2, 70, 60);
             String msg = wokeFromSleep
                 ? ("ซีสปีคพร้อมใช้งานแล้ว แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ค่ะ")
                 : ("สวัสดีค่ะ แว่นตาอัจฉริยะซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
-                   + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเพื่อเปิดโหมดคุยสดไร้สัมผัสค่ะ");
+                   + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร และกด 4 ครั้งตั้งค่าค่ะ");
             speakThai(msg);
             checkBatteryAndWarn();
         }
@@ -2401,18 +2460,18 @@ void loop() {
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
 
-    // หากตอนเปิดเครื่อง Relay ยังตื่นไม่ทัน/ออฟไลน์ -> พูดแนะนำวิธีใช้งานสำรองผ่าน TTS 1 ครั้งโดยไม่ปล่อยให้ผู้ใช้รอเงียบ
-    if (needFallbackWelcome) {
-        needFallbackWelcome = false;
-        if (!liveWsConnected && !liveBootGreeted) {
-            liveBootGreeted  = true;
-            pendingGreetMode = 0;
-            stopLiveMode();
-            int batPct = getBatteryPercent();
-            speakThai("สวัสดีค่ะ ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
-                      + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเปิดพักโหมดคุยสดค่ะ");
-            startLiveModeIfConfigured();
-        }
+    // เฉพาะกรณีที่รอเชื่อม Relay เกิน 28 วินาทีแล้ว (เซิร์ฟเวอร์ขัดข้อง/ออฟไลน์จริง ๆ) -> จึงค่อยพูดบทแนะนำสำรองผ่าน TTS 1 ครั้ง!
+    if (!liveBootGreeted && pendingGreetMode > 0 && !liveWsConnected &&
+        liveBootConnectStartMs > 0 && (millis() - liveBootConnectStartMs >= LIVE_BOOT_WELCOME_WAIT_MS)) {
+        liveBootGreeted        = true;
+        pendingGreetMode       = 0;
+        liveBootConnectStartMs = 0;
+        Serial.println("[Live 2B] เชื่อม Relay เกิน 28 วิ -> สลับพูดบทแนะนำสำรองผ่าน TTS 1 ครั้งแล้วเชื่อม Live ต่อเบื้องหลัง");
+        stopLiveMode();
+        int batPct = getBatteryPercent();
+        speakThai("สวัสดีค่ะ ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
+                  + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเปิดพักโหมดคุยสดค่ะ");
+        startLiveModeIfConfigured();
     }
 
     checkBatteryAndWarn();
@@ -2437,20 +2496,29 @@ void loop() {
         delay(100);
         triggerLiveButtonMode(3, PROMPT_MODE_3_BANKNOTE);
     } else if (action == 4) {
-        // กดค้าง (~0.75 วิ): เปิด / พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ทันที!
+        // กดค้าง (~0.75 วิ): เปิด / พัก เฉพาะ "ไมค์คุยสดไร้สัมผัส" เท่านั้น — ยังคงท่อ Gemini Live ไว้ตลอดเพื่อให้ปุ่ม 1-3 ใช้เสียงจริง Gemini Live ตอบได้!
         handsFreeEnabled = !handsFreeEnabled;
-        if (handsFreeEnabled) {
-            if (savedRelayUrl.length() >= 8) {
-                liveBootGreeted     = false;
-                needFallbackWelcome = false;
-                pendingGreetMode    = 2; // ให้ Gemini Live พูดทักทายสั้น ๆ ด้วยเสียงผู้ช่วยจริงทันทีเมื่อเชื่อมต่อ!
-                startLiveModeIfConfigured();
-            } else {
-                speakThai("เปิดโหมดคุยสดแล้ว กรุณาใส่ลิงก์เซิร์ฟเวอร์ในหน้าตั้งค่าค่ะ");
+        if (liveWsConnected) {
+            if (liveAiSpeaking) {
+                cancelLiveAiSpeech("กดค้างสลับไมค์คุยสด");
+                unsigned long waitStart = millis();
+                while (millis() - waitStart < 40) { liveWS.loop(); delay(5); }
             }
+            ensureLiveMicState(); // เปิดหรือปิดเฉพาะไมโครโฟน PDM ทันที (ไม่ตัด WebSocket!)
+            uint8_t modePkt[2] = { MSG_ESP_WELCOME, (uint8_t)(handsFreeEnabled ? 2 : 3) };
+            liveWS.sendBIN(modePkt, 2);
+            liveWS.loop();
+            Serial.printf("[Live 2B] สลับไมค์คุยสด -> %s (แจ้งเตือนผ่านเสียงจริง Gemini Live โดยไม่ตัดสาย!)\n",
+                          handsFreeEnabled ? "เปิดคุยสด" : "พักไมค์คุยสด");
         } else {
-            stopLiveMode();
-            speakThai("พักโหมดคุยสดแล้ว กดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติ หรือกดค้างเพื่อเปิดคุยสดใหม่ค่ะ");
+            // เฉพาะเมื่อท่อ Gemini Live หลุด/ขัดข้องจริง ๆ จึงค่อยใช้ TTS สำรองพูดยืนยัน
+            if (handsFreeEnabled) {
+                speakThai("เปิดโหมดคุยสดไร้สัมผัสแล้วค่ะ");
+                if (savedRelayUrl.length() >= 8) startLiveModeIfConfigured();
+            } else {
+                speakThai("พักไมค์โหมดคุยสดแล้ว กดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติค่ะ");
+                if (savedRelayUrl.length() >= 8) startLiveModeIfConfigured();
+            }
         }
     } else if (action == 5) {
         startSetupPortal();
