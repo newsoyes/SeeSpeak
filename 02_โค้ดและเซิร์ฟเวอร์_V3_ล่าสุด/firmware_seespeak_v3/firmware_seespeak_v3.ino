@@ -68,9 +68,9 @@ const char* DEFAULT_WIFI_PASS_1      = "YOUR_WIFI_PASSWORD";
 const char* DEFAULT_GEMINI_API_KEY   = "YOUR_GEMINI_API_KEY"; // ใส่ Gemini API Key หรือตั้งผ่านหน้าเว็บ SeeSpeak-Setup
 const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak";    // โซน US Oregon (เสถียร 100% ไม่ติด Geo-Block!)
 const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
-const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.4: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
-const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.4: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 394;
+const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
+const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
+const int   CURRENT_CONFIG_VERSION   = 395;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -148,13 +148,13 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define RELAY_ERR_BAD_API_KEY 2    // GEMINI_API_KEY ไม่ถูกต้อง
 #define RELAY_ERR_UPSTREAM    3    // เชื่อม Gemini Live ไม่สำเร็จชั่วคราว
 
-// เกณฑ์ตัวกรองเสียงรบกวน + ตอบไวสุด + รับคำถามต่อทันทีหลัง AI พูดจบ (V3.8 Singapore Ultra-Fast)
-#define DEFAULT_NOISE_GATE_RMS     420   // ขั้นต่ำในห้องเงียบ (ขยับขึ้นอัตโนมัติตามพื้นเสียงพัดลม/ฮอลล์แข่ง)
-#define LIVE_MIN_VOICE_HITS        4     // ต้องมีเสียงพูดต่อเนื่อง >= 4 บล็อก (128 ms) -> ไวขึ้นแต่ยังกันคลิก/พัดลมลั่น 100%!
-#define LIVE_SILENCE_END_MS        380   // เงียบครบ 0.38 วิ หลังพูด -> ส่งสัญญาณให้ AI ตอบทันที!
+// เกณฑ์ตัวกรองเสียงรบกวน + จับเสียงพูดปกติขณะสวมแว่นได้ชัดเจน (V3.9.5 Wearing-Glasses High-Sensitivity Mic)
+#define DEFAULT_NOISE_GATE_RMS     320   // ขั้นต่ำในห้องเงียบ (ลดจาก 420 -> 320 เพื่อให้ใส่แว่นพูดระดับปกติจับได้ง่ายไม่ต้องอัดไมค์!)
+#define LIVE_MIN_VOICE_HITS        3     // ต้องมีเสียงพูดต่อเนื่อง >= 3 บล็อก (96 ms) -> จับคำสั้นไวขึ้นแต่ยังกันคลิก/ป๊อป 100%!
+#define LIVE_SILENCE_END_MS        450   // เงียบครบ 0.45 วิ หลังพูด -> ส่งสัญญาณให้ AI ตอบทันที (ไม่ตัดกลางประโยค!)
 #define LIVE_MAX_SPEECH_BLOCKS     375   // จำกัดความยาวพูดต่อคำถามไม่เกิน 12 วินาที
-#define LIVE_ECHO_COOLDOWN_MS      200   // พักไมค์แค่ 200 ms หลังลำโพงหยุด -> ถามคำถามต่อได้ทันทีไม่ต้องรอนาน!
-#define LIVE_JITTER_PRIME_BYTES    4096  // เก็บ Jitter Buffer 128 ms (2 แพ็กเก็ต) -> เหมาะกับโซน Singapore (ปิง 94ms) เสียงออกไวขึ้น ~200ms!
+#define LIVE_ECHO_COOLDOWN_MS      240   // พักไมค์ 240 ms หลังลำโพงหยุด -> กันเสียงสะท้อนที่เกนไมค์ใหม่และยังถามต่อได้ทันที!
+#define LIVE_JITTER_PRIME_BYTES    4096  // เก็บ Jitter Buffer 128 ms (2 แพ็กเก็ต) -> เสียงออกไวและไม่กระตุก!
 #define LIVE_JITTER_REPRIME_BYTES  4096  // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 128 ms ลื่นไม่กระตุก!
 
 // ----------------------------------------------------------------------------
@@ -200,8 +200,8 @@ bool   isCamOv5640     = false;
 bool          liveBootGreeted        = false;
 bool          bootWelcomeSent        = false;
 uint8_t       pendingGreetMode       = 0;     // 1=บูตเต็ม(คุยสดเปิด), 2=ตื่น/เปิดคุยสด, 3=พักไมค์คุยสด, 4=บูต(ไมค์พักอยู่)
-unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render ตื่นสูงสุด 28 วิ ก่อนสลับไป TTS สำรอง
-const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 28000;
+unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render Free Tier ตื่นสูงสุด 38 วิ ก่อนสลับไป TTS สำรอง
+const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 38000;
 String        cachedWifiScanJson     = "[]";  // เก็บรายชื่อ Wi-Fi 2.4 GHz ที่สแกนได้ก่อนเปิด SoftAP เพื่อแสดงทันที 0 ms!
 unsigned long lastLiveKeepaliveMs    = 0;     // จับเวลาส่ง Keepalive 18 วิ
 bool          needLiveHardRecover    = false; // ตรวจสอบเน็ตจริงก่อนรีเซ็ต Wi-Fi (ไม่เตะ Wi-Fi ดีทิ้งเมื่อแค่ Relay ขัดข้อง!)
@@ -296,10 +296,10 @@ const int MEMORY_SLOTS = 3;
 String convMemory[MEMORY_SLOTS] = {"", "", ""};
 int convMemoryCount = 0;
 
-// สถานะ High-Pass Filter สำหรับตัดเสียงรบกวนความถี่ต่ำ (< 250 Hz) ในฮอลล์แข่ง
+// สถานะ High-Pass Filter สำหรับตัดเสียงรบกวนความถี่ต่ำ (< 145 Hz) แต่เก็บพลังเสียงพูดมนุษย์ครบ 100%
 float hpfPrevIn  = 0.0f;
 float hpfPrevOut = 0.0f;
-float agcGain    = 3.5f;
+float agcGain    = 4.5f;
 
 // คำสั่ง Prompt สำหรับโหมดปุ่มกดทั้ง 4 โหมด
 const char* PROMPT_MODE_1_OCR =
@@ -732,8 +732,8 @@ void loadSettings() {
 
     if (savedApiKey.length() == 0) savedApiKey = DEFAULT_GEMINI_API_KEY;
 
-    // V3.9.4 One-Time Migration (ทำครั้งเดียวเฉพาะเครื่องเก่าที่ cfg_ver < 394 เท่านั้น — หลังจากนั้นจะไม่เขียนทับค่าที่ผู้ใช้แก้ใน SeeSpeak-Setup อีกเลย!)
-    if (cfgVer < CURRENT_CONFIG_VERSION) {
+    // V3.9.4/V3.9.5 One-Time Migration: อัปเกรดเฉพาะรุ่นเก่าครั้งเดียวเท่านั้น — หลังจากนั้นจะไม่เขียนทับค่าที่ผู้ใช้แก้ใน SeeSpeak-Setup อีกเลย!
+    if (cfgVer < 394) {
         if (savedRelayUrl.length() == 0 || savedRelayUrl == RELAY_URL_SG) {
             savedRelayUrl = DEFAULT_RELAY_URL;
         }
@@ -744,22 +744,36 @@ void loadSettings() {
         } else {
             savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
         }
+        if (noiseGateRms == 420 || noiseGateRms == 650 || noiseGateRms == 380) {
+            noiseGateRms = DEFAULT_NOISE_GATE_RMS;
+        }
         prefs.begin("seespeak_v3", false);
         prefs.putString("relay", savedRelayUrl);
         prefs.putString("relay2", savedRelayUrl2);
+        prefs.putInt("ngate", noiseGateRms);
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรด Dual-Relay ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s\n",
-                      CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str());
+        Serial.printf("[Settings] อัปเกรด Dual-Relay + Mic ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s | NGate=%d\n",
+                      CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str(), noiseGateRms);
+    } else if (cfgVer < CURRENT_CONFIG_VERSION) {
+        // อัปเกรดจาก 394 -> 395: ห้ามแตะ Relay URL ที่ผู้ใช้ตั้งไว้ อัปเกรดเฉพาะ Noise Gate ค่าเดิม (420 -> 320) ให้จับเสียงใส่แว่นง่ายขึ้น!
+        if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
+        if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
+        if (noiseGateRms == 420) noiseGateRms = DEFAULT_NOISE_GATE_RMS;
+        prefs.begin("seespeak_v3", false);
+        prefs.putInt("ngate", noiseGateRms);
+        prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
+        prefs.end();
+        Serial.printf("[Settings] อัปเกรดความไวไมค์ V3.9.5 (NGate=%d) โดยคงลิงก์ Relay เดิมไว้ 100%%\n", noiseGateRms);
     } else {
-        // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับกลับเป็น -sg เด็ดขาด!
+        // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
         if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
     }
 
     activeRelaySlot = (savedRelayUrl.length() >= 8) ? 0 : 1;
     if (savedVolume < 6 || savedVolume > 21) savedVolume = DEFAULT_SPEAKER_VOLUME;
-    if (noiseGateRms == 650 || noiseGateRms == 380 || noiseGateRms < 200 || noiseGateRms > 2500) {
+    if (noiseGateRms < 180 || noiseGateRms > 2500) {
         noiseGateRms = DEFAULT_NOISE_GATE_RMS;
         prefs.begin("seespeak_v3", false);
         prefs.putInt("ngate", noiseGateRms);
@@ -778,7 +792,7 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     if (newRelayUrl2 == newRelayUrl) newRelayUrl2 = "";
     if (!isValidVoiceName(newVoice)) newVoice = "Leda";
     newVol   = constrain(newVol, 6, 21);
-    newNGate = constrain(newNGate, 200, 2500);
+    newNGate = constrain(newNGate, 180, 2500);
     newBr    = constrain(newBr, -2, 2);
     newCt    = constrain(newCt, -2, 2);
     newSat   = constrain(newSat, -2, 2);
@@ -1340,8 +1354,8 @@ String buildSetupHtmlPage() {
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V3.9.4" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V3.9.4</h1>
+    <img src="/seespeak.png" alt="SeeSpeak V3.9.5" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V3.9.5</h1>
     <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral( • )rawliteral" + detectedCamName + R"rawliteral(</div>
   </div>
 
@@ -1401,8 +1415,13 @@ String buildSetupHtmlPage() {
         <input type="checkbox" id="live_on" name="live_on" value="1" )rawliteral" + String(handsFreeEnabled ? "checked" : "") + R"rawliteral(>
         <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัส + เสียงแนะนำอัตโนมัติตอนเปิดเครื่อง</label>
       </div>
-      <label for="ngate" style="font-size:0.92rem;margin-top:10px;">ความไวไมโครโฟน (Noise Gate: 350=ห้องเงียบ, 420=ทั่วไป, 750=ฮอลล์ดัง):</label>
-      <input type="number" id="ngate" name="ngate" min="200" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(">
+      <label for="ngate" style="font-size:0.92rem;margin-top:10px;">🎙️ ความไวไมค์ขณะสวมแว่น (ค่าน้อย=จับเสียงเบาไวขึ้น / ค่ามาก=กันเสียงรบกวนฮอลล์):</label>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:7px;">
+        <button type="button" class="btn-mini" onclick="setNGate(260)">🎙️ ไวมาก (260)</button>
+        <button type="button" class="btn-mini" onclick="setNGate(320)">⭐ แนะนำ (320)</button>
+        <button type="button" class="btn-mini ghost" onclick="setNGate(650)">🏟️ ฮอลล์ดัง (650)</button>
+      </div>
+      <input type="number" id="ngate" name="ngate" min="180" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(">
     </div>
 
     <div class="box-sec">
@@ -1485,6 +1504,13 @@ String buildSetupHtmlPage() {
 var DEF_AEC2=)rawliteral" + String(defAec2) + R"rawliteral(, DEF_AE=)rawliteral" + String(defAe) + R"rawliteral(, DEF_GC=)rawliteral" + String(defGc) + R"rawliteral(;
 var INIT_NETS=)rawliteral" + cachedWifiScanJson + R"rawliteral(;
 var lastCamFlash=0;
+function setNGate(val){
+  var el=document.getElementById('ngate');
+  if(!el) return;
+  el.value=val;
+  el.classList.add('flash-ok');
+  setTimeout(function(){ el.classList.remove('flash-ok'); }, 900);
+}
 function setRelayPreset(region){
   var r1=document.getElementById('relay'), r2=document.getElementById('relay2');
   var us='wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak';
@@ -1600,7 +1626,7 @@ syncVol()rawliteral" + volStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.
 void startSetupPortal() {
     stopLiveMode();
     inSetupMode = true;
-    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9.4 ===");
+    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9.5 ===");
 
     vibrate(2, 120, 100);
     delay(120);
@@ -1726,7 +1752,7 @@ void startSetupPortal() {
         server.send(200, "text/html; charset=utf-8",
             "<!DOCTYPE html><html lang='th'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>"
             "<body style='font-family:sans-serif;background:#0F172A;color:#FFF;text-align:center;padding:30px;'>"
-            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.9.4 สำเร็จ!</h2>"
+            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.9.5 สำเร็จ!</h2>"
             "<p>บันทึก Dual-Relay, Wi-Fi, เสียงผู้ช่วย และค่าจูนกล้องถาวรแล้ว<br>กำลังรีสตาร์ทเชื่อมต่อทันที...</p></body></html>");
         vibrate(2, 120, 80);
         unsigned long flushStart = millis();
@@ -1876,9 +1902,9 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
 }
 
 // ----------------------------------------------------------------------------
-// 12. ตัวกรองเสียงรบกวนในฮอลล์แข่ง (Hall Noise Filter: HPF 250Hz + AGC + RMS Detector)
+// 12. ตัวกรองเสียงรบกวน + ขยายเสียงไมค์ขณะสวมแว่น (HPF 145Hz + High-Sensitivity AGC 4.5x-7.5x + RMS)
 // ----------------------------------------------------------------------------
-float processHallAudioBlock(int16_t* samples, size_t count) {
+float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow = false) {
     if (count == 0) return 0.0f;
 
     // 1. ตัด DC Offset เฉลี่ยของบล็อกไมโครโฟน PDM
@@ -1886,10 +1912,12 @@ float processHallAudioBlock(int16_t* samples, size_t count) {
     for (size_t i = 0; i < count; i++) dcSum += samples[i];
     float dcOffset = (float)dcSum / (float)count;
 
-    // 2. High-Pass Filter (~250 Hz @ 16kHz, alpha = 0.905) ตัดเสียงฮัมแอร์/เสียงลม/เสียงก้องฮอลล์
-    const float alpha = 0.905f;
+    // 2. High-Pass Filter (~145 Hz @ 16kHz, alpha = 0.945) ตัดเสียงฮัมไฟ/ลม/ก้องต่ำ แต่เก็บโทนเสียงพูดคนครบ 100%!
+    const float alpha = 0.945f;
     double sumSq = 0.0;
     float peak = 1.0f;
+    // ขณะ AI พูดให้ลดเกนชั่วคราวเป็น 3.0x กันเสียงลำโพงตัวเองลั่น Barge-In / ขณะฟังใช้เกนสูง 4.5x-7.5x รับเสียงสวมแว่นชัด!
+    float effGain = isAiSpeakingNow ? min(agcGain, 3.0f) : agcGain;
 
     for (size_t i = 0; i < count; i++) {
         float x = (float)samples[i] - dcOffset;
@@ -1898,7 +1926,7 @@ float processHallAudioBlock(int16_t* samples, size_t count) {
         hpfPrevOut = y;
 
         // ขยายเสียงด้วย Auto Gain Control (AGC) + Soft Limiter กันเสียงแตก
-        float amplified = y * agcGain;
+        float amplified = y * effGain;
         if (amplified > 32000.0f)  amplified = 32000.0f;
         if (amplified < -32000.0f) amplified = -32000.0f;
 
@@ -1908,13 +1936,17 @@ float processHallAudioBlock(int16_t* samples, size_t count) {
         samples[i] = (int16_t)amplified;
     }
 
-    // ปรับค่า AGC Gain เฉพาะช่วงที่มีเสียงพูดจริง (ตอนเงียบล็อกไว้ที่ 2.8x ไม่ให้เร่งเสียงพัดลมขึ้นมาลั่นเอง!)
-    if (peak > 24000.0f && agcGain > 1.8f) {
-        agcGain -= 0.18f;
-    } else if (peak >= 1800.0f && peak < 9000.0f && agcGain < 4.5f) {
-        agcGain += 0.04f;
-    } else if (peak < 1800.0f && agcGain > 2.8f) {
-        agcGain -= 0.02f;
+    // ปรับค่า AGC Gain แบบนุ่มนวล: พักที่ 4.5x (รับเสียงสวมแว่น ~12-15 ซม. ได้ทันที) และดันขึ้นได้ถึง 7.5x เมื่อมีเสียงพูดเบา!
+    if (!isAiSpeakingNow) {
+        if (peak > 22000.0f && agcGain > 2.0f) {
+            agcGain -= 0.22f;
+        } else if (peak >= 850.0f && peak < 14000.0f && agcGain < 7.5f) {
+            agcGain += 0.08f;
+        } else if (peak < 850.0f && agcGain > 4.5f) {
+            agcGain -= 0.03f;
+        } else if (agcGain < 4.5f && peak < 14000.0f) {
+            agcGain += 0.05f;
+        }
     }
 
     return (float)sqrt(sumSq / (double)count);
@@ -2119,14 +2151,18 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 break;
             }
 
-            // 2. หาก Relay ปัจจุบันเชื่อมไม่ติด >= 2 ครั้ง (รวมถึงตอนบูต!) และมี Relay สำรอง -> สลับ Relay ทันทีโดยไม่แตะ Wi-Fi!
-            if (hasBackup && relaySlotFails >= 2) {
+            bool waitingBootWake = (!liveBootGreeted && pendingGreetMode > 0 && liveBootConnectStartMs > 0 &&
+                                    (millis() - liveBootConnectStartMs < LIVE_BOOT_WELCOME_WAIT_MS));
+            // 2. ช่วงปลุก Render Free Tier ตอนเปิดเครื่อง: ให้โอกาส Relay หลัก 4 รอบ (~18-24 วิ) ตื่นก่อน ไม่รีบหนีไปปลุกตัวสำรองฟรี!
+            //    (แต่ถ้าเป็น 4007 GEO_BLOCKED จะสลับไปแล้วในข้อ 1 ภายใน < 0.5 วิ) หลังบูตแล้วพลาด 2 รอบสลับสำรองทันที!
+            int failLimitToSwitch = waitingBootWake ? 4 : 2;
+            if (hasBackup && relaySlotFails >= failLimitToSwitch) {
                 activeRelaySlot = 1 - activeRelaySlot;
                 relaySlotFails  = 0;
                 needRelaySwitch = true;
                 liveWS.setReconnectInterval(60000);
-                Serial.printf("[Failover] Relay เดิมเชื่อมไม่ติด 2 รอบ -> สลับอัตโนมัติไป Relay %s (%s) โดยไม่ตัด Wi-Fi!\n",
-                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", getActiveRelayUrl().c_str());
+                Serial.printf("[Failover] Relay เดิมเชื่อมไม่ติด %d รอบ -> สลับอัตโนมัติไป Relay %s (%s) โดยไม่ตัด Wi-Fi!\n",
+                              failLimitToSwitch, activeRelaySlot == 0 ? "หลัก" : "สำรอง", getActiveRelayUrl().c_str());
                 // หากวนครบทั้ง 2 โซนแล้วก็ยังไม่ติด (>= 4 รอบ) ค่อยให้ loop() ตรวจเช็กเน็ตจริง!
                 if (relayRoundFails >= 4 && (millis() - lastHardRecoverMs > 30000)) {
                     needLiveHardRecover = true;
@@ -2134,13 +2170,11 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 break;
             }
 
-            // 3. กรณีไม่มี Relay สำรอง หรือเพิ่งพลาดรอบแรก
-            bool waitingBootWake = (!liveBootGreeted && pendingGreetMode > 0 && liveBootConnectStartMs > 0 &&
-                                    (millis() - liveBootConnectStartMs < LIVE_BOOT_WELCOME_WAIT_MS));
+            // 3. กรณีไม่มี Relay สำรอง หรือกำลังรอ Relay ตื่น
             if (waitingBootWake) {
                 liveWS.setReconnectInterval(1500);
-                Serial.printf("[Live 2B] รอเซิร์ฟเวอร์ Relay %s ตื่น (ครั้งที่ %d -> ลองซ้ำใน 1.5 วิ)...\n",
-                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", relaySlotFails);
+                Serial.printf("[Live 2B] รอเซิร์ฟเวอร์ Relay %s ตื่น (ครั้งที่ %d/%d -> ลองซ้ำใน 1.5 วิ)...\n",
+                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", relaySlotFails, failLimitToSwitch);
             } else if (!hasBackup && relayRoundFails >= 3 && (millis() - lastHardRecoverMs > 30000)) {
                 needLiveHardRecover = true;
                 liveWS.setReconnectInterval(6000);
@@ -2257,13 +2291,22 @@ void ensureLiveMicState() {
             livePdmMic.setPinsPdmRx(PIN_PDM_CLK, PIN_PDM_DATA);
             if (livePdmMic.begin(I2S_MODE_PDM_RX, MIC_SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO)) {
                 liveMicRunning = true;
-                // ทิ้งเสียง Pop ตอนเปิดไมค์ PDM (~250 ms) และรีเซ็ตฟิลเตอร์เพื่อไม่ให้ลั่นพูดเอง
-                char dummy[512];
-                for (int i = 0; i < 8; i++) livePdmMic.readBytes(dummy, sizeof(dummy));
+                // ทิ้งเสียง Pop ตอนเปิดไมค์ PDM (~192 ms) แล้ววัดพื้นเสียงห้องจริงอัตโนมัติ 4 บล็อก (~128 ms)
+                int16_t warmBuf[512];
+                for (int i = 0; i < 6; i++) livePdmMic.readBytes((char*)warmBuf, sizeof(warmBuf));
                 hpfPrevIn = 0.0f;
                 hpfPrevOut = 0.0f;
-                agcGain = 2.6f;
-                ambientNoiseRms = 260.0f;
+                agcGain = 4.5f;
+                float calSum = 0.0f;
+                int calN = 0;
+                for (int i = 0; i < 4; i++) {
+                    size_t br = livePdmMic.readBytes((char*)warmBuf, sizeof(warmBuf));
+                    if (br >= 256) {
+                        calSum += processHallAudioBlock(warmBuf, br / 2, false);
+                        calN++;
+                    }
+                }
+                ambientNoiseRms = (calN > 0) ? constrain(calSum / calN, 150.0f, 900.0f) : 240.0f;
                 liveTurnPeakRms = 0.0f;
                 liveVoiceHitCount = 0;
                 liveSpokenBlocks = 0;
@@ -2271,7 +2314,8 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.println("[Live 2B] เปิดไมค์คุยสดไร้สัมผัสพร้อมรับคำพูดแล้ว!");
+                Serial.printf("[Live 2B] เปิดไมค์คุยสดความไวสูง (AGC=%.1fx, พื้นเสียงห้อง=%.0f, NGate=%d) พร้อมรับคำพูดแล้ว!\n",
+                              agcGain, ambientNoiseRms, noiseGateRms);
             }
         }
     } else {
@@ -2420,8 +2464,8 @@ void serviceLiveHandsFreeLoop() {
 
     if (bytesRead < 256) return;
 
-    // 2. ผ่านตัวกรองเสียงรบกวนในฮอลล์แข่ง (HPF 250Hz + AGC + วัดความดัง RMS)
-    float rms = processHallAudioBlock(samples, bytesRead / 2);
+    // 2. ผ่านตัวกรองเสียงรบกวน + ขยายเสียงไมค์ขณะสวมแว่น (HPF 145Hz + AGC 4.5x-7.5x + RMS)
+    float rms = processHallAudioBlock(samples, bytesRead / 2, liveAiSpeaking);
 
     // 3. ขณะ AI กำลังพูด -> ระบบ Voice Barge-In แบบเรียนรู้อัตโนมัติ (พูดแทรกดังชัดว่า "หยุดๆ/พอๆ" แล้วหยุดทันที!)
     if (liveAiSpeaking) {
@@ -2433,8 +2477,8 @@ void serviceLiveHandsFreeLoop() {
             // ช่วง 0.65 วินาทีแรก เรียนรู้ระดับเสียงสะท้อนของลำโพงเองที่ระดับความดังปัจจุบัน
             if (rms > liveEchoPeakRms) liveEchoPeakRms = rms;
         } else {
-            // หลัง 0.65 วิ หากเสียงผู้ใช้ดังทะลุเสียงสะท้อนของลำโพง (≥ 1.7 เท่า และ ≥ 1600 RMS) ต่อเนื่อง ~112 ms (7x16ms) -> สั่งหยุดทันที!
-            float bargeThreshold = max(1600.0f, liveEchoPeakRms * 1.70f);
+            // หลัง 0.65 วิ หากเสียงผู้ใช้ดังทะลุเสียงสะท้อนของลำโพง (≥ 1.8 เท่า และ ≥ 2200 RMS) ต่อเนื่อง ~112 ms -> สั่งหยุดทันที!
+            float bargeThreshold = max(2200.0f, liveEchoPeakRms * 1.80f);
             if (rms >= bargeThreshold) {
                 liveBargeHitCount++;
                 if (liveBargeHitCount >= 7) {
@@ -2447,7 +2491,7 @@ void serviceLiveHandsFreeLoop() {
         return;
     }
 
-    // ช่วงพักกันเสียงสะท้อนหลังลำโพงหยุดพูด (200 ms)
+    // ช่วงพักกันเสียงสะท้อนหลังลำโพงหยุดพูด (240 ms)
     if (millis() - liveAiEndMs < LIVE_ECHO_COOLDOWN_MS) {
         preRollFilled     = 0;
         preRollIdx        = 0;
@@ -2457,17 +2501,17 @@ void serviceLiveHandsFreeLoop() {
 
     // 4. Adaptive Noise Floor: เรียนรู้พื้นเสียงรบกวนจริง (พัดลม/แอร์/ฮอลล์แข่ง) เพื่อไม่ให้ลั่นตอบเองตอนเงียบ!
     if (!liveUserSpeaking) {
-        if (rms < ambientNoiseRms * 1.45f) {
+        if (rms < ambientNoiseRms * 1.40f) {
             ambientNoiseRms = ambientNoiseRms * 0.94f + rms * 0.06f;
         } else {
-            ambientNoiseRms = ambientNoiseRms * 0.992f + rms * 0.008f;
+            ambientNoiseRms = ambientNoiseRms * 0.994f + rms * 0.006f;
         }
         ambientNoiseRms = constrain(ambientNoiseRms, 130.0f, 1600.0f);
     }
 
-    // เกณฑ์เริ่มพูดเข้มงวด (2.4x + 220 RMS และต้องดังต่อเนื่อง >= 128 ms) ป้องกันเสียงลม/พัดลม/คลิก ลั่นถาม AI ซ้ำ!
-    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 2.4f + 220.0f);
-    float holdThresh  = max((float)noiseGateRms * 0.85f, ambientNoiseRms * 1.55f + 110.0f);
+    // V3.9.5: จูนเกณฑ์เริ่มพูดสำหรับไมค์ขาแว่น (1.55x + 95 RMS ต่อเนื่อง 96ms) -> พูดระดับปกติขณะสวมแว่นจับติดทันที ไม่ต้องอัดไมค์!
+    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.55f + 95.0f);
+    float holdThresh  = max((float)noiseGateRms * 0.60f, ambientNoiseRms * 1.18f + 50.0f);
     bool isSpeechNow  = liveUserSpeaking ? (rms >= holdThresh) : (rms >= startThresh);
 
     if (isSpeechNow) {
@@ -2990,14 +3034,14 @@ void loop() {
         }
     }
 
-    // 4. เฉพาะกรณีที่รอเชื่อมทั้ง Relay หลัก+สำรอง เกิน 28 วินาทีแล้ว -> จึงค่อยพูดบทแนะนำสำรองผ่าน TTS 1 ครั้ง!
+    // 4. เฉพาะกรณีที่รอเชื่อม Relay เกิน 38 วินาทีแล้ว -> จึงค่อยพูดบทแนะนำสำรองผ่าน TTS 1 ครั้ง!
     if (!liveBootGreeted && pendingGreetMode > 0 && !liveWsConnected &&
         liveBootConnectStartMs > 0 && (millis() - liveBootConnectStartMs >= LIVE_BOOT_WELCOME_WAIT_MS)) {
         liveBootGreeted        = true;
         bootWelcomeSent        = false;
         pendingGreetMode       = 0;
         liveBootConnectStartMs = 0;
-        Serial.println("[Live 2B] เชื่อม Relay เกิน 28 วิ -> สลับพูดบทแนะนำสำรองผ่าน TTS 1 ครั้งแล้วเชื่อม Live ต่อเบื้องหลัง");
+        Serial.println("[Live 2B] เชื่อม Relay เกิน 38 วิ -> สลับพูดบทแนะนำสำรองผ่าน TTS 1 ครั้งแล้วเชื่อม Live ต่อเบื้องหลัง");
         stopLiveMode();
         int batPct = getBatteryPercent();
         speakThai("สวัสดีค่ะ ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
