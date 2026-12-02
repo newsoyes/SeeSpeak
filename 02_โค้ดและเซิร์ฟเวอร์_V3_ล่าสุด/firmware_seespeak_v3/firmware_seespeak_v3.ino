@@ -127,7 +127,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define CAMERA_VFLIP    0
 #define CAMERA_HMIRROR  1
 
-// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.9.4)
+// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v4.3.1)
 #define MSG_ESP_AUDIO_PCM    0x01
 #define MSG_ESP_JPEG_CHUNK   0x02
 #define MSG_ESP_JPEG_END     0x04
@@ -142,6 +142,8 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_AI_AUDIO_PCM     0x10
 #define MSG_AI_SPEAK_START   0x11
 #define MSG_AI_SPEAK_END     0x12
+#define MSG_AI_CAPTURE_FLASH 0x13  // Relay -> ESP32: AI สั่งเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
+#define MSG_AI_SEND_NTFY     0x14  // Relay -> ESP32: ส่งต่อ SOS JSON ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (แก้ Render 429 100%!)
 #define MSG_RELAY_READY      0x1E  // Relay แจ้งว่าท่อ Gemini Live เชื่อมสำเร็จ 100% (กันเชื่อมหลอกกรณีโซนถูกบล็อก!)
 #define MSG_RELAY_ERROR      0x1F  // Relay แจ้งรหัสขัดข้อง [0x1F, err_code] เพื่อให้แว่นสลับ Relay สำรองใน < 0.5 วิ!
 
@@ -242,6 +244,8 @@ volatile bool liveAiSpeaking          = false;
 volatile bool liveAiStreamOpen        = false;
 volatile bool livePlaybackPrimed      = false; // รอเติม Jitter Buffer 320ms ก่อนเล่นเพื่อกันเสียงกระตุก
 volatile bool liveIgnoreAudioUntilNew = false; // ทิ้งแพ็กเก็ตค้างท่อเมื่อสั่งหยุด AI กลางคัน
+volatile bool pendingAiFlashCapture   = false; // AI สั่งเปิดแฟลชถ่ายภาพ XGA ผ่าน 0x13 (ทำงานปลอดภัยใน loop())
+String        pendingNtfyPayload      = "";    // Relay ส่งต่อ SOS JSON (0x14) ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (กัน 429!)
 volatile unsigned long liveAiEndMs    = 0;
 unsigned long liveAiSpeakStartMs      = 0;
 unsigned long lastAiCancelMs          = 0;     // หน่วงกันเผลอกดซ้ำไปติดโหมด OCR หลังสั่งหยุด AI
@@ -2175,13 +2179,34 @@ float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow
 }
 
 // ----------------------------------------------------------------------------
-// 13. โหมดคุยสดไร้สัมผัส (Architecture 2B Pro V3.9.4: Dual-Relay Auto-Failover + 0x1E/0x1F Handshake)
+// 13. โหมดคุยสดไร้สัมผัส (V4.0.3: Auto-Flash ตรวจจับห้องมืดอัตโนมัติ + AI สั่งแฟลช 0x13 + Dual-Relay Failover)
 // ----------------------------------------------------------------------------
-bool sendLiveJpegFrame(bool highResWithFlash = false) {
+bool isSceneTooDark() {
+    sensor_t* s = esp_camera_sensor_get();
+    if (s == nullptr || !isCamOv5640 || s->get_reg == nullptr) return false;
+    // อ่านค่าความสว่างเฉลี่ยจริง (0x56A1 AVG_READOUT: 0-255) และ Real Gain (0x350A/0x350B: 16 = 1.0x) จากฮาร์ดแวร์ OV5640!
+    int avgY = s->get_reg(s, 0x56A1, 0xFF);
+    int gHi  = s->get_reg(s, 0x350A, 0x03);
+    int gLo  = s->get_reg(s, 0x350B, 0xFF);
+    if (avgY < 0 || gHi < 0 || gLo < 0) return false;
+    float realGain = (float)(((gHi & 0x03) << 8) | (gLo & 0xFF)) / 16.0f;
+    bool tooDark = (avgY < 48) || (realGain >= 6.5f && avgY < 72);
+    Serial.printf("[Auto-Flash] วัดแสง OV5640 -> Y=%d/255, Gain=%.1fx (%s)\n",
+                  avgY, realGain, tooDark ? "ห้องมืด -> เปิดแฟลชอัตโนมัติ!" : "แสงปกติ -> ไม่เปิดแฟลช");
+    return tooDark;
+}
+
+bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = false) {
     if (!liveWsConnected) return false;
-    camera_fb_t* fb = highResWithFlash
-        ? captureSmartPhoto(true, true, FRAMESIZE_XGA)   // โหมดปุ่มกด: เปิดแฟลช + XGA (1024x768) คมกริบ!
-        : captureSmartPhoto(false, false, FRAMESIZE_VGA); // โหมดคุยสด: VGA (640x480 ~12-15KB) อัปไว 2.5x บน 4G ไม่หลุดง่าย!
+    bool autoTriggeredFlash = (!highResWithFlash && allowAutoFlash && isSceneTooDark());
+    camera_fb_t* fb = nullptr;
+    if (highResWithFlash) {
+        fb = captureSmartPhoto(true, true, FRAMESIZE_XGA);    // โหมดปุ่มกดหรือ AI สั่งแฟลช: XGA (1024x768) + แฟลชคมกริบ!
+    } else if (autoTriggeredFlash) {
+        fb = captureSmartPhoto(true, true, FRAMESIZE_SVGA);   // ห้องมืดอัตโนมัติ: SVGA (800x600) + แฟลชสว่างชัดและส่งไวบน 4G!
+    } else {
+        fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);  // แสงปกติ: VGA (640x480) ไวสุด ประหยัดแบตไม่แยงตา!
+    }
     if (!fb || fb->len < 2000) {
         if (fb) esp_camera_fb_return(fb);
         return false;
@@ -2207,8 +2232,8 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
     size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
-    // หลังส่งภาพ XGA โหมดปุ่มกด ให้สลับกล้องพักที่ VGA ทันทีเพื่อประหยัดบัส PSRAM
-    if (highResWithFlash) {
+    // หลังส่งภาพความละเอียดสูง (XGA/SVGA) ให้สลับกล้องพักที่ VGA ทันทีเพื่อประหยัดบัส PSRAM
+    if (highResWithFlash || autoTriggeredFlash) {
         if (sensor_t* s = esp_camera_sensor_get()) {
             s->set_framesize(s, FRAMESIZE_VGA);
             s->set_quality(s, 10);
@@ -2219,7 +2244,7 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
         return false;
     }
     Serial.printf("[Live 2B] ส่งภาพ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : "สด VGA",
+                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : (autoTriggeredFlash ? "Auto-Flash SVGA" : "สด VGA"),
                   detectedCamName.c_str(), (unsigned)sentLen);
     liveLastFrameMs     = millis();
     lastLiveKeepaliveMs = millis();
@@ -2283,6 +2308,49 @@ void sendLiveSosConfig() {
                   savedCareName.c_str(), savedSosNtfy.c_str());
 }
 
+void sendDirectNtfySos(const String& jsonPayload) {
+    if (jsonPayload.length() < 10 || WiFi.status() != WL_CONNECTED) return;
+    bool ok = false;
+    {
+        WiFiClient ntfyClient;
+        HTTPClient ntfyHttp;
+        ntfyHttp.setTimeout(5000);
+        ntfyHttp.setReuse(false);
+        if (ntfyHttp.begin(ntfyClient, "http://ntfy.sh/")) {
+            ntfyHttp.addHeader("Content-Type", "application/json");
+            ntfyHttp.addHeader("User-Agent", "SeeSpeak-ESP32/4.0.4");
+            int code = ntfyHttp.POST((uint8_t*)jsonPayload.c_str(), jsonPayload.length());
+            ntfyHttp.end();
+            if (code >= 200 && code < 300) {
+                Serial.printf("[SOS Direct] ส่งแจ้งเตือนเข้า http://ntfy.sh/ จากไอพีแว่นสำเร็จ! (HTTP %d)\n", code);
+                ok = true;
+            } else {
+                Serial.printf("[SOS Direct] HTTP 80 ตอบกลับ %d -> ลองสำรองผ่าน HTTPS...\n", code);
+            }
+        }
+    }
+    if (!ok) {
+        WiFiClientSecure secClient;
+        secClient.setInsecure();
+        HTTPClient secHttp;
+        secHttp.setTimeout(7000);
+        secHttp.setReuse(false);
+        if (secHttp.begin(secClient, "https://ntfy.sh/")) {
+            secHttp.addHeader("Content-Type", "application/json");
+            secHttp.addHeader("User-Agent", "SeeSpeak-ESP32/4.0.4");
+            int code = secHttp.POST((uint8_t*)jsonPayload.c_str(), jsonPayload.length());
+            secHttp.end();
+            if (code >= 200 && code < 300) {
+                Serial.printf("[SOS Direct] ส่งแจ้งเตือนเข้า https://ntfy.sh/ จากไอพีแว่นสำเร็จ! (HTTP %d)\n", code);
+                ok = true;
+            } else {
+                Serial.printf("[SOS Direct] HTTPS สำรองไม่สำเร็จ (HTTP %d)\n", code);
+            }
+        }
+    }
+    if (ok) vibrate(2, 60, 60);
+}
+
 void onLiveSessionReady() {
     if (liveWsConnected) return;
     liveWsConnected          = true;
@@ -2305,7 +2373,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9.4 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.4 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2494,6 +2562,20 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 liveAiStreamOpen        = false;
                 liveIgnoreAudioUntilNew = false;
                 lastActivityTime        = millis();
+            } else if (payload[0] == MSG_AI_CAPTURE_FLASH) {
+                // AI สั่งเปิดแฟลชถ่ายภาพ XGA ชัดๆ -> ทำใน loop() อย่างปลอดภัย!
+                pendingAiFlashCapture   = true;
+                lastActivityTime        = millis();
+                Serial.println("[Live 2B] ได้รับคำสั่ง 0x13 จากน้องซี -> เตรียมเปิดแฟลชถ่ายภาพ XGA ส่งขึ้นทันที!");
+            } else if (payload[0] == MSG_AI_SEND_NTFY && length > 1 && length <= 2048) {
+                // Relay ส่งต่อ SOS JSON (0x14) ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (แก้ Render 429 100%!)
+                pendingNtfyPayload = "";
+                pendingNtfyPayload.reserve(length);
+                for (size_t i = 1; i < length; i++) {
+                    pendingNtfyPayload += (char)payload[i];
+                }
+                lastActivityTime = millis();
+                Serial.printf("[Live 2B] ได้รับคำสั่ง 0x14 เตรียมยิง SOS ตรงเข้า ntfy.sh จากไอพีแว่น (%u bytes)\n", (unsigned)(length - 1));
             }
             break;
 
@@ -2815,7 +2897,7 @@ void serviceLiveHandsFreeLoop() {
             if (liveSpokenBlocks >= LIVE_MAX_SPEECH_BLOCKS) {
                 liveUserSpeaking         = false;
                 liveFrameCapturedForTurn = false;
-                if (millis() - liveLastFrameMs > 250) sendLiveJpegFrame(false);
+                if (millis() - liveLastFrameMs > 250) sendLiveJpegFrame(false, true);
                 uint8_t endSig[1] = { MSG_ESP_SPEECH_END };
                 liveWS.sendBIN(endSig, 1);
                 Serial.printf("[Live 2B] พูดครบระยะสูงสุด (%d บล็อก, พื้นเสียง=%.0f, พีค=%.0f) -> ส่งให้ AI ตอบ!\n",
@@ -2826,7 +2908,7 @@ void serviceLiveHandsFreeLoop() {
     } else {
         liveVoiceHitCount = 0;
         if (!liveUserSpeaking) {
-            // เก็บเสียงเงียบ/ต้นคำลง Pre-Roll วนไว้ตลอดเวลา (~320 ms)
+            // เก็บเสียงเงียบ/ต้นคำลง Pre-Roll วนไว้ตลอดเวลา (~256 ms)
             memcpy(preRollBuf[preRollIdx], samples, bytesRead);
             preRollLens[preRollIdx] = bytesRead;
             preRollIdx = (preRollIdx + 1) % PRE_ROLL_BLOCKS;
@@ -2839,16 +2921,12 @@ void serviceLiveHandsFreeLoop() {
             lastLiveKeepaliveMs = millis();
 
             unsigned long silentFor = millis() - liveLastVoiceMs;
-            // ถ่ายภาพสด VGA คมชัด ซ้อนทับในช่วงเงียบ 120ms เพื่อให้ AI เห็นวัตถุ/ธนบัตรล่าสุดเป๊ะและตอบไวสุด!
-            if (!liveFrameCapturedForTurn && silentFor >= 120) {
-                liveFrameCapturedForTurn = true;
-                if (millis() - liveLastFrameMs > 250) {
-                    sendLiveJpegFrame(false);
-                }
-            }
+            // รอผู้ใช้พูดจบประโยคก่อน (silentFor >= LIVE_SILENCE_END_MS) แล้วค่อยถ่ายภาพอัจฉริยะ Auto-Flash
+            // เพื่อให้ไม่ตัดกลางประโยคหากต้องเปิดแฟลชในห้องมืด และให้ภาพล่าสุดตรงจังหวะคำถามเป๊ะที่สุด!
             if (silentFor >= LIVE_SILENCE_END_MS) {
                 if (!liveFrameCapturedForTurn && (millis() - liveLastFrameMs > 250)) {
-                    sendLiveJpegFrame(false);
+                    liveFrameCapturedForTurn = true;
+                    sendLiveJpegFrame(false, true);
                 }
                 liveUserSpeaking         = false;
                 liveFrameCapturedForTurn = false;
@@ -3261,6 +3339,23 @@ void loop() {
     if (audio != nullptr) audio->loop();
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
+
+    // 0. AI-Controlled On-Demand Flash (0x13): น้องซีสั่งเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นทันที!
+    if (pendingAiFlashCapture) {
+        pendingAiFlashCapture = false;
+        if (liveWsConnected) {
+            vibrate(1, 45, 0);
+            sendLiveJpegFrame(true, false);
+        }
+    }
+
+    // 0.5 Direct ntfy.sh SOS Relay Fallback (0x14): เมื่อ Render ไอพีร่วมติด 429 แว่นจะยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้!
+    if (pendingNtfyPayload.length() > 10 && WiFi.status() == WL_CONNECTED) {
+        String payloadCopy = pendingNtfyPayload;
+        pendingNtfyPayload = "";
+        sendDirectNtfySos(payloadCopy);
+        if (liveWsConnected) liveWS.loop();
+    }
 
     // 1. Smart Auto-Heal: ตรวจเช็กอินเทอร์เน็ตจริงก่อนเสมอ! จะไม่เตะ Wi-Fi ที่ดีอยู่แล้วทิ้งเมื่อแค่ Relay ขัดข้อง!
     if (needLiveHardRecover && !liveWsConnected && hasAnyRelayConfigured()) {

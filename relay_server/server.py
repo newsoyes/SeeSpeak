@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.3.0"
+RELAY_VERSION = "4.3.1"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -382,6 +382,7 @@ MSG_AI_AUDIO_PCM     = 0x10
 MSG_AI_SPEAK_START   = 0x11
 MSG_AI_SPEAK_END     = 0x12
 MSG_AI_CAPTURE_FLASH = 0x13  # Relay -> ESP32: AI สั่งให้แว่นเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
+MSG_AI_SEND_NTFY     = 0x14  # Relay -> ESP32: ให้แว่นยิง HTTP POST เข้า ntfy.sh จากไอพีมือถือผู้ใช้ตรงๆ (แก้ 429 จากไอพีร่วม Render 100%!)
 MSG_RELAY_READY      = 0x1E
 MSG_RELAY_ERROR      = 0x1F
 
@@ -980,17 +981,17 @@ def tool_calculate_math(expression: str) -> dict:
 # ---------------------------------------------------------------------------
 # 4. ระบบส่งแจ้งเตือนฉุกเฉิน SOS (ntfy Push+Photo ฟรี + Telegram Photo + LINE + Webhook + Dashboard)
 # ---------------------------------------------------------------------------
-def _send_ntfy_sos_sync(
+def build_ntfy_payload(
     topic: str,
     caption: str,
     sos_id: str,
     has_photo: bool,
     base_url: str,
     phone: str = "",
-) -> str:
+) -> Optional[dict]:
     clean_topic = re.sub(r"[^A-Za-z0-9_\-]", "", (topic or "").strip())
     if not clean_topic:
-        return ""
+        return None
     actions: list[dict[str, str]] = []
     if base_url:
         actions.append({"action": "view", "label": "เปิดดูภาพและแดชบอร์ด", "url": f"{base_url}/dashboard"})
@@ -1010,43 +1011,36 @@ def _send_ntfy_sos_sync(
             payload["attach"] = f"{base_url}/sos-photo/{sos_id}.jpg"
     if actions:
         payload["actions"] = actions
+    return payload
 
+
+def _send_ntfy_sos_sync(
+    topic: str,
+    caption: str,
+    sos_id: str,
+    has_photo: bool,
+    base_url: str,
+    phone: str = "",
+) -> str:
+    payload = build_ntfy_payload(topic, caption, sos_id, has_photo, base_url, phone)
+    if not payload:
+        return ""
+    clean_topic = payload["topic"]
     headers = {
         "Content-Type": "application/json",
         "User-Agent": "SeeSpeak/4.3 (+https://seespeak-relay.onrender.com)",
     }
-    try:
-        req = urllib.request.Request(
-            "https://ntfy.sh",
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=10.0) as r:
-            body = r.read().decode("utf-8", errors="ignore")
-            logger.info("🔔 ntfy.sh HTTP %d topic=%s resp=%s", r.status, clean_topic, body[:120])
-            if 200 <= r.status < 300:
-                return f"ntfy({clean_topic})"
-    except Exception as first_exc:
-        logger.warning("ntfy full payload failed (%s) -> retrying minimal JSON", first_exc)
-        # Fallback payload แบบเรียบง่ายที่สุด (กันพลาด 100%)
-        min_payload = {
-            "topic": clean_topic,
-            "title": "SeeSpeak SOS!",
-            "message": caption,
-            "priority": 5,
-        }
-        if base_url:
-            min_payload["click"] = f"{base_url}/dashboard"
-        req2 = urllib.request.Request(
-            "https://ntfy.sh",
-            data=json.dumps(min_payload, ensure_ascii=False).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(req2, timeout=10.0) as r2:
-            if 200 <= r2.status < 300:
-                return f"ntfy({clean_topic})"
+    req = urllib.request.Request(
+        "https://ntfy.sh",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        body = r.read().decode("utf-8", errors="ignore")
+        logger.info("🔔 ntfy.sh HTTP %d topic=%s resp=%s", r.status, clean_topic, body[:120])
+        if 200 <= r.status < 300:
+            return f"ntfy({clean_topic})"
     return ""
 
 
@@ -1221,6 +1215,14 @@ async def tool_send_sos_alert(
             channels_sent.append(ch)
     runtime_state["last_sos_error"] = "; ".join(sos_errors) if sos_errors else None
 
+    ntfy_payload_obj = build_ntfy_payload(ntfy_topic, caption, sos_id, bool(jpeg_bytes), base_url, care_phone)
+    ntfy_delivered_by_server = any(ch.startswith("ntfy(") for ch in channels_sent)
+    ntfy_fallback_payload = None
+    if ntfy_payload_obj and not ntfy_delivered_by_server:
+        # Render ไอพีร่วมติด 429 -> ส่งต่อให้แว่น (0x14) หรือเบราว์เซอร์ยิงเข้า ntfy.sh จากไอพีผู้ใช้โดยตรง (200 OK 100%!)
+        ntfy_fallback_payload = ntfy_payload_obj
+        channels_sent.append(f"ntfy-direct({ntfy_payload_obj['topic']})")
+
     dashboard_state["sos_history"].insert(
         0,
         {
@@ -1242,6 +1244,7 @@ async def tool_send_sos_alert(
         "sos_id": sos_id,
         "channels": channels_sent,
         "photo_attached": bool(jpeg_bytes),
+        "ntfy_fallback_payload": ntfy_fallback_payload,
         "summary_thai": f"ส่งสัญญาณขอความช่วยเหลือฉุกเฉินพร้อมภาพถ่ายล่าสุดไปหา{to_who}ผ่าน {ch_str} เรียบร้อยแล้ว",
     }
 
@@ -1809,7 +1812,14 @@ async function testSosNow(btn){
   try{
     const r=await fetch('/api/test-sos',{method:'POST'});
     const d=await r.json();
-    msg.textContent = 'ส่งแล้ว: '+(d.channels||[]).join(', ')+(d.last_sos_error?(' | Err: '+d.last_sos_error):'');
+    let extra='';
+    if(d.ntfy_fallback_payload){
+      try{
+        const nr = await fetch('https://ntfy.sh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d.ntfy_fallback_payload)});
+        extra = nr.ok ? ' ✅ ส่งเข้าแอป ntfy แล้ว!' : (' (ntfy HTTP '+nr.status+')');
+      }catch(ne){ extra=' (ntfy browser err)'; }
+    }
+    msg.textContent = 'ส่งแล้ว: '+(d.channels||[]).join(', ')+extra;
     refresh();
   }catch(e){ msg.textContent='ส่งไม่สำเร็จ'; }
   btn.disabled=false; btn.textContent='🧪 ทดสอบส่ง SOS เข้ามือถือตอนนี้';
@@ -2220,6 +2230,14 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     ),
                     timeout=10.0,
                 )
+                fb_ntfy = res.pop("ntfy_fallback_payload", None)
+                if fb_ntfy:
+                    try:
+                        raw_ntfy = json.dumps(fb_ntfy, ensure_ascii=False).encode("utf-8")
+                        enqueue_outbound(bytes([MSG_AI_SEND_NTFY]) + raw_ntfy, turn_gen, critical=True)
+                        logger.info("📲 ส่งต่อ SOS ผ่าน 0x14 ให้แว่นยิงเข้า ntfy.sh จากไอพีผู้ใช้โดยตรง (%d bytes)!", len(raw_ntfy))
+                    except Exception as exc:
+                        logger.warning("ส่งต่อ 0x14 ไม่สำเร็จ: %s", exc)
                 res["reply_language"] = "ตอบเป็นภาษาไทย 100% เท่านั้น ห้ามตอบภาษาอังกฤษ"
                 return res
             return {"error": f"unknown tool {fn_name}"}
@@ -2652,7 +2670,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if op == MSG_RELAY_ERROR:
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     break
-                if op == MSG_AI_CAPTURE_FLASH:
+                if op == MSG_AI_CAPTURE_FLASH or op == MSG_AI_SEND_NTFY:
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     continue
                 if op == MSG_AI_SPEAK_START:
