@@ -7,21 +7,21 @@
 //   * หมายเหตุฮาร์ดแวร์: ห้ามเสียบ MicroSD Card ในช่องบนบอร์ด เนื่องจากขา SD (D8/D9/D10)
 //     ใช้ร่วมกับแอมป์ลำโพง MAX98357A (BCLK/LRC/DIN)
 // ----------------------------------------------------------------------------
-// ฟีเจอร์ใหม่ระดับภาค (SeeSpeak V3.9 — Architecture 2B Pro Ultra-Fast Singapore):
+// ฟีเจอร์ใหม่ระดับภาค (SeeSpeak V3.9.4 — Architecture 2B Pro Dual-Relay Auto-Failover):
 //   1. 🗣️ โหมดคุยสดไร้สัมผัส (Hands-Free Live Voice AI — Architecture 2B Pro):
 //      - บทพูดต้อนรับและแนะนำทุกฟังก์ชันตอนเปิดเครื่องด้วยเสียงจริงของ Gemini Live (พูดไว ชัดเจน เป็นธรรมชาติ ไม่ใช้เสียงหุ่นยนต์!)
 //      - เลือกเสียงผู้ช่วยได้ 5 สไตล์จากหน้า SeeSpeak-Setup (Leda, Laomedeia, Aoede, Zephyr, Puck) พร้อมคำลงท้าย ค่ะ/ครับ อัตโนมัติ!
-//      - เชื่อมต่อ Cloud Relay v3.9 โซน Singapore (ปิง ~94ms) -> Google Gemini Live API เร็วสุดใน ~2.5 วิหลังเปิดเครื่อง!
+//      - ระบบ Dual-Relay Auto-Failover อัตโนมัติ (US Oregon หลัก <-> Singapore สำรอง): หากโซนใดติด Geo-Block (1007/4007) หรือล่ม จะสลับท่อใน < 1 วิ โดยไม่ตัด Wi-Fi!
 //      - ถามเปอร์เซ็นต์แบตจริง ("แบตเหลือเท่าไหร่แล้ว") และเวลาไทย ("กี่โมงแล้ว") ด้วยเสียงสด ๆ ได้ทันทีผ่าน Live Function Calling!
-//      - รับคำถามถัดไปได้ทันทีหลัง AI พูดจบ (Cooldown 200ms + Jitter Pre-Buffer 128ms เหมาะกับโซน Singapore!)
+//      - รับคำถามถัดไปได้ทันทีหลัง AI พูดจบ (Cooldown 200ms + Jitter Pre-Buffer 128ms)
 //      - ล็อกภาษาไทย 100% + จูนกล้อง OV5640/OV3660 สด ๆ จากหน้าเว็บ SeeSpeak-Setup พร้อมดูภาพทดสอบได้ทันที (ไม่ต้องลงโค้ดใหม่!)
-//   2. 🔘 ระบบปุ่มกดเดียวที่ใช้งานง่ายที่สุด (Hybrid Live-First + Auto REST Fallback):
+//   2. 🔘 ระบบปุ่มกดเดียวที่ใช้งานง่ายที่สุด (Hybrid Live-First + Guaranteed 8.5s REST Fallback):
 //      - กด 1 ครั้ง: โหมดอ่านข้อความ (แฟลช + XGA ผ่าน Gemini Live ~0.8 วิ) / หรือกดหยุดเสียง AI ทันที
 //      - กด 2 ครั้ง: โหมดอธิบายวัตถุและทิศทางตรงหน้า (แฟลช + XGA ผ่าน Gemini Live)
 //      - กด 3 ครั้ง: โหมดนับธนบัตรและเหรียญไทย (แฟลช + XGA ผ่าน Gemini Live — สรุปยอดรวมขึ้นก่อนเสมอ)
-//      - กด 4 ครั้ง: เข้าหน้าตั้งค่าผ่านมือถือ "SeeSpeak-Setup" (แตะเลือก Wi-Fi หลัก/สำรอง 1/สำรอง 2 + เลือกเสียงผู้ช่วย + จูนกล้องสด + ดูแบต!)
+//      - กด 4 ครั้ง: เข้าหน้าตั้งค่าผ่านมือถือ "SeeSpeak-Setup" (แตะเลือก Wi-Fi 3 ช่อง + Relay หลัก/สำรอง 1 แตะ + เลือกเสียงผู้ช่วย + จูนกล้องสด + ดูแบต!)
 //      - กดค้าง (~0.75 วิ): เปิด / พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode) ทันที!
-//        * หากพักโหมดคุยสด หรือ Relay ออฟไลน์ -> ปุ่ม 1/2/3 สลับไปยิงตรง REST API (gemini-3.5-flash-lite) อัตโนมัติ 100%!
+//        * หาก Relay ขัดข้องหรือเงียบเกิน 8.5 วิ -> ปุ่ม 1/2/3 สลับไปยิงตรง REST API (gemini-3.5-flash-lite) อัตโนมัติ 100% ไม่มีวันเงียบ!
 //   3. 📡 True Multi-WiFi Failover 3 เครือข่าย: ยึด Wi-Fi หลักก่อนเสมอ หากหลุด/ไม่พบจะวิ่งเชื่อมสำรอง 1 -> สำรอง 2 อัตโนมัติทั้งตอนบูตและระหว่างใช้งาน!
 //   4. 🧠 Conversation Memory: จำบริบทบทสนทนาต่อเนื่องได้ทั้งโหมดคุยสดและโหมดปุ่มกด
 //   5. 🔊 Offline Thai Voice MP3: พูดเตือนตั้งค่า Wi-Fi / เน็ตหลุด / แบตใกล้หมด ได้แม้ไม่มีเน็ต
@@ -63,10 +63,14 @@
 // ----------------------------------------------------------------------------
 // 1. ค่าเริ่มต้นของเครื่อง (สามารถเปลี่ยนทุกค่าผ่านหน้าเว็บ SeeSpeak-Setup ได้โดยไม่ต้องแก้โค้ด)
 // ----------------------------------------------------------------------------
-const char* DEFAULT_WIFI_SSID_1    = "SeeSpeak_Hotspot";
-const char* DEFAULT_WIFI_PASS_1    = "YOUR_WIFI_PASSWORD";
-const char* DEFAULT_GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"; // ใส่ Gemini API Key หรือตั้งผ่านหน้าเว็บ SeeSpeak-Setup
-const char* DEFAULT_RELAY_URL      = "wss://YOUR-RELAY-SERVER.onrender.com/ws/seespeak"; // ใส่ลิงก์ Cloud Relay บน Render.com ของคุณ
+const char* DEFAULT_WIFI_SSID_1      = "SeeSpeak_Hotspot";
+const char* DEFAULT_WIFI_PASS_1      = "YOUR_WIFI_PASSWORD";
+const char* DEFAULT_GEMINI_API_KEY   = "YOUR_GEMINI_API_KEY"; // ใส่ Gemini API Key หรือตั้งผ่านหน้าเว็บ SeeSpeak-Setup
+const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak";    // โซน US Oregon (เสถียร 100% ไม่ติด Geo-Block!)
+const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
+const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.4: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
+const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.4: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
+const int   CURRENT_CONFIG_VERSION   = 394;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -87,7 +91,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define PIN_BUTTON      1   // ขา D0 (GPIO1)
 #define PIN_FLASH_LED   2   // ขา D1 (GPIO2) -> ผ่าน R 220Ω -> S8050 -> SMD LED
 #define PIN_VIB_MOTOR   3   // ขา D2 (GPIO3) -> ผ่าน R 220Ω -> S8050 -> มอเตอร์สั่น + 1N4148
-#define PIN_BAT_ADC     4   // ขา D3 (GPIO4) -> ต่อ R 200kΩ+200kΩ จาก BAT+ เพื่อวัดแบตจริง (ไม่ต่อก็ทำงานได้อัตโนมัติ)
+#define PIN_BAT_ADC     4   // ขา D3 (GPIO4) -> ต่อ R 100kΩ+100kΩ จาก BAT+ เพื่อวัดแบตจริง (ไม่ต่อก็ทำงานได้อัตโนมัติ)
 
 // แอมป์ลำโพง MAX98357A (พอร์ต I2S_NUM_1)
 #define I2S_BCLK        7   // ขา D8 (GPIO7)
@@ -123,7 +127,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define CAMERA_VFLIP    0
 #define CAMERA_HMIRROR  1
 
-// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.9.0)
+// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v3.9.4)
 #define MSG_ESP_AUDIO_PCM    0x01
 #define MSG_ESP_JPEG_CHUNK   0x02
 #define MSG_ESP_JPEG_END     0x04
@@ -137,6 +141,12 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_AI_AUDIO_PCM     0x10
 #define MSG_AI_SPEAK_START   0x11
 #define MSG_AI_SPEAK_END     0x12
+#define MSG_RELAY_READY      0x1E  // Relay แจ้งว่าท่อ Gemini Live เชื่อมสำเร็จ 100% (กันเชื่อมหลอกกรณีโซนถูกบล็อก!)
+#define MSG_RELAY_ERROR      0x1F  // Relay แจ้งรหัสขัดข้อง [0x1F, err_code] เพื่อให้แว่นสลับ Relay สำรองใน < 0.5 วิ!
+
+#define RELAY_ERR_GEO_BLOCKED 1    // โซนเซิร์ฟเวอร์ถูก Google บล็อก (1007/4007) -> สลับ Relay สำรองทันที!
+#define RELAY_ERR_BAD_API_KEY 2    // GEMINI_API_KEY ไม่ถูกต้อง
+#define RELAY_ERR_UPSTREAM    3    // เชื่อม Gemini Live ไม่สำเร็จชั่วคราว
 
 // เกณฑ์ตัวกรองเสียงรบกวน + ตอบไวสุด + รับคำถามต่อทันทีหลัง AI พูดจบ (V3.8 Singapore Ultra-Fast)
 #define DEFAULT_NOISE_GATE_RMS     420   // ขั้นต่ำในห้องเงียบ (ขยับขึ้นอัตโนมัติตามพื้นเสียงพัดลม/ฮอลล์แข่ง)
@@ -164,16 +174,17 @@ WiFiClientSecure geminiClient;
 HTTPClient geminiHttp;
 bool geminiClientInitialized = false;
 
-// ข้อมูลการเชื่อมต่อที่จำไว้ใน NVS Flash (รองรับ Wi-Fi สูงสุด 3 ชื่อ + เสียงผู้ช่วย + ค่าจูนกล้อง)
-String savedSSID[3]    = {"", "", ""};
-String savedPass[3]    = {"", "", ""};
-String savedApiKey     = "";
-String savedRelayUrl   = "";
-String savedVoice      = "Leda"; // เสียงผู้ช่วย Gemini Live: Leda, Laomedeia, Aoede, Zephyr, Puck
-bool   handsFreeEnabled = true;  // เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อมีการตั้งค่า Relay URL
+// ข้อมูลการเชื่อมต่อที่จำไว้ใน NVS Flash (รองรับ Wi-Fi สูงสุด 3 ชื่อ + Dual-Relay หลัก/สำรอง + เสียงผู้ช่วย + ค่าจูนกล้อง)
+String savedSSID[3]     = {"", "", ""};
+String savedPass[3]     = {"", "", ""};
+String savedApiKey      = "";
+String savedRelayUrl    = "";
+String savedRelayUrl2   = "";    // ลิงก์ Cloud Relay สำรอง (สลับอัตโนมัติใน < 1 วิหากหลักล่มหรือติด Geo-Block!)
+String savedVoice       = "Leda"; // เสียงผู้ช่วย Gemini Live: Leda, Laomedeia, Aoede, Zephyr, Puck
+bool   handsFreeEnabled = true;   // เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อมีการตั้งค่า Relay URL
 const int DEFAULT_SPEAKER_VOLUME = 18;
-int    savedVolume     = DEFAULT_SPEAKER_VOLUME;
-int    noiseGateRms    = DEFAULT_NOISE_GATE_RMS;
+int    savedVolume      = DEFAULT_SPEAKER_VOLUME;
+int    noiseGateRms     = DEFAULT_NOISE_GATE_RMS;
 
 // ค่าจูนกล้องที่บันทึกใน NVS (-99 = ใช้ค่าอัตโนมัติที่เหมาะสมที่สุดตามรุ่นเซนเซอร์ OV5640 / OV3660)
 int    camAec2         = -99;
@@ -187,13 +198,34 @@ bool   isCamOv5640     = false;
 
 // สถานะบทพูดต้อนรับเปิดเครื่องด้วยเสียงจริง Gemini Live (พูดครั้งเดียวตอนบูต ไม่พูดซ้ำเมื่อเน็ตต่อใหม่!)
 bool          liveBootGreeted        = false;
+bool          bootWelcomeSent        = false;
 uint8_t       pendingGreetMode       = 0;     // 1=บูตเต็ม(คุยสดเปิด), 2=ตื่น/เปิดคุยสด, 3=พักไมค์คุยสด, 4=บูต(ไมค์พักอยู่)
 unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render ตื่นสูงสุด 28 วิ ก่อนสลับไป TTS สำรอง
 const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 28000;
 String        cachedWifiScanJson     = "[]";  // เก็บรายชื่อ Wi-Fi 2.4 GHz ที่สแกนได้ก่อนเปิด SoftAP เพื่อแสดงทันที 0 ms!
 unsigned long lastLiveKeepaliveMs    = 0;     // จับเวลาส่ง Keepalive 18 วิ
-bool          needLiveHardRecover    = false; // รีเซ็ต Wi-Fi/TLS สะอาดอัตโนมัติเมื่อต่อ Relay ไม่ติด 3 รอบติด!
+bool          needLiveHardRecover    = false; // ตรวจสอบเน็ตจริงก่อนรีเซ็ต Wi-Fi (ไม่เตะ Wi-Fi ดีทิ้งเมื่อแค่ Relay ขัดข้อง!)
 unsigned long lastHardRecoverMs      = 0;
+
+// สถานะ Dual-Relay Auto-Failover และ Watchdog ปุ่มกด (V3.9.4)
+int           activeRelaySlot        = 0;     // 0 = Relay หลัก, 1 = Relay สำรอง
+int           relaySlotFails         = 0;     // นับครั้งที่ Relay ปัจจุบันเชื่อมไม่ติด
+int           relayRoundFails        = 0;     // นับครั้งที่พลาดรวมข้ามสล็อตเพื่อตัดสินใจเช็กเน็ตจริง
+unsigned long relayGeoBlockedUntilMs[2] = {0, 0}; // พักโซนที่ติด Geo-Block (4007) 10 นาที กันสลับไปมาระหว่างโซนที่โดนบล็อก!
+bool          needRelaySwitch        = false; // สลับ Relay ใน loop() อย่างปลอดภัย (ไม่เรียก beginSSL ซ้อนใน callback!)
+bool          liveWsInitialized      = false;
+bool          liveWsSocketOpen       = false;
+unsigned long liveSocketOpenMs       = 0;
+uint8_t       lastRelayErrCode       = 0;     // 1=GEO_BLOCKED(4007), 2=BAD_API_KEY, 3=UPSTREAM_ERR
+unsigned long lastLiveAudioRxMs      = 0;     // Watchdog 6 วิ กัน liveAiStreamOpen ค้างล็อกไมค์หากสายค้างกลางคำ
+uint8_t       pendingBtnMode         = 0;     // เฝ้าดูคำสั่งปุ่มกด 1/2/3 -> หาก Live หลุดหรือเงียบ 8.5 วิ สลับ REST ทันที!
+const char*   pendingBtnFallbackPrompt = nullptr;
+unsigned long pendingBtnSentMs       = 0;
+const unsigned long LIVE_BTN_FALLBACK_TIMEOUT_MS = 8500;
+bool          userRequestedSetup     = false; // กดค้าง 1.2 วิ ระหว่างต่อ Wi-Fi -> ข้ามสล็อตที่เหลือเข้า Setup ทันที
+unsigned long setupPortalEnteredMs   = 0;
+int           lowBatDebounceCount    = 0;     // ต้องอ่านแรงดันต่ำติดกัน 3 รอบ (15 วิ) ป้องกันไฟตกชั่วขณะตอนเปิดแฟลช/Wi-Fi!
+int           critBatDebounceCount   = 0;
 
 // สถานะโหมดคุยสด (2B Live Streaming)
 bool liveWsConnected                  = false;
@@ -300,6 +332,13 @@ void applyCameraTuning(sensor_t* s);
 int  getEffectiveCamAec2();
 int  getEffectiveCamAeLevel();
 int  getEffectiveCamGainCeil();
+String normalizeRelayUrl(String u);
+String getRelayUrlForSlot(int slot);
+String getActiveRelayUrl();
+bool hasAnyRelayConfigured();
+bool hasDistinctBackupRelay();
+bool checkInternetAlive();
+void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool includeMemory = false);
 
 // ----------------------------------------------------------------------------
 // 4. ฟังก์ชันจัดการเสียง I2S_NUM_1 แบบไม่ชนกัน (PSRAM Ring Buffer + auto_clear กันเสียงค้าง 100%)
@@ -442,7 +481,12 @@ void stopLiveSpeakerI2S() {
     clearLiveAudioRing();
 
     unsigned long waitStart = millis();
-    while (liveSpeakerTaskHdl != nullptr && (millis() - waitStart < 400)) {
+    while (liveSpeakerTaskHdl != nullptr && (millis() - waitStart < 600)) {
+        delay(10);
+    }
+    if (liveSpeakerTaskHdl != nullptr) {
+        vTaskDelete(liveSpeakerTaskHdl);
+        liveSpeakerTaskHdl = nullptr;
         delay(10);
     }
 
@@ -513,7 +557,13 @@ bool startLiveSpeakerI2S() {
 
     clearLiveAudioRing();
     liveSpeakerTaskRun = true;
-    xTaskCreatePinnedToCore(liveSpeakerTask, "live_spk", 4096, nullptr, 3, &liveSpeakerTaskHdl, 0);
+    BaseType_t ok = xTaskCreatePinnedToCore(liveSpeakerTask, "live_spk", 4096, nullptr, 3, &liveSpeakerTaskHdl, 0);
+    if (ok != pdPASS) {
+        Serial.println("[Live Speaker] สร้าง Task เล่นเสียงไม่สำเร็จ (Heap ต่ำ)");
+        liveSpeakerTaskHdl = nullptr;
+        stopLiveSpeakerI2S();
+        return false;
+    }
     return true;
 }
 
@@ -531,8 +581,11 @@ void vibrate(int count, int durationMs = 120, int pauseMs = 100) {
 
 void rememberAnswer(const String& answer) {
     String clean = answer;
+    clean.replace("\\", " ");
     clean.replace("\"", "'");
+    clean.replace("\r", " ");
     clean.replace("\n", " ");
+    clean.replace("\t", " ");
     clean.trim();
     if (clean.length() == 0) return;
     if (clean.length() > 240) clean = clean.substring(0, 240);
@@ -547,6 +600,21 @@ void rememberAnswer(const String& answer) {
     }
 }
 
+String escapeJsonString(const String& s) {
+    String out;
+    out.reserve(s.length() + 16);
+    for (size_t i = 0; i < s.length(); i++) {
+        char c = s[i];
+        if (c == '\\')      out += "\\\\";
+        else if (c == '"')  out += "\\\"";
+        else if (c == '\n') out += " ";
+        else if (c == '\r') out += " ";
+        else if (c == '\t') out += " ";
+        else if ((uint8_t)c >= 0x20) out += c;
+    }
+    return out;
+}
+
 String buildMemoryContextString() {
     if (convMemoryCount == 0) return "";
     String ctx = " [บริบทคำตอบก่อนหน้าล่าสุด: ";
@@ -558,14 +626,78 @@ String buildMemoryContextString() {
 }
 
 // ----------------------------------------------------------------------------
-// 6. โหลดและบันทึกค่าถาวร (NVS Flash: Wi-Fi 3 ชื่อ, API Key, Relay URL, เสียงผู้ช่วย, จูนกล้อง, ความดัง, Noise Gate)
+// 6. โหลดและบันทึกค่าถาวร (NVS Flash: Wi-Fi 3 ชื่อ, Dual-Relay หลัก/สำรอง, API Key, เสียงผู้ช่วย, จูนกล้อง, ความดัง, Noise Gate)
 // ----------------------------------------------------------------------------
 bool isValidVoiceName(const String& v) {
     return (v == "Leda" || v == "Laomedeia" || v == "Aoede" || v == "Zephyr" || v == "Puck");
 }
 
+String normalizeRelayUrl(String u) {
+    u.trim();
+    if (u.length() == 0) return "";
+    String low = u;
+    low.toLowerCase();
+    if (low == "off" || low == "none" || low == "disable") return "";
+    if (low.startsWith("https://")) {
+        u = "wss://" + u.substring(8);
+    } else if (low.startsWith("http://")) {
+        u = "ws://" + u.substring(7);
+    } else if (!low.startsWith("wss://") && !low.startsWith("ws://")) {
+        if (u.indexOf('.') > 0) u = "wss://" + u;
+        else return "";
+    }
+    int schemeEnd = u.indexOf("://") + 3;
+    int slashIdx  = u.indexOf('/', schemeEnd);
+    if (slashIdx < 0) {
+        u += "/ws/seespeak";
+    } else if (slashIdx == (int)u.length() - 1) {
+        u += "ws/seespeak";
+    }
+    return u;
+}
+
+String deriveAutoPartnerRelay(const String& primary) {
+    if (primary.indexOf("YOUR-RELAY-BACKUP.onrender.com") >= 0) return String(RELAY_URL_US);
+    if (primary.indexOf("YOUR-RELAY-PRIMARY.onrender.com") >= 0)    return String(RELAY_URL_SG);
+    return "";
+}
+
+String getRelayUrlForSlot(int slot) {
+    if (slot == 0) return (savedRelayUrl.length() >= 8) ? savedRelayUrl : "";
+    if (savedRelayUrl2.length() >= 8 && savedRelayUrl2 != savedRelayUrl) return savedRelayUrl2;
+    return deriveAutoPartnerRelay(savedRelayUrl);
+}
+
+bool hasAnyRelayConfigured() {
+    return (getRelayUrlForSlot(0).length() >= 8) || (getRelayUrlForSlot(1).length() >= 8);
+}
+
+bool hasDistinctBackupRelay() {
+    String u0 = getRelayUrlForSlot(0);
+    String u1 = getRelayUrlForSlot(1);
+    return (u0.length() >= 8 && u1.length() >= 8 && u0 != u1);
+}
+
+bool isRelaySlotInGeoCooldown(int slot) {
+    if (slot < 0 || slot > 1) return false;
+    return (relayGeoBlockedUntilMs[slot] != 0) && ((long)(relayGeoBlockedUntilMs[slot] - millis()) > 0);
+}
+
+bool hasUsableBackupRelay() {
+    if (!hasDistinctBackupRelay()) return false;
+    int other = 1 - activeRelaySlot;
+    return !isRelaySlotInGeoCooldown(other);
+}
+
+String getActiveRelayUrl() {
+    String u = getRelayUrlForSlot(activeRelaySlot);
+    if (u.length() >= 8) return u;
+    return getRelayUrlForSlot(1 - activeRelaySlot);
+}
+
 void loadSettings() {
     prefs.begin("seespeak_v3", true);
+    int cfgVer       = prefs.getInt("cfg_ver", 0);
     savedSSID[0]     = prefs.getString("ssid1", DEFAULT_WIFI_SSID_1);
     savedPass[0]     = prefs.getString("pass1", DEFAULT_WIFI_PASS_1);
     savedSSID[1]     = prefs.getString("ssid2", "");
@@ -573,7 +705,8 @@ void loadSettings() {
     savedSSID[2]     = prefs.getString("ssid3", "");
     savedPass[2]     = prefs.getString("pass3", "");
     savedApiKey      = prefs.getString("apikey", DEFAULT_GEMINI_API_KEY);
-    savedRelayUrl    = prefs.getString("relay", DEFAULT_RELAY_URL);
+    savedRelayUrl    = prefs.getString("relay", "");
+    savedRelayUrl2   = prefs.getString("relay2", "");
     savedVoice       = prefs.getString("voice", "Leda");
     savedVolume      = prefs.getInt("vol", DEFAULT_SPEAKER_VOLUME);
     handsFreeEnabled = prefs.getBool("live_on", true);
@@ -593,14 +726,39 @@ void loadSettings() {
     camContrast   = constrain(camContrast, -2, 2);
     camSaturation = constrain(camSaturation, -2, 2);
     camSharpness  = constrain(camSharpness, -2, 2);
-    if (camAec2 != -99)   camAec2     = constrain(camAec2, 0, 1);
-    if (camAeLevel != -99) camAeLevel = constrain(camAeLevel, -2, 2);
+    if (camAec2 != -99)     camAec2     = constrain(camAec2, 0, 1);
+    if (camAeLevel != -99)  camAeLevel  = constrain(camAeLevel, -2, 2);
     if (camGainCeil != -99) camGainCeil = constrain(camGainCeil, 0, 3);
 
     if (savedApiKey.length() == 0) savedApiKey = DEFAULT_GEMINI_API_KEY;
-    if (savedRelayUrl.length() == 0) savedRelayUrl = DEFAULT_RELAY_URL;
+
+    // V3.9.4 One-Time Migration (ทำครั้งเดียวเฉพาะเครื่องเก่าที่ cfg_ver < 394 เท่านั้น — หลังจากนั้นจะไม่เขียนทับค่าที่ผู้ใช้แก้ใน SeeSpeak-Setup อีกเลย!)
+    if (cfgVer < CURRENT_CONFIG_VERSION) {
+        if (savedRelayUrl.length() == 0 || savedRelayUrl == RELAY_URL_SG) {
+            savedRelayUrl = DEFAULT_RELAY_URL;
+        }
+        savedRelayUrl = normalizeRelayUrl(savedRelayUrl);
+        if (savedRelayUrl2.length() == 0) {
+            savedRelayUrl2 = deriveAutoPartnerRelay(savedRelayUrl);
+            if (savedRelayUrl2.length() == 0) savedRelayUrl2 = DEFAULT_RELAY_BACKUP_URL;
+        } else {
+            savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
+        }
+        prefs.begin("seespeak_v3", false);
+        prefs.putString("relay", savedRelayUrl);
+        prefs.putString("relay2", savedRelayUrl2);
+        prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
+        prefs.end();
+        Serial.printf("[Settings] อัปเกรด Dual-Relay ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s\n",
+                      CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str());
+    } else {
+        // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับกลับเป็น -sg เด็ดขาด!
+        if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
+        if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
+    }
+
+    activeRelaySlot = (savedRelayUrl.length() >= 8) ? 0 : 1;
     if (savedVolume < 6 || savedVolume > 21) savedVolume = DEFAULT_SPEAKER_VOLUME;
-    // อัปเกรดค่า Noise Gate เก่า (650 หรือ 380) เป็นค่าใหม่ V3.7 (420) ที่กันคลิก/พัดลมลั่นแต่ยังรับเสียงพูดได้ไว
     if (noiseGateRms == 650 || noiseGateRms == 380 || noiseGateRms < 200 || noiseGateRms > 2500) {
         noiseGateRms = DEFAULT_NOISE_GATE_RMS;
         prefs.begin("seespeak_v3", false);
@@ -610,11 +768,14 @@ void loadSettings() {
 }
 
 void saveSettings(String s1, String p1, String s2, String p2, String s3, String p3,
-                  String newApiKey, String newRelayUrl, String newVoice,
+                  String newApiKey, String newRelayUrl, String newRelayUrl2, String newVoice,
                   int newVol, bool newLiveOn, int newNGate,
                   int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc) {
     s1.trim(); p1.trim(); s2.trim(); p2.trim(); s3.trim(); p3.trim();
-    newApiKey.trim(); newRelayUrl.trim(); newVoice.trim();
+    newApiKey.trim(); newVoice.trim();
+    newRelayUrl  = normalizeRelayUrl(newRelayUrl);
+    newRelayUrl2 = normalizeRelayUrl(newRelayUrl2);
+    if (newRelayUrl2 == newRelayUrl) newRelayUrl2 = "";
     if (!isValidVoiceName(newVoice)) newVoice = "Leda";
     newVol   = constrain(newVol, 6, 21);
     newNGate = constrain(newNGate, 200, 2500);
@@ -635,6 +796,8 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putString("pass3", p3);
     if (newApiKey.length() > 0) prefs.putString("apikey", newApiKey);
     prefs.putString("relay", newRelayUrl);
+    prefs.putString("relay2", newRelayUrl2);
+    prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
     prefs.putString("voice", newVoice);
     prefs.putInt("vol", newVol);
     prefs.putBool("live_on", newLiveOn);
@@ -648,15 +811,26 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putInt("c_gc", newGc);
     prefs.end();
 
-    savedVoice    = newVoice;
-    savedVolume   = newVol;
-    camAec2       = newAec2;
-    camAeLevel    = newAe;
-    camBrightness = newBr;
-    camContrast   = newCt;
-    camSaturation = newSat;
-    camSharpness  = newSh;
-    camGainCeil   = newGc;
+    if (s1.length() > 0) savedSSID[0] = s1;
+    savedPass[0]     = p1;
+    savedSSID[1]     = s2;
+    savedPass[1]     = p2;
+    savedSSID[2]     = s3;
+    savedPass[2]     = p3;
+    if (newApiKey.length() > 0) savedApiKey = newApiKey;
+    savedRelayUrl    = newRelayUrl;
+    savedRelayUrl2   = newRelayUrl2;
+    savedVoice       = newVoice;
+    savedVolume      = newVol;
+    handsFreeEnabled = newLiveOn;
+    noiseGateRms     = newNGate;
+    camAec2          = newAec2;
+    camAeLevel       = newAe;
+    camBrightness    = newBr;
+    camContrast      = newCt;
+    camSaturation    = newSat;
+    camSharpness     = newSh;
+    camGainCeil      = newGc;
     if (audio != nullptr) audio->setVolume(savedVolume);
 }
 
@@ -678,9 +852,10 @@ void speakThaiChunk(String chunk) {
                 audio->stopSong();
                 speechInterrupted = true;
                 vibrate(1, 80, 0);
-                while (digitalRead(PIN_BUTTON) == LOW) delay(10);
+                unsigned long relStart = millis();
+                while (digitalRead(PIN_BUTTON) == LOW && (millis() - relStart < 2000)) delay(10);
                 unsigned long calmStart = millis();
-                while (millis() - calmStart < 350) {
+                while (millis() - calmStart < 350 && (millis() - relStart < 2600)) {
                     if (digitalRead(PIN_BUTTON) == LOW) calmStart = millis();
                     delay(10);
                 }
@@ -745,7 +920,8 @@ void playOfflineVoice(const char* virtualPath, const char* logText) {
                 delay(30);
                 if (digitalRead(PIN_BUTTON) == LOW) {
                     audio->stopSong();
-                    while (digitalRead(PIN_BUTTON) == LOW) delay(10);
+                    unsigned long relStart = millis();
+                    while (digitalRead(PIN_BUTTON) == LOW && (millis() - relStart < 2000)) delay(10);
                     break;
                 }
             }
@@ -822,20 +998,27 @@ int getBatteryPercent() {
 
 void checkBatteryAndWarn() {
     unsigned long now = millis();
-    if (now - lastBatteryTickMs >= 5000) {
-        float elapsedHours = (now - lastBatteryTickMs) / 3600000.0f;
-        lastBatteryTickMs = now;
-        float estMa = liveWsConnected ? 135.0f : 70.0f;
-        rtcUsedMah += estMa * elapsedHours;
-    }
+    if (now - lastBatteryTickMs < 5000) return; // อัปเดตและวัดแรงดันทุก 5 วิ เพื่อไม่ให้บล็อก loop และมี Debounce 3 รอบ (15 วิ)
+    float elapsedHours = (now - lastBatteryTickMs) / 3600000.0f;
+    lastBatteryTickMs = now;
+    float estMa = liveWsConnected ? 135.0f : 70.0f;
+    rtcUsedMah += estMa * elapsedHours;
 
     bool isLowBat  = (rtcUsedMah >= BATTERY_WARN_MAH);
     bool isCritBat = (rtcUsedMah >= BATTERY_CRIT_MAH);
 
-    if (hasHardwareBatAdc) {
+    // ป้องกันไฟตกชั่วขณะตอนเปิดแฟลช/กำลังพูด (Voltage Sag) ไม่ให้ตัดดับกลางงานแข่ง:
+    // ต้องอ่านพบแรงดันต่ำต่อเนื่อง >= 3 รอบติดกัน (15 วินาที) ตอนไม่เปิดแฟลชและไม่กำลังพูดเท่านั้น!
+    if (hasHardwareBatAdc && !liveAiSpeaking && digitalRead(PIN_FLASH_LED) == LOW) {
         uint32_t vBatMv = readHardwareBatteryMv();
-        if (vBatMv > 2500 && vBatMv <= 3480) isLowBat  = true;
-        if (vBatMv > 2500 && vBatMv <= 3320) isCritBat = true;
+        if (vBatMv > 2500 && vBatMv <= 3480) lowBatDebounceCount++;
+        else lowBatDebounceCount = 0;
+
+        if (vBatMv > 2500 && vBatMv <= 3320) critBatDebounceCount++;
+        else critBatDebounceCount = 0;
+
+        if (lowBatDebounceCount >= 3)  isLowBat  = true;
+        if (critBatDebounceCount >= 3) isCritBat = true;
     }
 
     if (isCritBat && !rtcCritBatWarned) {
@@ -846,7 +1029,7 @@ void checkBatteryAndWarn() {
         enterDeepSleep();
     } else if (isLowBat && !rtcLowBatWarned) {
         rtcLowBatWarned = true;
-        bool wasLive = liveWsConnected;
+        bool wasLive = liveWsConnected || liveWsInitialized;
         if (wasLive) stopLiveMode();
         playOfflineLowBatteryVoice();
         if (wasLive) startLiveModeIfConfigured();
@@ -854,13 +1037,28 @@ void checkBatteryAndWarn() {
 }
 
 // ----------------------------------------------------------------------------
-// 9. ระบบเชื่อมต่อ Multi-WiFi Failover 3 เครือข่าย (ยึดหลักเป็นอันแรก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!)
+// 9. ระบบเชื่อมต่อ Multi-WiFi Failover 3 เครือข่าย + เช็กอินเทอร์เน็ตจริงก่อนแตะ Wi-Fi!
 // ----------------------------------------------------------------------------
+bool checkInternetAlive() {
+    if (WiFi.status() != WL_CONNECTED) return false;
+    WiFiClient probe;
+    if (probe.connect("generativelanguage.googleapis.com", 443, 2500)) {
+        probe.stop();
+        return true;
+    }
+    if (probe.connect("1.1.1.1", 443, 2000)) {
+        probe.stop();
+        return true;
+    }
+    return false;
+}
+
 bool tryConnectSingleWiFi(const String& ssid, const String& pass, unsigned long timeoutMs, const char* slotLabel) {
     if (ssid.length() == 0) return false;
     Serial.printf("[Wi-Fi] กำลังเชื่อมต่อ%s: %s\n", slotLabel, ssid.c_str());
-    WiFi.disconnect(true, false); // ตัดสถานะค้างเดิมให้สะอาดก่อนเสมอ เพื่อให้สลับไปเครือข่ายสำรองได้จริง!
-    delay(80);
+    // ใช้ disconnect(false, false) + หน่วง 220ms เพื่อให้ฮอตสปอตมือถือ Android/iOS เคลียร์ session เก่าและรับการเชื่อมต่อใหม่ได้ในรอบแรก!
+    WiFi.disconnect(false, false);
+    delay(220);
     if (pass.length() > 0) {
         WiFi.begin(ssid.c_str(), pass.c_str());
     } else {
@@ -868,15 +1066,28 @@ bool tryConnectSingleWiFi(const String& ssid, const String& pass, unsigned long 
     }
 
     unsigned long startMs = millis();
+    unsigned long noSsidSinceMs = 0;
     while (WiFi.status() != WL_CONNECTED && (millis() - startMs < timeoutMs)) {
         if (digitalRead(PIN_BUTTON) == LOW) {
             unsigned long holdStart = millis();
             while (digitalRead(PIN_BUTTON) == LOW && (millis() - holdStart < 1200)) delay(20);
             if (millis() - holdStart >= 1200) {
-                return false; // ให้ผู้เรียกพาเข้า Setup Portal
+                userRequestedSetup = true;
+                return false; // ผู้ใช้กดค้างขอเข้าหน้าตั้งค่า SeeSpeak-Setup ทันที!
             }
         }
-        delay(200);
+        wl_status_t st = WiFi.status();
+        if (st == WL_NO_SSID_AVAIL) {
+            if (noSsidSinceMs == 0) noSsidSinceMs = millis();
+            // หากไม่พบชื่อ Wi-Fi นี้ในอากาศต่อเนื่อง >= 1.5 วิ หลังผ่านไป 2.5 วิ -> ข้ามไปสำรองเร็วขึ้น ไม่รอค้างเต็ม 6.5 วิ!
+            if ((millis() - startMs >= 2500) && (millis() - noSsidSinceMs >= 1500)) {
+                Serial.printf("\n[Wi-Fi] ไม่พบสัญญาณ%s (%s) ในอากาศ -> ข้ามไปสล็อตถัดไปทันที\n", slotLabel, ssid.c_str());
+                return false;
+            }
+        } else {
+            noSsidSinceMs = 0;
+        }
+        delay(180);
         Serial.print(".");
     }
     Serial.println();
@@ -887,11 +1098,12 @@ bool tryConnectSingleWiFi(const String& ssid, const String& pass, unsigned long 
         wifiFailoverNotified = false;
         return true;
     }
-    Serial.printf("[Wi-Fi] เชื่อมต่อ%s (%s) ไม่สำเร็จใน %.1f วิ\n", slotLabel, ssid.c_str(), timeoutMs / 1000.0f);
+    Serial.printf("[Wi-Fi] เชื่อมต่อ%s (%s) ไม่สำเร็จใน %.1f วิ\n", slotLabel, ssid.c_str(), (millis() - startMs) / 1000.0f);
     return false;
 }
 
 bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 6500) {
+    userRequestedSetup = false;
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(false); // ปิด AutoReconnect ตัวเก่าที่ติดลูปอยู่แต่ SSID เดิม เพื่อควบคุมการสลับ 1->2->3 เอง!
@@ -903,6 +1115,7 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 6500) {
         if (tryConnectSingleWiFi(savedSSID[0], savedPass[0], max(perNetworkTimeoutMs, 6500UL), slotNames[0])) {
             return true;
         }
+        if (userRequestedSetup) return false;
     }
 
     // ถ้าไม่มี Wi-Fi สำรองเลย หรือชื่อซ้ำกับอันหลักทั้งหมด ไม่ต้องเสียเวลาสแกน
@@ -914,8 +1127,8 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 6500) {
     }
 
     // 2. เคลียร์ STA ให้สะอาดแล้วสแกนหาเครือข่ายสำรองที่เปิดใช้งานอยู่จริง (180ms/ช่อง สแกนเร็ว!)
-    WiFi.disconnect(true, false);
-    delay(120);
+    WiFi.disconnect(false, false);
+    delay(150);
     int foundCount = WiFi.scanNetworks(false, false, false, 180);
     Serial.printf("[Wi-Fi] Wi-Fi หลักไม่ติด -> สแกนพบรอบข้าง %d เครือข่าย กำลังเช็กสำรอง 1 และ 2...\n", foundCount);
 
@@ -941,6 +1154,10 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 6500) {
                     WiFi.scanDelete();
                     return true;
                 }
+                if (userRequestedSetup) {
+                    WiFi.scanDelete();
+                    return false;
+                }
             }
         }
     }
@@ -952,6 +1169,7 @@ bool connectBestWiFi(unsigned long perNetworkTimeoutMs = 6500) {
             if (tryConnectSingleWiFi(savedSSID[slot], savedPass[slot], 5500, slotNames[slot])) {
                 return true;
             }
+            if (userRequestedSetup) return false;
         }
     }
     return false;
@@ -965,7 +1183,7 @@ bool ensureWiFiConnected() {
     return false;
 }
 
-// เฝ้าดูสัญญาณ Wi-Fi ตลอดเวลาระหว่างใช้งานจริง -> หาก Wi-Fi หลักดับเกิน 6 วิ จะวิ่งสลับไปสำรอง 1 / 2 และต่อ Live ให้อัตโนมัติ!
+// เฝ้าดูสัญญาณ Wi-Fi ตลอดเวลาระหว่างใช้งานจริง -> หาก Wi-Fi หลักดับเกิน 5 วิ จะวิ่งสลับไปสำรอง 1 / 2 และต่อ Live ให้อัตโนมัติ!
 void serviceWiFiAutoFailover() {
     if (WiFi.status() == WL_CONNECTED) {
         wifiLostSinceMs = 0;
@@ -978,7 +1196,7 @@ void serviceWiFiAutoFailover() {
         return;
     }
     if (millis() - wifiLostSinceMs >= 5000) {
-        bool wasLive = (savedRelayUrl.length() >= 8);
+        bool wasLive = hasAnyRelayConfigured();
         if (wasLive) stopLiveMode();
         if (connectBestWiFi(5000)) {
             vibrate(2, 60, 60);
@@ -1122,8 +1340,8 @@ String buildSetupHtmlPage() {
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V3.9" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V3.9</h1>
+    <img src="/seespeak.png" alt="SeeSpeak V3.9.4" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V3.9.4</h1>
     <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral( • )rawliteral" + detectedCamName + R"rawliteral(</div>
   </div>
 
@@ -1170,8 +1388,15 @@ String buildSetupHtmlPage() {
         <option value="Puck" )rawliteral" + String(savedVoice == "Puck" ? "selected" : "") + R"rawliteral(>🧑 Puck — ผู้ชายสุภาพ เป็นกันเอง (ลงท้ายครับ)</option>
       </select>
 
-      <label for="relay" style="margin-top:12px;">🗣️ ลิงก์ Cloud Relay (Singapore Ultra-Fast):</label>
-      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://YOUR-RELAY-SERVER.onrender.com/ws/seespeak">
+      <label for="relay" style="margin-top:12px;">🗣️ ลิงก์ Cloud Relay หลัก (เลือกโซน 1 แตะ หรือแก้ไขเองได้ถาวร):</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        <button type="button" class="btn-mini" onclick="setRelayPreset('us')">🇺🇸 แนะนำ: US หลัก + SG สำรอง</button>
+        <button type="button" class="btn-mini ghost" onclick="setRelayPreset('sg')">🇸🇬 SG หลัก + US สำรอง</button>
+      </div>
+      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak">
+      <label for="relay2" style="font-size:0.92rem;margin-top:10px;">🔄 ลิงก์ Cloud Relay สำรอง (สลับอัตโนมัติใน < 1 วิ หากหลักล่มหรือติด Geo-Block):</label>
+      <input type="text" id="relay2" name="relay2" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl2) + R"rawliteral(" placeholder="wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak (เว้นว่างจะจับคู่โซนตรงข้ามให้อัตโนมัติ)">
+      <div class="hint">หากต้องการปิดโหมดคุยสดชั่วคราว ให้ลบทั้ง 2 ช่องให้ว่างแล้วกดบันทึก (ค่าที่แก้จะถูกจำถาวร ไม่เด้งกลับ!)</div>
       <div class="check-row">
         <input type="checkbox" id="live_on" name="live_on" value="1" )rawliteral" + String(handsFreeEnabled ? "checked" : "") + R"rawliteral(>
         <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัส + เสียงแนะนำอัตโนมัติตอนเปิดเครื่อง</label>
@@ -1260,6 +1485,15 @@ String buildSetupHtmlPage() {
 var DEF_AEC2=)rawliteral" + String(defAec2) + R"rawliteral(, DEF_AE=)rawliteral" + String(defAe) + R"rawliteral(, DEF_GC=)rawliteral" + String(defGc) + R"rawliteral(;
 var INIT_NETS=)rawliteral" + cachedWifiScanJson + R"rawliteral(;
 var lastCamFlash=0;
+function setRelayPreset(region){
+  var r1=document.getElementById('relay'), r2=document.getElementById('relay2');
+  var us='wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak';
+  var sg='wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak';
+  if(region==='sg'){ r1.value=sg; r2.value=us; }
+  else { r1.value=us; r2.value=sg; }
+  r1.classList.add('flash-ok'); r2.classList.add('flash-ok');
+  setTimeout(function(){ r1.classList.remove('flash-ok'); r2.classList.remove('flash-ok'); }, 900);
+}
 function togglePw(id, btn){
   var el=document.getElementById(id);
   if(!el) return;
@@ -1366,16 +1600,16 @@ syncVol()rawliteral" + volStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.
 void startSetupPortal() {
     stopLiveMode();
     inSetupMode = true;
-    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9.2 ===");
+    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9.4 ===");
 
     vibrate(2, 120, 100);
     delay(120);
     vibrate(1, 350, 0);
 
     // สแกนหา Wi-Fi 2.4 GHz รอบข้างในโหมด STA ล้วนก่อนเปิด SoftAP -> เห็นครบทุกชื่อและแสดงทันที 0 ms!
-    WiFi.disconnect(true, false);
+    WiFi.disconnect(false, false);
     WiFi.mode(WIFI_STA);
-    delay(120);
+    delay(150);
     cachedWifiScanJson = buildWifiScanJson();
     Serial.printf("[Setup] สแกน Wi-Fi ล่วงหน้าเสร็จแล้ว (%u bytes)\n", (unsigned)cachedWifiScanJson.length());
 
@@ -1384,16 +1618,32 @@ void startSetupPortal() {
     IPAddress apIP = WiFi.softAPIP();
     dnsServer.start(53, "*", apIP);
 
-    server.on("/", HTTP_GET, []() {
+    auto sendPortalPage = []() {
+        lastActivityTime = millis();
         server.send(200, "text/html; charset=utf-8", buildSetupHtmlPage());
-    });
+    };
+    auto redirectPortal = []() {
+        lastActivityTime = millis();
+        server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+        server.send(302, "text/plain", "");
+    };
+
+    server.on("/", HTTP_GET, sendPortalPage);
+    server.on("/generate_204", HTTP_GET, redirectPortal);
+    server.on("/hotspot-detect.html", HTTP_GET, redirectPortal);
+    server.on("/fwlink", HTTP_GET, redirectPortal);
+    server.on("/connecttest.txt", HTTP_GET, redirectPortal);
+    server.on("/ncsi.txt", HTTP_GET, redirectPortal);
+
     server.on("/scan", HTTP_GET, []() {
+        lastActivityTime = millis();
         String fresh = buildWifiScanJson();
         if (fresh.length() > 2) cachedWifiScanJson = fresh;
         server.sendHeader("Cache-Control", "no-store");
         server.send(200, "application/json; charset=utf-8", cachedWifiScanJson);
     });
     server.on("/cam_set", HTTP_GET, []() {
+        lastActivityTime = millis();
         if (server.hasArg("reset")) {
             camAec2       = -99;
             camAeLevel    = -99;
@@ -1420,6 +1670,7 @@ void startSetupPortal() {
         server.send(200, "text/plain", "OK");
     });
     server.on("/cam_test", HTTP_GET, []() {
+        lastActivityTime = millis();
         bool useFlash = server.hasArg("flash") && server.arg("flash") == "1";
         if (useFlash) {
             digitalWrite(PIN_FLASH_LED, HIGH);
@@ -1439,10 +1690,12 @@ void startSetupPortal() {
         esp_camera_fb_return(fb);
     });
     server.on("/seespeak.png", HTTP_GET, []() {
+        lastActivityTime = millis();
         server.sendHeader("Cache-Control", "public, max-age=3600");
         server.send_P(200, "image/png", (const char*)SEESPEAK_LOGO_PNG, SEESPEAK_LOGO_PNG_LEN);
     });
     server.on("/set_vol", HTTP_GET, []() {
+        lastActivityTime = millis();
         if (server.hasArg("vol")) {
             int v = constrain(server.arg("vol").toInt(), 6, 21);
             savedVolume = v;
@@ -1452,11 +1705,12 @@ void startSetupPortal() {
         server.send(200, "text/plain", "OK");
     });
     server.on("/save", HTTP_POST, []() {
+        lastActivityTime = millis();
         saveSettings(
             server.arg("ssid1"), server.arg("pass1"),
             server.arg("ssid2"), server.arg("pass2"),
             server.arg("ssid3"), server.arg("pass3"),
-            server.arg("apikey"), server.arg("relay"),
+            server.arg("apikey"), server.arg("relay"), server.arg("relay2"),
             server.hasArg("voice") ? server.arg("voice") : savedVoice,
             server.hasArg("vol") ? server.arg("vol").toInt() : savedVolume,
             server.hasArg("live_on"),
@@ -1472,19 +1726,23 @@ void startSetupPortal() {
         server.send(200, "text/html; charset=utf-8",
             "<!DOCTYPE html><html lang='th'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>"
             "<body style='font-family:sans-serif;background:#0F172A;color:#FFF;text-align:center;padding:30px;'>"
-            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.9 สำเร็จ!</h2><p>กำลังรีสตาร์ทพร้อมเสียงผู้ช่วยและค่าจูนกล้องใหม่...</p></body></html>");
+            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.9.4 สำเร็จ!</h2>"
+            "<p>บันทึก Dual-Relay, Wi-Fi, เสียงผู้ช่วย และค่าจูนกล้องถาวรแล้ว<br>กำลังรีสตาร์ทเชื่อมต่อทันที...</p></body></html>");
         vibrate(2, 120, 80);
-        delay(1500);
+        unsigned long flushStart = millis();
+        while (millis() - flushStart < 1200) {
+            server.handleClient();
+            dnsServer.processNextRequest();
+            delay(10);
+        }
         ESP.restart();
     });
-    server.onNotFound([]() {
-        server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString(), true);
-        server.send(302, "text/plain", "");
-    });
+    server.onNotFound(redirectPortal);
     server.begin();
 
     playOfflineSetupVoice();
-    lastActivityTime = millis();
+    lastActivityTime     = millis();
+    setupPortalEnteredMs = millis();
 }
 
 // ----------------------------------------------------------------------------
@@ -1663,7 +1921,7 @@ float processHallAudioBlock(int16_t* samples, size_t count) {
 }
 
 // ----------------------------------------------------------------------------
-// 13. โหมดคุยสดไร้สัมผัส (Architecture 2B: Binary WebSocket -> Cloud Relay -> Gemini Live API)
+// 13. โหมดคุยสดไร้สัมผัส (Architecture 2B Pro V3.9.4: Dual-Relay Auto-Failover + 0x1E/0x1F Handshake)
 // ----------------------------------------------------------------------------
 bool sendLiveJpegFrame(bool highResWithFlash = false) {
     if (!liveWsConnected) return false;
@@ -1678,18 +1936,21 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
     const size_t MAX_CHUNK = 7500;
     static uint8_t txBuf[MAX_CHUNK + 1];
     size_t sent = 0;
+    bool ok = true;
     while (sent < fb->len) {
+        if (!liveWsConnected) { ok = false; break; }
         size_t chunkLen = min(MAX_CHUNK, fb->len - sent);
         bool isLast = (sent + chunkLen >= fb->len);
         txBuf[0] = isLast ? MSG_ESP_JPEG_END : MSG_ESP_JPEG_CHUNK;
         memcpy(txBuf + 1, fb->buf + sent, chunkLen);
-        liveWS.sendBIN(txBuf, chunkLen + 1);
+        if (!liveWS.sendBIN(txBuf, chunkLen + 1)) {
+            ok = false;
+            break;
+        }
         liveWS.loop(); // ปั๊ม WebSocket ระหว่างส่งภาพ กันสายค้าง/เสียงกระตุก
         sent += chunkLen;
     }
-    Serial.printf("[Live 2B] ส่งภาพ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : "สด VGA",
-                  detectedCamName.c_str(), fb->len);
+    size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
     // หลังส่งภาพ XGA โหมดปุ่มกด ให้สลับกล้องพักที่ VGA ทันทีเพื่อประหยัดบัส PSRAM
@@ -1699,21 +1960,32 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
             s->set_quality(s, 13);
         }
     }
-    liveLastFrameMs = millis();
+    if (!ok || !liveWsConnected) {
+        Serial.println("[Live 2B] ส่งภาพสะดุดกลางคันเนื่องจากสาย Relay หลุด");
+        return false;
+    }
+    Serial.printf("[Live 2B] ส่งภาพ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
+                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : "สด VGA",
+                  detectedCamName.c_str(), (unsigned)sentLen);
+    liveLastFrameMs     = millis();
+    lastLiveKeepaliveMs = millis();
     return true;
 }
 
 void cancelLiveAiSpeech(const char* reason) {
     clearLiveAudioRing();
-    liveAiStreamOpen        = false;
-    liveAiSpeaking          = false;
-    liveIgnoreAudioUntilNew = true; // ทิ้งแพ็กเก็ตเสียงที่ยังลอยค้างในอากาศจนกว่าจะเริ่มเทิร์นใหม่
-    liveAiEndMs             = millis();
-    lastAiCancelMs          = millis();
-    liveBargeHitCount       = 0;
-    liveEchoPeakRms         = 0.0f;
-    preRollFilled           = 0;
-    preRollIdx              = 0;
+    liveAiStreamOpen         = false;
+    liveAiSpeaking           = false;
+    liveIgnoreAudioUntilNew  = true; // ทิ้งแพ็กเก็ตเสียงที่ยังลอยค้างในอากาศจนกว่าจะเริ่มเทิร์นใหม่
+    liveAiEndMs              = millis();
+    lastAiCancelMs           = millis();
+    liveBargeHitCount        = 0;
+    liveEchoPeakRms          = 0.0f;
+    preRollFilled            = 0;
+    preRollIdx               = 0;
+    pendingBtnMode           = 0;
+    pendingBtnFallbackPrompt = nullptr;
+    pendingBtnSentMs         = 0;
     if (liveWsConnected) {
         uint8_t cancelSig[1] = { MSG_ESP_CANCEL_AI };
         liveWS.sendBIN(cancelSig, 1);
@@ -1739,102 +2011,206 @@ void sendLiveBatteryStatus(bool force = false) {
     lastSentBatPct = pct;
 }
 
+void onLiveSessionReady() {
+    if (liveWsConnected) return;
+    liveWsConnected          = true;
+    liveAiStreamOpen         = false;
+    liveAiSpeaking           = false;
+    liveIgnoreAudioUntilNew  = false;
+    liveUserSpeaking         = false;
+    liveFrameCapturedForTurn = false;
+    liveBargeHitCount        = 0;
+    liveEchoPeakRms          = 0.0f;
+    lastRelayErrCode         = 0;
+    clearLiveAudioRing();
+    liveConnectedMs      = millis();
+    lastLiveKeepaliveMs  = millis();
+    lastLiveAudioRxMs    = millis();
+    liveFailStreak       = 0;
+    relaySlotFails       = 0;
+    relayRoundFails      = 0;
+    relayGeoBlockedUntilMs[activeRelaySlot] = 0;
+    needLiveHardRecover  = false;
+    needRelaySwitch      = false;
+    liveWS.setReconnectInterval(1500);
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9.4 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+                  activeRelaySlot == 0 ? "หลัก" : "สำรอง",
+                  getActiveRelayUrl().c_str(),
+                  savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
+    if (!liveAnnouncedConnect) {
+        liveAnnouncedConnect = true;
+        vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมใช้งานจริง 100%!
+    }
+    sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
+    sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก VGA ขึ้นไปล่วงหน้า
+    if (!liveBootGreeted && pendingGreetMode > 0 && !bootWelcomeSent) {
+        bootWelcomeSent = true;
+        uint8_t greetPkt[2] = { MSG_ESP_WELCOME, pendingGreetMode };
+        if (liveWS.sendBIN(greetPkt, 2)) {
+            Serial.printf("[Live 2B] สั่งพูดบทต้อนรับเปิดเครื่องผ่านเสียงจริง Gemini Live (mode=%u, voice=%s)\n",
+                          pendingGreetMode, savedVoice.c_str());
+        } else {
+            bootWelcomeSent = false;
+        }
+    }
+}
+
 void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
     switch (type) {
         case WStype_CONNECTED:
-            liveWsConnected         = true;
-            liveAiStreamOpen        = false;
-            liveAiSpeaking          = false;
-            liveIgnoreAudioUntilNew = false;
-            liveUserSpeaking        = false;
-            liveFrameCapturedForTurn = false;
-            liveBargeHitCount       = 0;
-            liveEchoPeakRms         = 0.0f;
-            clearLiveAudioRing();
-            liveConnectedMs      = millis();
-            lastLiveKeepaliveMs  = millis();
-            liveFailStreak       = 0;
-            needLiveHardRecover  = false;
-            liveWS.setReconnectInterval(1200); // เชื่อมใหม่เร็วสุด 1.2 วิบนโซน Singapore!
-            Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay v3.9.3 -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
-                          savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
-            if (!liveAnnouncedConnect) {
-                liveAnnouncedConnect = true;
-                vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมใช้งานทันที!
-            }
-            sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
-            sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก VGA ขึ้นไปล่วงหน้า
-            if (!liveBootGreeted && pendingGreetMode > 0) {
-                liveBootGreeted = true;
-                liveBootConnectStartMs = 0;
-                uint8_t greetPkt[2] = { MSG_ESP_WELCOME, pendingGreetMode };
-                liveWS.sendBIN(greetPkt, 2);
-                Serial.printf("[Live 2B] สั่งพูดบทต้อนรับเปิดเครื่องผ่านเสียงจริง Gemini Live (mode=%u, voice=%s)\n",
-                              pendingGreetMode, savedVoice.c_str());
-                pendingGreetMode = 0;
-            }
+            // รอสัญญาณ MSG_RELAY_READY (0x1E) จาก Relay เพื่อยืนยันว่า Google Gemini Live รับสายแล้วจริง (กันเชื่อมหลอกกรณีโซนถูกบล็อก 4007!)
+            liveWsSocketOpen = true;
+            liveSocketOpenMs = millis();
+            lastRelayErrCode = 0;
             break;
 
         case WStype_DISCONNECTED: {
             bool wasExpected = liveExpectedDisconnect;
             bool wasStable   = liveWsConnected && (millis() - liveConnectedMs > 15000);
-            liveExpectedDisconnect  = false;
-            liveWsConnected         = false;
-            liveAiStreamOpen        = false;
-            liveAiSpeaking          = false;
-            liveIgnoreAudioUntilNew = false;
-            liveUserSpeaking        = false;
-            liveBargeHitCount       = 0;
+            uint16_t closeCode = 0;
+            if (payload != nullptr && length >= 2) {
+                closeCode = ((uint16_t)payload[0] << 8) | (uint16_t)payload[1];
+            }
+            liveExpectedDisconnect   = false;
+            liveWsSocketOpen         = false;
+            liveWsConnected          = false;
+            liveAiStreamOpen         = false;
+            liveAiSpeaking           = false;
+            liveIgnoreAudioUntilNew  = false;
+            liveUserSpeaking         = false;
+            liveBargeHitCount        = 0;
+            if (bootWelcomeSent && !liveBootGreeted) {
+                bootWelcomeSent = false; // หลุดก่อนเสียงต้อนรับจะเริ่ม -> ให้ลองพูดใหม่ตอนต่อติด!
+            }
             clearLiveAudioRing(); // หยุดเสียงค้างทันทีเมื่อสายหลุด
+
             if (wasExpected) {
                 Serial.println("[Live 2B] พักท่อ Gemini Live ชั่วคราว");
-            } else if (wasStable) {
-                liveFailStreak = 0;
+                break;
+            }
+            if (wasStable) {
+                liveFailStreak  = 0;
+                relaySlotFails  = 0;
+                relayRoundFails = 0;
                 liveWS.setReconnectInterval(1500);
-                Serial.printf("[Live 2B] การเชื่อมต่อ Relay หลุด (RSSI=%d, Heap=%u -> ลองต่อใหม่ใน 1.5 วิ...)\n",
+                Serial.printf("[Live 2B] การเชื่อมต่อ Relay หลุดหลังใช้งานปกติ (RSSI=%d, Heap=%u -> ลองต่อใหม่ใน 1.5 วิ...)\n",
                               WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
-            } else {
-                liveFailStreak++;
-                // ระหว่างรอ Render Free Tier ตื่นหลังเปิดเครื่อง (ภายใน 28 วิแรก) -> ลองต่อซ้ำถี่ทุก 1.5 วิ เพื่อให้ได้เสียงต้อนรับ Gemini Live แน่นอน!
-                bool waitingBootWake = (!liveBootGreeted && pendingGreetMode > 0 && liveBootConnectStartMs > 0 &&
-                                        (millis() - liveBootConnectStartMs < LIVE_BOOT_WELCOME_WAIT_MS));
-                if (waitingBootWake) {
-                    liveWS.setReconnectInterval(1500);
-                    Serial.printf("[Live 2B] รอเซิร์ฟเวอร์ Render สิงคโปร์ตื่น (ลองครั้งที่ %d -> เชื่อมซ้ำใน 1.5 วิ)...\n", liveFailStreak);
-                } else if (liveFailStreak >= 3 && (millis() - lastHardRecoverMs > 25000)) {
-                    // หากต่อ Relay ไม่ติด 3 รอบติด -> รีเซ็ต Wi-Fi/TLS สะอาดหรือสลับไป Wi-Fi สำรองอัตโนมัติ (แก้หลุดค้างยาว 100%!)
+                break;
+            }
+
+            liveFailStreak++;
+            relaySlotFails++;
+            relayRoundFails++;
+
+            bool isGeoBlocked = (lastRelayErrCode == RELAY_ERR_GEO_BLOCKED || closeCode == 4007);
+            if (isGeoBlocked) {
+                relayGeoBlockedUntilMs[activeRelaySlot] = millis() + 600000UL; // พักโซนที่โดน Google บล็อกไว้ 10 นาที กัน Ping-Pong!
+            }
+            bool hasBackup = hasUsableBackupRelay();
+
+            // 1. หากโซนนี้ถูก Google บล็อก (4007 / 0x1F=1) -> สลับไป Relay สำรองทันทีในรอบแรก (< 0.5 วิ) โดยไม่แตะ Wi-Fi!
+            if (isGeoBlocked && hasBackup) {
+                activeRelaySlot = 1 - activeRelaySlot;
+                relaySlotFails  = 0;
+                needRelaySwitch = true;
+                liveWS.setReconnectInterval(60000); // ให้ loop() เป็นผู้สั่งสลับทันที
+                Serial.printf("[Failover] โซนเดิมติด Google Geo-Block (4007) -> พักไว้ 10 นาที และสลับไป Relay %s (%s) ทันทีโดยไม่ตัด Wi-Fi!\n",
+                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", getActiveRelayUrl().c_str());
+                break;
+            }
+
+            // 2. หาก Relay ปัจจุบันเชื่อมไม่ติด >= 2 ครั้ง (รวมถึงตอนบูต!) และมี Relay สำรอง -> สลับ Relay ทันทีโดยไม่แตะ Wi-Fi!
+            if (hasBackup && relaySlotFails >= 2) {
+                activeRelaySlot = 1 - activeRelaySlot;
+                relaySlotFails  = 0;
+                needRelaySwitch = true;
+                liveWS.setReconnectInterval(60000);
+                Serial.printf("[Failover] Relay เดิมเชื่อมไม่ติด 2 รอบ -> สลับอัตโนมัติไป Relay %s (%s) โดยไม่ตัด Wi-Fi!\n",
+                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", getActiveRelayUrl().c_str());
+                // หากวนครบทั้ง 2 โซนแล้วก็ยังไม่ติด (>= 4 รอบ) ค่อยให้ loop() ตรวจเช็กเน็ตจริง!
+                if (relayRoundFails >= 4 && (millis() - lastHardRecoverMs > 30000)) {
                     needLiveHardRecover = true;
-                    liveWS.setReconnectInterval(5000);
-                    Serial.printf("[Live 2B] ต่อ Relay ไม่ติด %d รอบ (RSSI=%d, Heap=%u) -> รีเซ็ตท่อ Wi-Fi/TLS อัตโนมัติ!\n",
-                                  liveFailStreak, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
-                } else if (liveFailStreak >= 5) {
-                    liveWS.setReconnectInterval(12000);
-                    Serial.printf("[Live 2B] เชื่อมต่อ Relay ไม่สำเร็จต่อเนื่อง (RSSI=%d, Heap=%u) พักรอ 12 วิ...\n",
-                                  WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
-                } else {
-                    liveWS.setReconnectInterval(1500);
-                    Serial.printf("[Live 2B] การเชื่อมต่อ Relay หลุดครั้งที่ %d (RSSI=%d, Heap=%u -> ลองต่อใหม่ใน 1.5 วิ...)\n",
-                                  liveFailStreak, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
                 }
+                break;
+            }
+
+            // 3. กรณีไม่มี Relay สำรอง หรือเพิ่งพลาดรอบแรก
+            bool waitingBootWake = (!liveBootGreeted && pendingGreetMode > 0 && liveBootConnectStartMs > 0 &&
+                                    (millis() - liveBootConnectStartMs < LIVE_BOOT_WELCOME_WAIT_MS));
+            if (waitingBootWake) {
+                liveWS.setReconnectInterval(1500);
+                Serial.printf("[Live 2B] รอเซิร์ฟเวอร์ Relay %s ตื่น (ครั้งที่ %d -> ลองซ้ำใน 1.5 วิ)...\n",
+                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", relaySlotFails);
+            } else if (!hasBackup && relayRoundFails >= 3 && (millis() - lastHardRecoverMs > 30000)) {
+                needLiveHardRecover = true;
+                liveWS.setReconnectInterval(6000);
+                Serial.printf("[Live 2B] ต่อ Relay ไม่ติด %d รอบ (RSSI=%d, Heap=%u) -> เตรียมตรวจสอบอินเทอร์เน็ตจริง!\n",
+                              relayRoundFails, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
+            } else if (relayRoundFails >= 6) {
+                liveWS.setReconnectInterval(10000);
+                Serial.printf("[Live 2B] Relay ยังไม่ตอบสนอง (รอบที่ %d, RSSI=%d, Heap=%u) พักรอ 10 วิ (ปุ่ม 1-3 ใช้ REST ได้ปกติ!)\n",
+                              relayRoundFails, WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
+            } else {
+                liveWS.setReconnectInterval(1500);
+                Serial.printf("[Live 2B] การเชื่อมต่อ Relay %s หลุดครั้งที่ %d (code=%u, err=%u, RSSI=%d, Heap=%u)\n",
+                              activeRelaySlot == 0 ? "หลัก" : "สำรอง", relaySlotFails,
+                              (unsigned)closeCode, (unsigned)lastRelayErrCode,
+                              WiFi.RSSI(), (unsigned)ESP.getFreeHeap());
             }
             break;
         }
 
         case WStype_BIN:
             if (length == 0) break;
-            if (payload[0] == MSG_AI_SPEAK_START) {
+            if (payload[0] == MSG_RELAY_READY) {
+                onLiveSessionReady();
+            } else if (payload[0] == MSG_RELAY_ERROR && length >= 2) {
+                lastRelayErrCode = payload[1];
+                if (lastRelayErrCode == RELAY_ERR_GEO_BLOCKED) {
+                    Serial.println("[Relay Error] ได้รับรหัส 0x1F=1 (GEO_BLOCKED 1007) จากเซิร์ฟเวอร์นี้!");
+                } else if (lastRelayErrCode == RELAY_ERR_BAD_API_KEY) {
+                    Serial.println("[Relay Error] ได้รับรหัส 0x1F=2 (API_KEY_INVALID) กรุณาตรวจ GEMINI_API_KEY บน Render!");
+                } else {
+                    Serial.printf("[Relay Error] ได้รับรหัส 0x1F=%u (Gemini Live ชั่วคราวไม่พร้อม)\n", (unsigned)lastRelayErrCode);
+                }
+            } else if (payload[0] == MSG_AI_SPEAK_START) {
+                if (!liveWsConnected) onLiveSessionReady();
                 liveIgnoreAudioUntilNew = false;
                 liveAiStreamOpen        = true;
                 liveAiSpeaking          = true;
                 liveAiSpeakStartMs      = millis();
+                lastLiveAudioRxMs       = millis();
                 liveEchoPeakRms         = 0.0f;
                 liveBargeHitCount       = 0;
                 liveUserSpeaking        = false;
                 lastActivityTime        = millis();
+                if (bootWelcomeSent && !liveBootGreeted) {
+                    liveBootGreeted        = true;
+                    bootWelcomeSent        = false;
+                    pendingGreetMode       = 0;
+                    liveBootConnectStartMs = 0;
+                }
+                if (pendingBtnMode != 0) {
+                    pendingBtnMode           = 0;
+                    pendingBtnFallbackPrompt = nullptr;
+                    pendingBtnSentMs         = 0;
+                }
             } else if (payload[0] == MSG_AI_AUDIO_PCM && length > 1) {
                 if (liveIgnoreAudioUntilNew) break; // ทิ้งแพ็กเก็ตเก่าที่สั่งหยุดไปแล้ว 100%
-                liveAiStreamOpen = true;
-                liveAiSpeaking   = true;
+                liveAiStreamOpen  = true;
+                liveAiSpeaking    = true;
+                lastLiveAudioRxMs = millis();
+                if (bootWelcomeSent && !liveBootGreeted) {
+                    liveBootGreeted        = true;
+                    bootWelcomeSent        = false;
+                    pendingGreetMode       = 0;
+                    liveBootConnectStartMs = 0;
+                }
+                if (pendingBtnMode != 0) {
+                    pendingBtnMode           = 0;
+                    pendingBtnFallbackPrompt = nullptr;
+                    pendingBtnSentMs         = 0;
+                }
                 // เขียนลง PSRAM Ring Buffer ทันที (< 50 us) ไม่บล็อก WebSocket loop แม้พูดยาว ก-ฮ!
                 pushLiveAudioRing(payload + 1, length - 1);
                 lastActivityTime = millis();
@@ -1914,13 +2290,14 @@ void ensureLiveMicState() {
 }
 
 void startLiveModeIfConfigured() {
-    // V3.9.2: เชื่อมท่อ Gemini Live ไว้ตลอดเสมอเมื่อมี Relay URL (แม้พักไมค์คุยสด เพื่อให้ปุ่ม 1/2/3 ยังใช้เสียงจริง Gemini Live ตอบได้!)
-    if (savedRelayUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
+    // V3.9.4: เชื่อมท่อ Gemini Live ตามสล็อต activeRelaySlot (0=หลัก, 1=สำรอง) พร้อม Auto-Failover
+    String targetUrl = getActiveRelayUrl();
+    if (targetUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
 
     bool useSsl = true;
     String host, path;
     uint16_t port = 443;
-    if (!parseRelayUrl(savedRelayUrl, useSsl, host, port, path)) {
+    if (!parseRelayUrl(targetUrl, useSsl, host, port, path)) {
         Serial.println("[Live 2B] รูปแบบ Relay URL ไม่ถูกต้อง (ต้องขึ้นต้นด้วย wss:// หรือ ws://)");
         return;
     }
@@ -1936,37 +2313,53 @@ void startLiveModeIfConfigured() {
                     + "&voice=" + savedVoice;
     if (initMv > 2000) fullPath += "&mv=" + String(initMv);
 
-    // ปิดท่อเดิมให้สะอาดก่อนทุกครั้ง ป้องกัน WiFiClientSecure รั่ว 40KB SRAM!
-    liveExpectedDisconnect = true;
-    liveWS.disconnect();
-    delay(30);
+    // ปิดท่อเดิมให้สะอาดก่อนทุกครั้งและระบาย event ค้างขณะ liveExpectedDisconnect=true เพื่อกันการนับหลุดหลอก!
+    if (liveWsInitialized) {
+        liveExpectedDisconnect = true;
+        liveWS.disconnect();
+        liveWS.loop();
+        delay(30);
+    }
+
+    liveWsSocketOpen       = false;
+    liveWsConnected        = false;
+    lastRelayErrCode       = 0;
+    liveAnnouncedConnect   = false;
+    needRelaySwitch        = false;
+    liveExpectedDisconnect = false;
 
     if (useSsl) {
         liveWS.beginSSL(host.c_str(), port, fullPath.c_str());
     } else {
         liveWS.begin(host.c_str(), port, fullPath.c_str());
     }
-    liveAnnouncedConnect   = false;
-    liveExpectedDisconnect = false;
-    liveFailStreak         = 0;
-    needLiveHardRecover    = false;
+    liveWsInitialized = true;
     liveWS.onEvent(onLiveWsEvent);
     liveWS.setReconnectInterval(1500);
     liveWS.enableHeartbeat(15000, 12000, 3); // ปิงทุก 15 วิ รอ Pong 12 วิ ตรวจจับสายค้างไวและไม่หลุดง่ายบน 4G!
-    Serial.printf("[Live 2B] กำลังเชื่อม Relay ด่วน %s:%u%s (Heap=%u)\n", host.c_str(), port, fullPath.c_str(), (unsigned)ESP.getFreeHeap());
+    Serial.printf("[Live 2B] กำลังเชื่อม Relay [%s] %s:%u%s (Heap=%u)\n",
+                  activeRelaySlot == 0 ? "หลัก" : "สำรอง",
+                  host.c_str(), port, fullPath.c_str(), (unsigned)ESP.getFreeHeap());
 }
 
 void stopLiveMode() {
-    liveExpectedDisconnect  = true;
-    liveWS.disconnect();
-    liveWsConnected         = false;
-    liveAiStreamOpen        = false;
-    liveAiSpeaking          = false;
-    liveIgnoreAudioUntilNew = false;
-    liveUserSpeaking        = false;
+    if (liveWsInitialized) {
+        liveExpectedDisconnect = true;
+        liveWS.disconnect();
+        liveWS.loop();
+        liveWsInitialized = false;
+    }
+    liveWsSocketOpen         = false;
+    liveWsConnected          = false;
+    liveAiStreamOpen         = false;
+    liveAiSpeaking           = false;
+    liveIgnoreAudioUntilNew  = false;
+    liveUserSpeaking         = false;
     liveFrameCapturedForTurn = false;
-    liveBargeHitCount       = 0;
-    liveAnnouncedConnect    = false;
+    liveBargeHitCount        = 0;
+    liveAnnouncedConnect     = false;
+    bootWelcomeSent          = false;
+    needRelaySwitch          = false;
     if (liveMicRunning) {
         livePdmMic.end();
         liveMicRunning = false;
@@ -1976,7 +2369,7 @@ void stopLiveMode() {
 
 void serviceLiveHandsFreeLoop() {
     // ปั๊มท่อ Gemini Live ตลอดเวลาแม้จะพักไมค์คุยสดอยู่ -> ปุ่ม 1/2/3 ยังรับเสียงสด Gemini Live ได้ลื่น 100%!
-    if (savedRelayUrl.length() < 8 || WiFi.status() != WL_CONNECTED) return;
+    if (!hasAnyRelayConfigured() || !liveWsInitialized || WiFi.status() != WL_CONNECTED) return;
 
     // ปั๊ม WebSocket หลายรอบเมื่อ AI กำลังพูดเพื่อดูดแพ็กเก็ตเสียงลง PSRAM Ring Buffer ทันที (แก้เสียงกระตุก!)
     int wsPump = (liveAiSpeaking || liveAiStreamOpen) ? 6 : 2;
@@ -1984,7 +2377,18 @@ void serviceLiveHandsFreeLoop() {
         liveWS.loop();
     }
 
+    // Backwards-compatibility: หากต่อกับ Relay เก่า (v3.9.3) ที่ไม่ส่ง 0x1E แต่ซ็อกเก็ตเปิดนิ่งเกิน 800ms โดยไม่มี error -> พร้อมใช้งานทันที!
+    if (liveWsSocketOpen && !liveWsConnected && lastRelayErrCode == 0 && (millis() - liveSocketOpenMs >= 800)) {
+        onLiveSessionReady();
+    }
+
     if (!liveWsConnected) return;
+
+    // Watchdog 6 วิ: หาก liveAiStreamOpen ค้างแต่ไม่มีแพ็กเก็ตเสียงใหม่เข้ามาเกิน 6 วิ (สายกลางทางค้าง) -> ปลดล็อกไมค์อัตโนมัติ!
+    if (liveAiStreamOpen && (millis() - lastLiveAudioRxMs > 6000)) {
+        Serial.println("[Live 2B] Watchdog: ไม่ได้รับเสียงต่อเนื่องเกิน 6 วิ -> ปิดสถานะสตรีมเพื่อปลดล็อกไมค์!");
+        liveAiStreamOpen = false;
+    }
 
     // อัปเดตเปอร์เซ็นต์แบตเตอรี่จริงขึ้น Relay ทุก 45 วินาที (หรือเมื่อลดลง >= 2%)
     sendLiveBatteryStatus(false);
@@ -2005,6 +2409,7 @@ void serviceLiveHandsFreeLoop() {
     int16_t* samples = (int16_t*)(audioPacket + 1);
     size_t reqBytes = (liveAiSpeaking || liveAiStreamOpen) ? 512 : 1024;
     size_t bytesRead = livePdmMic.readBytes((char*)samples, reqBytes);
+    if (bytesRead > sizeof(preRollBuf[0])) bytesRead = sizeof(preRollBuf[0]);
 
     // ปั๊ม WebSocket อีกรอบทันทีหลังอ่านไมค์จบ
     if (liveAiSpeaking || liveAiStreamOpen) {
@@ -2042,7 +2447,7 @@ void serviceLiveHandsFreeLoop() {
         return;
     }
 
-    // ช่วงพักกันเสียงสะท้อนหลังลำโพงหยุดพูด (500 ms)
+    // ช่วงพักกันเสียงสะท้อนหลังลำโพงหยุดพูด (200 ms)
     if (millis() - liveAiEndMs < LIVE_ECHO_COOLDOWN_MS) {
         preRollFilled     = 0;
         preRollIdx        = 0;
@@ -2060,7 +2465,7 @@ void serviceLiveHandsFreeLoop() {
         ambientNoiseRms = constrain(ambientNoiseRms, 130.0f, 1600.0f);
     }
 
-    // เกณฑ์เริ่มพูดเข้มงวดขึ้น (2.4x + 220 RMS และต้องดังต่อเนื่อง >= 160 ms) ป้องกันเสียงลม/พัดลม/คลิก ลั่นถาม AI ซ้ำ!
+    // เกณฑ์เริ่มพูดเข้มงวด (2.4x + 220 RMS และต้องดังต่อเนื่อง >= 128 ms) ป้องกันเสียงลม/พัดลม/คลิก ลั่นถาม AI ซ้ำ!
     float startThresh = max((float)noiseGateRms, ambientNoiseRms * 2.4f + 220.0f);
     float holdThresh  = max((float)noiseGateRms * 0.85f, ambientNoiseRms * 1.55f + 110.0f);
     bool isSpeechNow  = liveUserSpeaking ? (rms >= holdThresh) : (rms >= startThresh);
@@ -2069,7 +2474,7 @@ void serviceLiveHandsFreeLoop() {
         liveVoiceHitCount++;
         if (rms > liveTurnPeakRms) liveTurnPeakRms = rms;
         if (!liveUserSpeaking) {
-            // เก็บลง Pre-Roll ระหว่างรอครบ 5 บล็อก (160 ms) เพื่อให้พยางค์แรกครบถ้วนและกรองเสียงกระแทกสั้นๆ ทิ้ง!
+            // เก็บลง Pre-Roll ระหว่างรอครบ 4 บล็อก (128 ms) เพื่อให้พยางค์แรกครบถ้วนและกรองเสียงกระแทกสั้นๆ ทิ้ง!
             memcpy(preRollBuf[preRollIdx], samples, bytesRead);
             preRollLens[preRollIdx] = bytesRead;
             preRollIdx = (preRollIdx + 1) % PRE_ROLL_BLOCKS;
@@ -2082,6 +2487,7 @@ void serviceLiveHandsFreeLoop() {
                 liveTurnPeakRms          = rms;
                 liveLastVoiceMs          = millis();
                 lastActivityTime         = millis();
+                lastLiveKeepaliveMs      = millis();
                 // ส่งเสียง Pre-Roll (~320 ms) ขึ้นไปก่อนทันที (ไม่หยุดถ่ายรูปกลางคำพูด!)
                 int startIdx = (preRollIdx - preRollFilled + PRE_ROLL_BLOCKS) % PRE_ROLL_BLOCKS;
                 for (int k = 0; k < preRollFilled; k++) {
@@ -2098,6 +2504,7 @@ void serviceLiveHandsFreeLoop() {
             }
         } else {
             liveLastVoiceMs          = millis();
+            lastLiveKeepaliveMs      = millis();
             liveFrameCapturedForTurn = false; // ผู้ใช้ยังพูดต่อ รอถ่ายภาพล่าสุดตอนหยุดพูด
             audioPacket[0] = MSG_ESP_AUDIO_PCM;
             liveWS.sendBIN(audioPacket, bytesRead + 1);
@@ -2127,9 +2534,10 @@ void serviceLiveHandsFreeLoop() {
             audioPacket[0] = MSG_ESP_AUDIO_PCM;
             liveWS.sendBIN(audioPacket, bytesRead + 1);
             liveSpokenBlocks++;
+            lastLiveKeepaliveMs = millis();
 
             unsigned long silentFor = millis() - liveLastVoiceMs;
-            // ถ่ายภาพสด SVGA คมชัด ซ้อนทับในช่วงเงียบ 120ms เพื่อให้ AI เห็นวัตถุ/ธนบัตรล่าสุดเป๊ะและตอบไวสุด!
+            // ถ่ายภาพสด VGA คมชัด ซ้อนทับในช่วงเงียบ 120ms เพื่อให้ AI เห็นวัตถุ/ธนบัตรล่าสุดเป๊ะและตอบไวสุด!
             if (!liveFrameCapturedForTurn && silentFor >= 120) {
                 liveFrameCapturedForTurn = true;
                 if (millis() - liveLastFrameMs > 250) {
@@ -2137,6 +2545,9 @@ void serviceLiveHandsFreeLoop() {
                 }
             }
             if (silentFor >= LIVE_SILENCE_END_MS) {
+                if (!liveFrameCapturedForTurn && (millis() - liveLastFrameMs > 250)) {
+                    sendLiveJpegFrame(false);
+                }
                 liveUserSpeaking         = false;
                 liveFrameCapturedForTurn = false;
                 uint8_t endSig[1] = { MSG_ESP_SPEECH_END };
@@ -2244,12 +2655,18 @@ int postGeminiRequest(const char* endpointBase, const String& payload, String& r
     return httpCode;
 }
 
-void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool includeMemory = false) {
+void processWithGemini(const char* modePrompt, String base64AudioWav, bool includeMemory) {
     // ใช้เป็นระบบสำรองเฉพาะเมื่อ Gemini Live เชื่อมต่อไม่ได้/เกิดข้อผิดพลาดเท่านั้น!
-    bool wasLiveActive = (savedRelayUrl.length() >= 8);
+    bool wasLiveActive = hasAnyRelayConfigured();
     if (wasLiveActive) stopLiveMode();
 
     if (!ensureWiFiConnected()) {
+        if (wasLiveActive) startLiveModeIfConfigured();
+        return;
+    }
+
+    if (savedApiKey.length() < 10 || savedApiKey == "YOUR_GEMINI_API_KEY") {
+        speakThai("ยังไม่ได้ตั้งค่าคีย์เอไอ กรุณากดปุ่มสี่ครั้งเพื่อใส่คีย์ในหน้าตั้งค่าค่ะ");
         if (wasLiveActive) startLiveModeIfConfigured();
         return;
     }
@@ -2258,6 +2675,11 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
 
     camera_fb_t* fb = captureSmartPhoto(true, true, FRAMESIZE_UXGA);
     if (!fb || fb->len < 4500) {
+        if (fb) esp_camera_fb_return(fb);
+        // ลองถ่ายสำรองที่ SVGA อีก 1 ครั้งเผื่อบัส UXGA ขัดข้องชั่วขณะ
+        fb = captureSmartPhoto(true, true, FRAMESIZE_SVGA);
+    }
+    if (!fb || fb->len < 3000) {
         if (fb) esp_camera_fb_return(fb);
         speakThai("ภาพมืดเกินไปหรือมีนิ้วบังหน้ากล้อง กรุณากดใหม่อีกครั้งค่ะ");
         if (wasLiveActive) startLiveModeIfConfigured();
@@ -2275,6 +2697,7 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
 
     String fullPrompt = String(modePrompt);
     if (includeMemory) fullPrompt += buildMemoryContextString();
+    String safePrompt = escapeJsonString(fullPrompt);
 
     String payload, response;
     int httpCode = -1;
@@ -2282,7 +2705,7 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
         payload = "";
         payload.reserve(base64Image.length() + base64AudioWav.length() + 1024);
         payload = "{\"contents\":[{\"parts\":[{\"text\":\"";
-        payload += fullPrompt;
+        payload += safePrompt;
         payload += "\"},";
         if (base64AudioWav.length() > 0) {
             payload += "{\"inline_data\":{\"mime_type\":\"audio/wav\",\"data\":\"";
@@ -2300,6 +2723,9 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
         if (httpCode == HTTP_CODE_OK) break;
     }
     payload = ""; base64Image = ""; base64AudioWav = "";
+    // คืนหน่วยความจำ TLS ~40 KB SRAM ทันทีก่อนกลับไปเปิดท่อ Live SSL WebSocket!
+    geminiHttp.end();
+    geminiClient.stop();
 
     if (httpCode == HTTP_CODE_OK) {
         JsonDocument doc;
@@ -2318,6 +2744,9 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
             } else {
                 speakThai("ไม่สามารถอ่านผลลัพธ์ได้ กรุณากดใหม่อีกครั้งค่ะ");
             }
+        } else {
+            Serial.println("[Gemini REST] JSON ตอบกลับไม่สมบูรณ์");
+            speakThai("ได้รับข้อมูลไม่สมบูรณ์ กรุณากดใหม่อีกครั้งค่ะ");
         }
     } else {
         Serial.printf("[Gemini REST] เชื่อมต่อไม่สำเร็จ HTTP %d\n", httpCode);
@@ -2334,9 +2763,9 @@ void processWithGemini(const char* modePrompt, String base64AudioWav = "", bool 
     if (wasLiveActive) startLiveModeIfConfigured();
 }
 
-// สั่งงานปุ่มกดโหมด 1/2/3 แบบ Hybrid Live-First (V3.9.2):
-// - หากเชื่อม Gemini Live อยู่ (ไม่ว่าไมค์คุยสดจะเปิดหรือพักอยู่ก็ตาม!): ส่งภาพคมชัดสูง+แฟลช XGA เข้าท่อ Live ทันที -> ตอบด้วยเสียงจริงน่ารักของ Gemini Live!
-// - เฉพาะกรณีที่ท่อ Gemini Live ขัดข้องหรือเชื่อมไม่ได้จริง ๆ เท่านั้น: สลับไปยิงตรง Gemini REST API + เสียง TTS สำรองอัตโนมัติ 100%!
+// สั่งงานปุ่มกดโหมด 1/2/3 แบบ Hybrid Live-First + Guaranteed 8.5s Watchdog Fallback (V3.9.4):
+// - หากเชื่อม Gemini Live อยู่: ส่งภาพคมชัดสูง+แฟลช XGA เข้าท่อ Live ทันที -> ตอบด้วยเสียงจริงน่ารักของ Gemini Live!
+// - หากส่งไม่ผ่าน หรือสายหลุดระหว่างรอ หรือเงียบเกิน 8.5 วิ -> สลับไปยิงตรง Gemini REST API + เสียง TTS สำรองอัตโนมัติ 100% ไม่มีวันเงียบ!
 void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
     lastActivityTime = millis();
     if (liveWsConnected) {
@@ -2354,11 +2783,16 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
         rtcUsedMah += 0.9f;
         if (sendLiveJpegFrame(true) && liveWsConnected) {
             uint8_t cmd[2] = { MSG_ESP_BUTTON_CMD, modeId };
-            liveWS.sendBIN(cmd, 2);
-            liveWS.loop();
-            vibrate(1, 50, 0);
-            Serial.printf("[Live 2B] สั่งโหมดปุ่มกด %u ผ่าน Gemini Live (แฟลช+XGA เสียงเอไอจริง ไม่ตัดสาย!)\n", modeId);
-            return;
+            if (liveWS.sendBIN(cmd, 2)) {
+                liveWS.loop();
+                vibrate(1, 50, 0);
+                // เปิด Watchdog 8.5 วิ: หาก Relay หลุดหรือเงียบไม่ยอมพูด -> loop() จะพาไป REST Fallback ให้อัตโนมัติ!
+                pendingBtnMode           = modeId;
+                pendingBtnFallbackPrompt = fallbackPrompt;
+                pendingBtnSentMs         = millis();
+                Serial.printf("[Live 2B] สั่งโหมดปุ่มกด %u ผ่าน Gemini Live (แฟลช+XGA เสียงเอไอจริง ไม่ตัดสาย!)\n", modeId);
+                return;
+            }
         }
         Serial.printf("[Live 2B] ส่งภาพโหมด %u ไม่สำเร็จ -> สลับไปใช้ REST+TTS Fallback อัตโนมัติ\n", modeId);
     }
@@ -2366,7 +2800,7 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
 }
 
 // ----------------------------------------------------------------------------
-// 15. ตรวจจับการกดปุ่มเดียว V3.8 (กด 1/2/3/4 ครั้ง และกดค้างเพื่อเปิด-ปิดโหมดคุยสด) + Deep Sleep
+// 15. ตรวจจับการกดปุ่มเดียว V3.9.4 (กด 1/2/3/4 ครั้ง, กดค้างสลับไมค์, กันปุ่มค้าง 100%!) + Deep Sleep
 // ----------------------------------------------------------------------------
 int readButtonAction() {
     if (digitalRead(PIN_BUTTON) == HIGH) return 0;
@@ -2375,12 +2809,17 @@ int readButtonAction() {
     delay(25);
     while (digitalRead(PIN_BUTTON) == LOW) {
         if (millis() - pressStart >= 750) {
-            // กดค้าง >= 0.75 วิ -> สั่นยืนยันแล้วรอปล่อยปุ่มเพื่อสลับเปิด/พักโหมดคุยสดไร้สัมผัส (ไม่เกิดคลิกซ้อน!)
+            // กดค้าง >= 0.75 วิ -> สั่นยืนยันแล้วรอปล่อยปุ่ม (จำกัดสูงสุด 3 วิ กันปุ่มค้างในเคสทำให้บอร์ดค้าง!)
             vibrate(1, 110, 0);
-            while (digitalRead(PIN_BUTTON) == LOW) delay(15);
+            unsigned long holdRelStart = millis();
+            while (digitalRead(PIN_BUTTON) == LOW && (millis() - holdRelStart < 3000)) {
+                if (liveWsConnected) liveWS.loop();
+                delay(15);
+            }
             delay(60);
             return 4; // กดค้าง -> เปิด/พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode)
         }
+        if (liveWsConnected) liveWS.loop();
         delay(10);
     }
 
@@ -2389,11 +2828,16 @@ int readButtonAction() {
     while (millis() - lastRelease < 360) {
         if (digitalRead(PIN_BUTTON) == LOW) {
             delay(25);
-            while (digitalRead(PIN_BUTTON) == LOW) delay(10);
+            unsigned long clickRelStart = millis();
+            while (digitalRead(PIN_BUTTON) == LOW && (millis() - clickRelStart < 1500)) {
+                if (liveWsConnected) liveWS.loop();
+                delay(10);
+            }
             clickCount++;
             lastRelease = millis();
             if (clickCount >= 4) return 5; // กด 4 ครั้ง -> เข้าหน้าตั้งค่า SeeSpeak-Setup
         }
+        if (liveWsConnected) liveWS.loop();
         delay(10);
     }
     return clickCount; // 1 = อ่านข้อความ/หยุดเสียง, 2 = อธิบายวัตถุ, 3 = นับธนบัตร
@@ -2413,7 +2857,7 @@ void enterDeepSleep() {
 }
 
 // ----------------------------------------------------------------------------
-// 16. SETUP & LOOP (บูตไวสุด -> เชื่อม Gemini Live Singapore ทันที + สลับ Wi-Fi 1->2->3 อัตโนมัติ!)
+// 16. SETUP & LOOP (บูตไวสุด -> Dual-Relay Auto-Failover + Smart Auto-Heal ไม่เตะ Wi-Fi ดีทิ้ง!)
 // ----------------------------------------------------------------------------
 void setup() {
     Serial.begin(115200);
@@ -2452,10 +2896,11 @@ void setup() {
         int batPct = getBatteryPercent();
         if (!camOk) {
             speakThai("ตรวจไม่พบโมดูลกล้อง กรุณาตรวจสอบสายแพกล้องค่ะ");
-        } else if (savedRelayUrl.length() >= 8) {
-            // V3.9.2 Native Gemini Live Welcome: เชื่อมท่อ Singapore ทันที (รอปลุก Render ได้สูงสุด 28 วิ) เพื่อพูดแนะนำด้วยเสียงจริง Gemini Live!
+        } else if (hasAnyRelayConfigured()) {
+            // V3.9.4 Dual-Relay Native Gemini Live Welcome: เชื่อม Relay หลักทันที (ถ้าล่ม/4007 สลับสำรองใน < 1 วิ!)
             vibrate(2, 65, 55);
             liveBootGreeted        = false;
+            bootWelcomeSent        = false;
             liveBootConnectStartMs = millis();
             if (handsFreeEnabled) {
                 pendingGreetMode = wokeFromSleep ? 2 : 1;
@@ -2465,7 +2910,7 @@ void setup() {
             checkBatteryAndWarn();
             startLiveModeIfConfigured();
         } else {
-            // กรณีไม่ได้ตั้งค่าลิงก์ Relay -> พูดแนะนำฟังก์ชันผ่าน TTS สำรอง
+            // กรณีผู้ใช้จงใจลบ Relay URL เพื่อใช้โหมดปุ่มกด REST ล้วน -> พูดแนะนำฟังก์ชันผ่าน TTS
             vibrate(2, 70, 60);
             String msg = wokeFromSleep
                 ? ("ซีสปีคพร้อมใช้งานแล้ว แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ค่ะ")
@@ -2485,7 +2930,11 @@ void loop() {
     if (inSetupMode) {
         dnsServer.processNextRequest();
         server.handleClient();
-        if (readButtonAction() == 1) { vibrate(1, 150, 0); ESP.restart(); }
+        // หน่วง 600ms หลังเปิด Setup กันคลิกที่ 5 ค้างมือรีสตาร์ทออกเอง
+        if ((millis() - setupPortalEnteredMs > 600) && (readButtonAction() == 1)) {
+            vibrate(1, 150, 0);
+            ESP.restart();
+        }
         if (millis() - lastActivityTime > SETUP_PORTAL_TIMEOUT_MS) enterDeepSleep();
         delay(5);
         return;
@@ -2495,22 +2944,57 @@ void loop() {
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
 
-    // Auto-Heal: หากท่อ Relay หลุดและต่อไม่ติด 3 รอบติด (เช่น ฮอตสปอต 4G ค้าง NAT) -> รีเซ็ต Wi-Fi/สลับสำรอง + เปิดท่อ TLS ใหม่สะอาด!
-    if (needLiveHardRecover && !liveWsConnected && savedRelayUrl.length() >= 8) {
+    // 1. Smart Auto-Heal: ตรวจเช็กอินเทอร์เน็ตจริงก่อนเสมอ! จะไม่เตะ Wi-Fi ที่ดีอยู่แล้วทิ้งเมื่อแค่ Relay ขัดข้อง!
+    if (needLiveHardRecover && !liveWsConnected && hasAnyRelayConfigured()) {
         needLiveHardRecover = false;
         lastHardRecoverMs   = millis();
-        Serial.println("[Auto-Heal] กำลังรีเฟรช Wi-Fi (หลัก -> สำรอง 1 -> สำรอง 2) และเปิดท่อ Gemini Live ใหม่สะอาด...");
-        stopLiveMode();
-        if (connectBestWiFi(6000)) {
-            delay(250);
-            startLiveModeIfConfigured();
+        if (checkInternetAlive()) {
+            Serial.printf("[Auto-Heal] อินเทอร์เน็ตและ Wi-Fi ปกติดี (RSSI=%d dBm) -> ไม่รีเซ็ต Wi-Fi! (ปุ่มกด 1-3 ใช้ REST API ได้ทันที)\n",
+                          WiFi.RSSI());
+            if (!needRelaySwitch) liveWS.setReconnectInterval(6000);
+        } else {
+            Serial.println("[Auto-Heal] ตรวจพบฮอตสปอตออกเน็ตไม่ได้จริง -> กำลังรีเฟรช Wi-Fi (หลัก -> สำรอง 1 -> สำรอง 2)...");
+            needRelaySwitch = false;
+            stopLiveMode();
+            if (connectBestWiFi(6000)) {
+                delay(250);
+                relaySlotFails  = 0;
+                relayRoundFails = 0;
+                startLiveModeIfConfigured();
+            }
         }
     }
 
-    // เฉพาะกรณีที่รอเชื่อม Relay เกิน 28 วินาทีแล้ว (เซิร์ฟเวอร์ขัดข้อง/ออฟไลน์จริง ๆ) -> จึงค่อยพูดบทแนะนำสำรองผ่าน TTS 1 ครั้ง!
+    // 2. Dual-Relay Instant Failover: สลับระหว่าง Relay หลัก <-> สำรอง ใน loop() อย่างปลอดภัยโดยไม่แตะ Wi-Fi!
+    if (needRelaySwitch && !liveWsConnected && hasAnyRelayConfigured() && WiFi.status() == WL_CONNECTED) {
+        needRelaySwitch = false;
+        Serial.printf("[Failover] กำลังเชื่อมต่อ Relay [%s] %s ทันที (Wi-Fi เดิม RSSI=%d dBm)...\n",
+                      activeRelaySlot == 0 ? "หลัก" : "สำรอง",
+                      getActiveRelayUrl().c_str(), WiFi.RSSI());
+        startLiveModeIfConfigured();
+    }
+
+    // 3. Watchdog ปุ่มกด 1/2/3: หากสาย Live หลุดระหว่างรอคำตอบ หรือเงียบเกิน 8.5 วิ -> สลับยิงตรง REST API+TTS ทันที (ไม่มีวันเงียบ!)
+    if (pendingBtnMode != 0 && pendingBtnFallbackPrompt != nullptr) {
+        bool liveDropped  = !liveWsConnected;
+        bool liveTimedOut = (millis() - pendingBtnSentMs >= LIVE_BTN_FALLBACK_TIMEOUT_MS);
+        if (liveDropped || liveTimedOut) {
+            const char* fbPrompt = pendingBtnFallbackPrompt;
+            uint8_t fbMode = pendingBtnMode;
+            pendingBtnMode           = 0;
+            pendingBtnFallbackPrompt = nullptr;
+            pendingBtnSentMs         = 0;
+            Serial.printf("[Live 2B] ปุ่มกดโหมด %u %s -> สลับไปใช้ Gemini REST+TTS ทันที!\n",
+                          fbMode, liveDropped ? "สาย Live หลุดระหว่างรอตอบ" : "รอเสียงเกิน 8.5 วิ");
+            processWithGemini(fbPrompt);
+        }
+    }
+
+    // 4. เฉพาะกรณีที่รอเชื่อมทั้ง Relay หลัก+สำรอง เกิน 28 วินาทีแล้ว -> จึงค่อยพูดบทแนะนำสำรองผ่าน TTS 1 ครั้ง!
     if (!liveBootGreeted && pendingGreetMode > 0 && !liveWsConnected &&
         liveBootConnectStartMs > 0 && (millis() - liveBootConnectStartMs >= LIVE_BOOT_WELCOME_WAIT_MS)) {
         liveBootGreeted        = true;
+        bootWelcomeSent        = false;
         pendingGreetMode       = 0;
         liveBootConnectStartMs = 0;
         Serial.println("[Live 2B] เชื่อม Relay เกิน 28 วิ -> สลับพูดบทแนะนำสำรองผ่าน TTS 1 ครั้งแล้วเชื่อม Live ต่อเบื้องหลัง");
@@ -2558,14 +3042,15 @@ void loop() {
             Serial.printf("[Live 2B] สลับไมค์คุยสด -> %s (แจ้งเตือนผ่านเสียงจริง Gemini Live โดยไม่ตัดสาย!)\n",
                           handsFreeEnabled ? "เปิดคุยสด" : "พักไมค์คุยสด");
         } else {
-            // เฉพาะเมื่อท่อ Gemini Live หลุด/ขัดข้องจริง ๆ จึงค่อยใช้ TTS สำรองพูดยืนยัน
+            // เฉพาะเมื่อท่อ Gemini Live หลุด/ขัดข้องจริง ๆ -> ปิดท่อ Live/I2S ให้สะอาดก่อนพูด TTS ป้องกัน I2S ชนกัน!
+            bool wasLive = hasAnyRelayConfigured();
+            if (wasLive) stopLiveMode();
             if (handsFreeEnabled) {
                 speakThai("เปิดโหมดคุยสดไร้สัมผัสแล้วค่ะ");
-                if (savedRelayUrl.length() >= 8) startLiveModeIfConfigured();
             } else {
                 speakThai("พักไมค์โหมดคุยสดแล้ว กดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติค่ะ");
-                if (savedRelayUrl.length() >= 8) startLiveModeIfConfigured();
             }
+            if (wasLive) startLiveModeIfConfigured();
         }
     } else if (action == 5) {
         startSetupPortal();
