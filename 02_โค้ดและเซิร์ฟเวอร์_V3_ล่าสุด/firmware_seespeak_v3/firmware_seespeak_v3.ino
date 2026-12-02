@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws
 const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 401;
+const int   CURRENT_CONFIG_VERSION   = 402;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -149,12 +149,12 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define RELAY_ERR_BAD_API_KEY 2    // GEMINI_API_KEY ไม่ถูกต้อง
 #define RELAY_ERR_UPSTREAM    3    // เชื่อม Gemini Live ไม่สำเร็จชั่วคราว
 
-// เกณฑ์ตัวกรองเสียงรบกวน + จับเสียงพูดปกติขณะสวมแว่นได้ชัดเจน (V3.9.5 Wearing-Glasses High-Sensitivity Mic)
-#define DEFAULT_NOISE_GATE_RMS     320   // ขั้นต่ำในห้องเงียบ (ลดจาก 420 -> 320 เพื่อให้ใส่แว่นพูดระดับปกติจับได้ง่ายไม่ต้องอัดไมค์!)
-#define LIVE_MIN_VOICE_HITS        3     // ต้องมีเสียงพูดต่อเนื่อง >= 3 บล็อก (96 ms) -> จับคำสั้นไวขึ้นแต่ยังกันคลิก/ป๊อป 100%!
+// เกณฑ์ตัวกรองเสียงรบกวน + จับเสียงพูดชัดไม่ลั่นเสียงคลิกปุ่ม (V4.0.2 Clear Speech + Zero-Click Mic)
+#define DEFAULT_NOISE_GATE_RMS     380   // ค่าสมดุลที่สุด: จับเสียงพูดปกติขณะสวมแว่นชัด และตัดเสียงคลิกปุ่ม/ลม/หลอนภาษาอื่น!
+#define LIVE_MIN_VOICE_HITS        5     // ต้องมีเสียงพูดต่อเนื่อง >= 5 บล็อก (160 ms) -> ตัดเสียงคลิกปุ่ม/กระแทกสั้น 100%!
 #define LIVE_SILENCE_END_MS        450   // เงียบครบ 0.45 วิ หลังพูด -> ส่งสัญญาณให้ AI ตอบทันที (ไม่ตัดกลางประโยค!)
 #define LIVE_MAX_SPEECH_BLOCKS     375   // จำกัดความยาวพูดต่อคำถามไม่เกิน 12 วินาที
-#define LIVE_ECHO_COOLDOWN_MS      240   // พักไมค์ 240 ms หลังลำโพงหยุด -> กันเสียงสะท้อนที่เกนไมค์ใหม่และยังถามต่อได้ทันที!
+#define LIVE_ECHO_COOLDOWN_MS      240   // พักไมค์ 240 ms หลังลำโพงหยุด -> กันเสียงสะท้อนและยังถามต่อได้ทันที!
 #define LIVE_JITTER_PRIME_BYTES    4096  // เก็บ Jitter Buffer 128 ms (2 แพ็กเก็ต) -> เสียงออกไวและไม่กระตุก!
 #define LIVE_JITTER_REPRIME_BYTES  4096  // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 128 ms ลื่นไม่กระตุก!
 
@@ -245,6 +245,7 @@ volatile bool liveIgnoreAudioUntilNew = false; // ทิ้งแพ็กเก
 volatile unsigned long liveAiEndMs    = 0;
 unsigned long liveAiSpeakStartMs      = 0;
 unsigned long lastAiCancelMs          = 0;     // หน่วงกันเผลอกดซ้ำไปติดโหมด OCR หลังสั่งหยุด AI
+unsigned long lastButtonTouchMs       = 0;     // ปิดรับเสียงไมค์ 650ms ทุกครั้งที่กดปุ่ม -> กันเสียง "แกร๊ก!" ลั่นเป็น ¿Qué? 100%!
 float liveEchoPeakRms                 = 0.0f;  // เรียนรู้ความดังเสียงสะท้อนของลำโพงเองเพื่อตรวจจับการพูดแทรก ("หยุด/พอ")
 float ambientNoiseRms                 = 260.0f;// พื้นเสียงรบกวนรอบข้างอัตโนมัติ (ปรับตามเสียงพัดลม/แอร์/ฮอลล์แข่งตลอดเวลา)
 float liveTurnPeakRms                 = 0.0f;
@@ -265,8 +266,8 @@ int  liveFailStreak                   = 0;
 bool liveAnnouncedConnect             = false;
 String detectedCamName                = "Camera";
 
-// Pre-Roll Audio Buffer (10 บล็อก = ~320 ms) เก็บเสียงก่อนเริ่มพูด เพื่อให้ AI ได้ยินพยางค์แรกครบ 100% ไม่ขาดหาย!
-const int PRE_ROLL_BLOCKS       = 10;
+// Pre-Roll Audio Buffer (8 บล็อก = ~256 ms) เก็บพยางค์แรกครบ 100% โดยไม่ทำให้เสียงคลิกสั้นล้นผ่านฟิลเตอร์เซิร์ฟเวอร์!
+const int PRE_ROLL_BLOCKS       = 8;
 uint8_t preRollBuf[PRE_ROLL_BLOCKS][1024];
 size_t  preRollLens[PRE_ROLL_BLOCKS];
 int     preRollIdx              = 0;
@@ -305,10 +306,10 @@ const int MEMORY_SLOTS = 3;
 String convMemory[MEMORY_SLOTS] = {"", "", ""};
 int convMemoryCount = 0;
 
-// สถานะ High-Pass Filter สำหรับตัดเสียงรบกวนความถี่ต่ำ (< 145 Hz) แต่เก็บพลังเสียงพูดมนุษย์ครบ 100%
+// สถานะ High-Pass Filter สำหรับตัดเสียงคลิกปุ่ม/ลม/ความถี่ต่ำ (< 195 Hz) และเก็บความชัดเจนเสียงพูดไทย 100%
 float hpfPrevIn  = 0.0f;
 float hpfPrevOut = 0.0f;
-float agcGain    = 4.5f;
+float agcGain    = 3.6f;
 
 // คำสั่ง Prompt สำหรับโหมดปุ่มกดทั้ง 4 โหมด
 const char* PROMPT_MODE_1_OCR =
@@ -799,28 +800,30 @@ void loadSettings() {
         Serial.printf("[Settings] อัปเกรด Dual-Relay + Mic ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s | NGate=%d\n",
                       CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str(), noiseGateRms);
     } else if (cfgVer < CURRENT_CONFIG_VERSION) {
-        // อัปเกรด V4.0.1: คงค่า Wi-Fi/Relay/SOS เดิมไว้ 100% รีเซ็ตเฉพาะโปรไฟล์จูนกล้อง OV5640 ใหม่ (แก้ภาพอมม่วง/มัว/มืด) + NGate 320!
+        // อัปเกรด V4.0.2: คงค่า Wi-Fi/Relay/SOS เดิมไว้ 100% ปรับเฉพาะ NGate สมดุล (320/420 -> 380) และรีเซ็ตกล้องหากมาจากรุ่นเก่ากว่า 401
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
         if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
-        if (noiseGateRms == 420) noiseGateRms = DEFAULT_NOISE_GATE_RMS;
-        camAec2 = -99; camAeLevel = -99; camGainCeil = -99;
-        camBrightness = 0; camContrast = 1; camSaturation = 0; camSharpness = 1;
-        camWbMode = 0; camLenc = 1; camDenoise = 2;
+        if (noiseGateRms == 420 || noiseGateRms == 320) noiseGateRms = DEFAULT_NOISE_GATE_RMS;
         prefs.begin("seespeak_v3", false);
         prefs.putInt("ngate", noiseGateRms);
-        prefs.putInt("c_aec2", camAec2);
-        prefs.putInt("c_ae", camAeLevel);
-        prefs.putInt("c_br", camBrightness);
-        prefs.putInt("c_ct", camContrast);
-        prefs.putInt("c_sat", camSaturation);
-        prefs.putInt("c_sh", camSharpness);
-        prefs.putInt("c_gc", camGainCeil);
-        prefs.putInt("c_wb", camWbMode);
-        prefs.putInt("c_lenc", camLenc);
-        prefs.putInt("c_dn", camDenoise);
+        if (cfgVer < 401) {
+            camAec2 = -99; camAeLevel = -99; camGainCeil = -99;
+            camBrightness = 0; camContrast = 1; camSaturation = 0; camSharpness = 1;
+            camWbMode = 0; camLenc = 1; camDenoise = 2;
+            prefs.putInt("c_aec2", camAec2);
+            prefs.putInt("c_ae", camAeLevel);
+            prefs.putInt("c_br", camBrightness);
+            prefs.putInt("c_ct", camContrast);
+            prefs.putInt("c_sat", camSaturation);
+            prefs.putInt("c_sh", camSharpness);
+            prefs.putInt("c_gc", camGainCeil);
+            prefs.putInt("c_wb", camWbMode);
+            prefs.putInt("c_lenc", camLenc);
+            prefs.putInt("c_dn", camDenoise);
+        }
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรดโปรไฟล์กล้อง OV5640 V4.0.1 (แก้ภาพมัว/อมม่วง) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n");
+        Serial.printf("[Settings] อัปเกรด V4.0.2 (NGate=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms);
     } else {
         // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
@@ -1512,9 +1515,9 @@ String buildSetupHtmlPage() {
 
       <label style="margin-top:12px;">🎚️ สภาพแวดล้อมการใช้งานไมโครโฟน:</label>
       <div class="vol-grid" style="margin-bottom:4px;">
-        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(260)">🤫 ห้องเงียบ</button>
-        <button type="button" id="mN" class="vol-preset" onclick="setNGate(320)">⭐ ปกติ (แนะนำ)</button>
-        <button type="button" id="mL" class="vol-preset" onclick="setNGate(650)">🏟️ ข้างนอกดัง</button>
+        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(300)">🤫 ห้องเงียบ</button>
+        <button type="button" id="mN" class="vol-preset" onclick="setNGate(380)">⭐ ปกติ (แนะนำ)</button>
+        <button type="button" id="mL" class="vol-preset" onclick="setNGate(680)">🏟️ ข้างนอกดัง</button>
       </div>
     </div>
 
@@ -1680,10 +1683,10 @@ function genSosCode(){
   setTimeout(function(){ el.classList.remove('flash-ok'); }, 900);
 }
 function syncNGate(val){
-  var v = parseInt(val, 10) || 320;
-  document.getElementById('mQ').className = 'vol-preset' + (v <= 285 ? ' active' : '');
-  document.getElementById('mN').className = 'vol-preset' + (v > 285 && v <= 460 ? ' active' : '');
-  document.getElementById('mL').className = 'vol-preset' + (v > 460 ? ' active' : '');
+  var v = parseInt(val, 10) || 380;
+  document.getElementById('mQ').className = 'vol-preset' + (v <= 330 ? ' active' : '');
+  document.getElementById('mN').className = 'vol-preset' + (v > 330 && v <= 520 ? ' active' : '');
+  document.getElementById('mL').className = 'vol-preset' + (v > 520 ? ' active' : '');
 }
 function setNGate(val){
   var el=document.getElementById('ngate');
@@ -2098,12 +2101,13 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
 
     if (useFlash) {
         digitalWrite(PIN_FLASH_LED, HIGH);
-        delay(resized ? 140 : 100);
-        // ล้าง 3 เฟรมตอนเปิดแฟลช เพื่อให้ AEC ของ OV5640 ลดแสงลงพอดีไม่ขาวโพลน!
+        Serial.println("[Camera] เปิดไฟแฟลช LED ถ่ายภาพคมชัดสูง...");
+        delay(resized ? 200 : 160);
+        // ล้าง 3 เฟรมตอนเปิดแฟลช เพื่อให้แสงแฟลชสว่างชัดและ AEC ปรับแสงพอดีไม่ขาวโพลน!
         for (int i = 0; i < 3; i++) {
             camera_fb_t* flush_fb = esp_camera_fb_get();
             if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
-            delay(35);
+            delay(45);
         }
     } else {
         if (resized) delay(70);
@@ -2120,9 +2124,9 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
 }
 
 // ----------------------------------------------------------------------------
-// 12. ตัวกรองเสียงรบกวน + ขยายเสียงไมค์ขณะสวมแว่น (HPF 145Hz + High-Sensitivity AGC 4.5x-7.5x + RMS)
+// 12. ตัวกรองเสียงรบกวน + ขยายเสียงพูดเฉพาะตอนพูดจริง (HPF 195Hz + Two-Speed Smart AGC 3.6x->6.0x)
 // ----------------------------------------------------------------------------
-float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow = false) {
+float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow = false, bool isUserSpeakingNow = false) {
     if (count == 0) return 0.0f;
 
     // 1. ตัด DC Offset เฉลี่ยของบล็อกไมโครโฟน PDM
@@ -2130,12 +2134,12 @@ float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow
     for (size_t i = 0; i < count; i++) dcSum += samples[i];
     float dcOffset = (float)dcSum / (float)count;
 
-    // 2. High-Pass Filter (~145 Hz @ 16kHz, alpha = 0.945) ตัดเสียงฮัมไฟ/ลม/ก้องต่ำ แต่เก็บโทนเสียงพูดคนครบ 100%!
-    const float alpha = 0.945f;
+    // 2. High-Pass Filter (~195 Hz @ 16kHz, alpha = 0.925) ตัดเสียงคลิกปุ่ม/ลมหายใจ/ฮัมแอร์ แต่เก็บเนื้อเสียงพูดไทยใสชัด 100%!
+    const float alpha = 0.925f;
     double sumSq = 0.0;
     float peak = 1.0f;
-    // ขณะ AI พูดให้ลดเกนชั่วคราวเป็น 3.0x กันเสียงลำโพงตัวเองลั่น Barge-In / ขณะฟังใช้เกนสูง 4.5x-7.5x รับเสียงสวมแว่นชัด!
-    float effGain = isAiSpeakingNow ? min(agcGain, 3.0f) : agcGain;
+    // ขณะ AI พูดลดเกนเหลือ 2.8x กันลั่น Barge-In / ขณะเงียบคุมที่ 3.6x (ไม่เร่งซ่า!) / ขณะกำลังพูดเร่งขึ้นได้ถึง 6.0x ให้เสียงใสชัด!
+    float effGain = isAiSpeakingNow ? min(agcGain, 2.8f) : agcGain;
 
     for (size_t i = 0; i < count; i++) {
         float x = (float)samples[i] - dcOffset;
@@ -2154,16 +2158,16 @@ float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow
         samples[i] = (int16_t)amplified;
     }
 
-    // ปรับค่า AGC Gain แบบนุ่มนวล: พักที่ 4.5x (รับเสียงสวมแว่น ~12-15 ซม. ได้ทันที) และดันขึ้นได้ถึง 7.5x เมื่อมีเสียงพูดเบา!
+    // Two-Speed AGC: พักนิ่งที่ 3.6x ตอนเงียบ (ไม่ดึงเสียงซ่า/คลิกขึ้น!) แล้วดันขึ้นถึง 6.0x เฉพาะช่วงที่ผู้ใช้กำลังพูดจริง!
     if (!isAiSpeakingNow) {
-        if (peak > 22000.0f && agcGain > 2.0f) {
+        if (peak > 23000.0f && agcGain > 2.0f) {
             agcGain -= 0.22f;
-        } else if (peak >= 850.0f && peak < 14000.0f && agcGain < 7.5f) {
-            agcGain += 0.08f;
-        } else if (peak < 850.0f && agcGain > 4.5f) {
-            agcGain -= 0.03f;
-        } else if (agcGain < 4.5f && peak < 14000.0f) {
-            agcGain += 0.05f;
+        } else if (isUserSpeakingNow && peak >= 1100.0f && peak < 15000.0f && agcGain < 6.0f) {
+            agcGain += 0.10f;
+        } else if (!isUserSpeakingNow && agcGain > 3.6f) {
+            agcGain -= 0.05f;
+        } else if (agcGain < 3.6f && peak < 15000.0f) {
+            agcGain += 0.04f;
         }
     }
 
@@ -2533,17 +2537,17 @@ void ensureLiveMicState() {
                 for (int i = 0; i < 6; i++) livePdmMic.readBytes((char*)warmBuf, sizeof(warmBuf));
                 hpfPrevIn = 0.0f;
                 hpfPrevOut = 0.0f;
-                agcGain = 4.5f;
+                agcGain = 3.6f;
                 float calSum = 0.0f;
                 int calN = 0;
                 for (int i = 0; i < 4; i++) {
                     size_t br = livePdmMic.readBytes((char*)warmBuf, sizeof(warmBuf));
                     if (br >= 256) {
-                        calSum += processHallAudioBlock(warmBuf, br / 2, false);
+                        calSum += processHallAudioBlock(warmBuf, br / 2, false, false);
                         calN++;
                     }
                 }
-                ambientNoiseRms = (calN > 0) ? constrain(calSum / calN, 150.0f, 900.0f) : 240.0f;
+                ambientNoiseRms = (calN > 0) ? constrain(calSum / calN, 150.0f, 900.0f) : 220.0f;
                 liveTurnPeakRms = 0.0f;
                 liveVoiceHitCount = 0;
                 liveSpokenBlocks = 0;
@@ -2685,6 +2689,15 @@ void serviceLiveHandsFreeLoop() {
     ensureLiveMicState();
     if (!handsFreeEnabled || !liveMicRunning) return;
 
+    // หากผู้ใช้กำลังกดปุ่มอยู่ -> หยุดอ่านไมค์ทันทีเพื่อให้ readButtonAction() ตอบสนอง 0ms และไม่ให้เสียงคลิกปุ่มหลุดเข้าไมค์!
+    if (digitalRead(PIN_BUTTON) == LOW) {
+        lastButtonTouchMs = millis();
+        liveVoiceHitCount = 0;
+        preRollFilled     = 0;
+        preRollIdx        = 0;
+        return;
+    }
+
     // 1. อ่านเสียงจากไมค์ PDM: ขณะ AI พูดอ่านทีละ 512 bytes (16ms) เพื่อไม่บล็อก Core 1 นานจนรับแพ็กเก็ตเสียงไม่ทัน!
     static uint8_t audioPacket[1025];
     int16_t* samples = (int16_t*)(audioPacket + 1);
@@ -2701,8 +2714,16 @@ void serviceLiveHandsFreeLoop() {
 
     if (bytesRead < 256) return;
 
-    // 2. ผ่านตัวกรองเสียงรบกวน + ขยายเสียงไมค์ขณะสวมแว่น (HPF 145Hz + AGC 4.5x-7.5x + RMS)
-    float rms = processHallAudioBlock(samples, bytesRead / 2, liveAiSpeaking);
+    // ช่วงพัก 650ms หลังสัมผัสปุ่มกด -> ทิ้งเสียงคลิก "แกร๊ก!" ออกจากไมค์ 100% ป้องกันอาการลั่นฟังเป็น ¿Qué?/tá!
+    if (!liveUserSpeaking && (millis() - lastButtonTouchMs < 650)) {
+        liveVoiceHitCount = 0;
+        preRollFilled     = 0;
+        preRollIdx        = 0;
+        return;
+    }
+
+    // 2. ผ่านตัวกรองเสียงรบกวน + ขยายเสียงพูดเฉพาะตอนพูดจริง (HPF 195Hz + Two-Speed Smart AGC 3.6x->6.0x)
+    float rms = processHallAudioBlock(samples, bytesRead / 2, liveAiSpeaking, liveUserSpeaking);
 
     // 3. ขณะ AI กำลังพูด -> ระบบ Voice Barge-In แบบเรียนรู้อัตโนมัติ (พูดแทรกดังชัดว่า "หยุดๆ/พอๆ" แล้วหยุดทันที!)
     if (liveAiSpeaking) {
@@ -2746,9 +2767,9 @@ void serviceLiveHandsFreeLoop() {
         ambientNoiseRms = constrain(ambientNoiseRms, 130.0f, 1600.0f);
     }
 
-    // V3.9.5: จูนเกณฑ์เริ่มพูดสำหรับไมค์ขาแว่น (1.55x + 95 RMS ต่อเนื่อง 96ms) -> พูดระดับปกติขณะสวมแว่นจับติดทันที ไม่ต้องอัดไมค์!
-    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.55f + 95.0f);
-    float holdThresh  = max((float)noiseGateRms * 0.60f, ambientNoiseRms * 1.18f + 50.0f);
+    // V4.0.2: เกณฑ์สมดุล 1.95x + 140 RMS ต่อเนื่อง 160ms (5 บล็อก) -> จับเสียงพูดสวมแว่นชัด ตัดเสียงคลิก/ลมหายใจ 100%!
+    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.95f + 140.0f);
+    float holdThresh  = max((float)noiseGateRms * 0.70f, ambientNoiseRms * 1.30f + 70.0f);
     bool isSpeechNow  = liveUserSpeaking ? (rms >= holdThresh) : (rms >= startThresh);
 
     if (isSpeechNow) {
@@ -3048,7 +3069,8 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 // - หากเชื่อม Gemini Live อยู่: ส่งภาพคมชัดสูง+แฟลช XGA เข้าท่อ Live ทันที -> ตอบด้วยเสียงจริงน่ารักของ Gemini Live!
 // - หากส่งไม่ผ่าน หรือสายหลุดระหว่างรอ หรือเงียบเกิน 8.5 วิ -> สลับไปยิงตรง Gemini REST API + เสียง TTS สำรองอัตโนมัติ 100% ไม่มีวันเงียบ!
 void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
-    lastActivityTime = millis();
+    lastActivityTime  = millis();
+    lastButtonTouchMs = millis(); // ป้องกันเสียงคลิกปุ่มและเสียงสั่นไหลเข้าไมค์ระหว่างถ่ายรูป!
     if (liveWsConnected) {
         if (liveAiSpeaking) {
             cancelLiveAiSpeech("กดเปลี่ยนโหมดปุ่มกด");
@@ -3086,8 +3108,12 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
 int readButtonAction() {
     if (digitalRead(PIN_BUTTON) == HIGH) return 0;
 
+    // ป้องกันเสียงคลิกปุ่มหลุดเข้าไมค์ตั้งแต่เสี้ยววินาทีแรกที่นิ้วแตะปุ่ม!
+    lastButtonTouchMs = millis();
     unsigned long pressStart = millis();
     delay(25);
+    if (digitalRead(PIN_BUTTON) == HIGH) return 0; // กันสัญญาณรบกวนสั้น < 25ms
+
     while (digitalRead(PIN_BUTTON) == LOW) {
         if (millis() - pressStart >= 750) {
             // กดค้าง >= 0.75 วิ -> สั่นยืนยันแล้วรอปล่อยปุ่ม (จำกัดสูงสุด 3 วิ กันปุ่มค้างในเคสทำให้บอร์ดค้าง!)
@@ -3097,30 +3123,41 @@ int readButtonAction() {
                 if (liveWsConnected) liveWS.loop();
                 delay(15);
             }
-            delay(60);
+            lastButtonTouchMs = millis();
+            delay(50);
             return 4; // กดค้าง -> เปิด/พัก โหมดคุยสดไร้สัมผัส (Hands-Free Live Mode)
         }
         if (liveWsConnected) liveWS.loop();
         delay(10);
     }
+    // Debounce ขาปล่อยปุ่ม 25ms กันสวิตช์กระเด้งนับเบิ้ลหรือหลุดคลิก!
+    delay(25);
+    lastButtonTouchMs = millis();
 
     int clickCount = 1;
     unsigned long lastRelease = millis();
-    while (millis() - lastRelease < 360) {
+    // ขยายหน่วงรอกดซ้ำเป็น 430ms เพื่อให้กด 2 หรือ 3 ครั้งติดชัวร์ 100% ไม่แตกเป็นกด 1 ครั้ง!
+    while (millis() - lastRelease < 430) {
         if (digitalRead(PIN_BUTTON) == LOW) {
             delay(25);
-            unsigned long clickRelStart = millis();
-            while (digitalRead(PIN_BUTTON) == LOW && (millis() - clickRelStart < 1500)) {
-                if (liveWsConnected) liveWS.loop();
-                delay(10);
+            if (digitalRead(PIN_BUTTON) == LOW) {
+                lastButtonTouchMs = millis();
+                unsigned long clickRelStart = millis();
+                while (digitalRead(PIN_BUTTON) == LOW && (millis() - clickRelStart < 1500)) {
+                    if (liveWsConnected) liveWS.loop();
+                    delay(10);
+                }
+                delay(25); // Debounce ขาปล่อย
+                clickCount++;
+                lastRelease       = millis();
+                lastButtonTouchMs = millis();
+                if (clickCount >= 4) return 5; // กด 4 ครั้ง -> เข้าหน้าตั้งค่า SeeSpeak-Setup
             }
-            clickCount++;
-            lastRelease = millis();
-            if (clickCount >= 4) return 5; // กด 4 ครั้ง -> เข้าหน้าตั้งค่า SeeSpeak-Setup
         }
         if (liveWsConnected) liveWS.loop();
         delay(10);
     }
+    Serial.printf("[Button] ตรวจจับการกดปุ่ม: %d ครั้ง\n", clickCount);
     return clickCount; // 1 = อ่านข้อความ/หยุดเสียง, 2 = อธิบายวัตถุ, 3 = นับธนบัตร
 }
 
