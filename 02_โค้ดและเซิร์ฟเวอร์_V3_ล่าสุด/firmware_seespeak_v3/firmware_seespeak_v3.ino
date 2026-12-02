@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws
 const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 395;
+const int   CURRENT_CONFIG_VERSION   = 401;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -196,10 +196,14 @@ int    camAec2         = -99;
 int    camAeLevel      = -99;
 int    camBrightness   = 0;
 int    camContrast     = 1;
-int    camSaturation   = 1;
-int    camSharpness    = 2;
+int    camSaturation   = 0;
+int    camSharpness    = 1;
 int    camGainCeil     = -99;
+int    camWbMode       = 0;     // 0=Auto, 1=Sunny, 2=Cloudy, 3=Office(ลดอมม่วงไฟนีออน/LED), 4=Home
+int    camLenc         = 1;     // 1=เปิด Lens Shading Correction (แก้ขอบมืด/อมม่วง), 0=ปิด
+int    camDenoise      = 2;     // 0-4: ลดจุดขาว/นอยส์ในห้องแสงน้อย
 bool   isCamOv5640     = false;
+bool   camHasAutofocus = false;
 
 // สถานะบทพูดต้อนรับเปิดเครื่องด้วยเสียงจริง Gemini Live (พูดครั้งเดียวตอนบูต ไม่พูดซ้ำเมื่อเน็ตต่อใหม่!)
 bool          liveBootGreeted        = false;
@@ -748,9 +752,12 @@ void loadSettings() {
     camAeLevel       = prefs.getInt("c_ae", -99);
     camBrightness    = prefs.getInt("c_br", 0);
     camContrast      = prefs.getInt("c_ct", 1);
-    camSaturation    = prefs.getInt("c_sat", 1);
-    camSharpness     = prefs.getInt("c_sh", 2);
+    camSaturation    = prefs.getInt("c_sat", 0);
+    camSharpness     = prefs.getInt("c_sh", 1);
     camGainCeil      = prefs.getInt("c_gc", -99);
+    camWbMode        = prefs.getInt("c_wb", 0);
+    camLenc          = prefs.getInt("c_lenc", 1);
+    camDenoise       = prefs.getInt("c_dn", 2);
     prefs.end();
 
     if (savedSSID[0].length() == 0) savedSSID[0] = DEFAULT_WIFI_SSID_1;
@@ -759,6 +766,9 @@ void loadSettings() {
     camContrast   = constrain(camContrast, -2, 2);
     camSaturation = constrain(camSaturation, -2, 2);
     camSharpness  = constrain(camSharpness, -2, 2);
+    camWbMode     = constrain(camWbMode, 0, 4);
+    camLenc       = constrain(camLenc, 0, 1);
+    camDenoise    = constrain(camDenoise, 0, 4);
     if (camAec2 != -99)     camAec2     = constrain(camAec2, 0, 1);
     if (camAeLevel != -99)  camAeLevel  = constrain(camAeLevel, -2, 2);
     if (camGainCeil != -99) camGainCeil = constrain(camGainCeil, 0, 3);
@@ -789,15 +799,28 @@ void loadSettings() {
         Serial.printf("[Settings] อัปเกรด Dual-Relay + Mic ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s | NGate=%d\n",
                       CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str(), noiseGateRms);
     } else if (cfgVer < CURRENT_CONFIG_VERSION) {
-        // อัปเกรดจาก 394 -> 395: ห้ามแตะ Relay URL ที่ผู้ใช้ตั้งไว้ อัปเกรดเฉพาะ Noise Gate ค่าเดิม (420 -> 320) ให้จับเสียงใส่แว่นง่ายขึ้น!
+        // อัปเกรด V4.0.1: คงค่า Wi-Fi/Relay/SOS เดิมไว้ 100% รีเซ็ตเฉพาะโปรไฟล์จูนกล้อง OV5640 ใหม่ (แก้ภาพอมม่วง/มัว/มืด) + NGate 320!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
         if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
         if (noiseGateRms == 420) noiseGateRms = DEFAULT_NOISE_GATE_RMS;
+        camAec2 = -99; camAeLevel = -99; camGainCeil = -99;
+        camBrightness = 0; camContrast = 1; camSaturation = 0; camSharpness = 1;
+        camWbMode = 0; camLenc = 1; camDenoise = 2;
         prefs.begin("seespeak_v3", false);
         prefs.putInt("ngate", noiseGateRms);
+        prefs.putInt("c_aec2", camAec2);
+        prefs.putInt("c_ae", camAeLevel);
+        prefs.putInt("c_br", camBrightness);
+        prefs.putInt("c_ct", camContrast);
+        prefs.putInt("c_sat", camSaturation);
+        prefs.putInt("c_sh", camSharpness);
+        prefs.putInt("c_gc", camGainCeil);
+        prefs.putInt("c_wb", camWbMode);
+        prefs.putInt("c_lenc", camLenc);
+        prefs.putInt("c_dn", camDenoise);
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรดความไวไมค์ V3.9.5 (NGate=%d) โดยคงลิงก์ Relay เดิมไว้ 100%%\n", noiseGateRms);
+        Serial.printf("[Settings] อัปเกรดโปรไฟล์กล้อง OV5640 V4.0.1 (แก้ภาพมัว/อมม่วง) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n");
     } else {
         // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
@@ -818,6 +841,7 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
                   String newApiKey, String newRelayUrl, String newRelayUrl2, String newVoice,
                   int newVol, bool newLiveOn, int newNGate,
                   int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc,
+                  int newWb, int newLenc, int newDn,
                   String newCareName, String newCarePhone, String newSosNtfy, String newSosExtra) {
     s1.trim(); p1.trim(); s2.trim(); p2.trim(); s3.trim(); p3.trim();
     newApiKey.trim(); newVoice.trim();
@@ -833,6 +857,9 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     newCt    = constrain(newCt, -2, 2);
     newSat   = constrain(newSat, -2, 2);
     newSh    = constrain(newSh, -2, 2);
+    newWb    = constrain(newWb, 0, 4);
+    newLenc  = constrain(newLenc, 0, 1);
+    newDn    = constrain(newDn, 0, 4);
     if (newAec2 != -99) newAec2 = constrain(newAec2, 0, 1);
     if (newAe != -99)   newAe   = constrain(newAe, -2, 2);
     if (newGc != -99)   newGc   = constrain(newGc, 0, 3);
@@ -863,6 +890,9 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putInt("c_sat", newSat);
     prefs.putInt("c_sh", newSh);
     prefs.putInt("c_gc", newGc);
+    prefs.putInt("c_wb", newWb);
+    prefs.putInt("c_lenc", newLenc);
+    prefs.putInt("c_dn", newDn);
     prefs.end();
 
     if (s1.length() > 0) savedSSID[0] = s1;
@@ -889,6 +919,9 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     camSaturation    = newSat;
     camSharpness     = newSh;
     camGainCeil      = newGc;
+    camWbMode        = newWb;
+    camLenc          = newLenc;
+    camDenoise       = newDn;
     if (audio != nullptr) audio->setVolume(savedVolume);
 }
 
@@ -1322,9 +1355,9 @@ String buildSetupHtmlPage() {
     int effAec2 = getEffectiveCamAec2();
     int effAe   = getEffectiveCamAeLevel();
     int effGc   = getEffectiveCamGainCeil();
-    int defAec2 = isCamOv5640 ? 0 : 1;
-    int defAe   = isCamOv5640 ? -1 : 0;
-    int defGc   = isCamOv5640 ? 0 : 1;
+    int defAec2 = 1;
+    int defAe   = 0;
+    int defGc   = isCamOv5640 ? 2 : 1;
 
     String html = R"rawliteral(
 <!DOCTYPE html>
@@ -1554,17 +1587,38 @@ String buildSetupHtmlPage() {
           <div class="tune-item">
             <label for="c_gc">เพดาน ISO (Gain)</label>
             <select id="c_gc" name="c_gc" onchange="tuneCam('gc',this.value)">
-              <option value="0" )rawliteral" + String(effGc == 0 ? "selected" : "") + R"rawliteral(>2X (ห้องสว่าง แนะนำ)</option>
+              <option value="0" )rawliteral" + String(effGc == 0 ? "selected" : "") + R"rawliteral(>2X (กลางแจ้งสว่างมาก)</option>
               <option value="1" )rawliteral" + String(effGc == 1 ? "selected" : "") + R"rawliteral(>4X (แสงปานกลาง)</option>
-              <option value="2" )rawliteral" + String(effGc == 2 ? "selected" : "") + R"rawliteral(>8X (แสงน้อย)</option>
+              <option value="2" )rawliteral" + String(effGc == 2 ? "selected" : "") + R"rawliteral(>8X (ในอาคาร แนะนำ)</option>
               <option value="3" )rawliteral" + String(effGc == 3 ? "selected" : "") + R"rawliteral(>16X (มืดมาก)</option>
             </select>
           </div>
-          <div class="tune-item" style="grid-column:1 / -1;">
-            <label for="c_aec2">โหมดกลางคืน (AEC2 Night Mode)</label>
+          <div class="tune-item">
+            <label for="c_wb">สมดุลแสงขาว (WB แก้อมม่วง)</label>
+            <select id="c_wb" name="c_wb" onchange="tuneCam('wb',this.value)">
+              <option value="0" )rawliteral" + String(camWbMode == 0 ? "selected" : "") + R"rawliteral(>Auto (อัตโนมัติ)</option>
+              <option value="1" )rawliteral" + String(camWbMode == 1 ? "selected" : "") + R"rawliteral(>Sunny (แดด/ไฟขาว)</option>
+              <option value="2" )rawliteral" + String(camWbMode == 2 ? "selected" : "") + R"rawliteral(>Cloudy (เมฆ/อุ่น)</option>
+              <option value="3" )rawliteral" + String(camWbMode == 3 ? "selected" : "") + R"rawliteral(>Office (ไฟนีออน/LED)</option>
+              <option value="4" )rawliteral" + String(camWbMode == 4 ? "selected" : "") + R"rawliteral(>Home (ไฟห้องส้ม)</option>
+            </select>
+          </div>
+          <div class="tune-item">
+            <label for="c_lenc">แก้ขอบม่วง (LENC)</label>
+            <select id="c_lenc" name="c_lenc" onchange="tuneCam('lenc',this.value)">
+              <option value="1" )rawliteral" + String(camLenc == 1 ? "selected" : "") + R"rawliteral(>เปิด (1) แนะนำ</option>
+              <option value="0" )rawliteral" + String(camLenc == 0 ? "selected" : "") + R"rawliteral(>ปิด (0) ลองเทียบสี</option>
+            </select>
+          </div>
+          <div class="tune-item">
+            <label for="c_dn">ลดจุดขาว/นอยส์ <span class="val-pill" id="v_dn">)rawliteral" + String(camDenoise) + R"rawliteral(</span></label>
+            <input type="range" id="c_dn" name="c_dn" min="0" max="4" value=")rawliteral" + String(camDenoise) + R"rawliteral(" oninput="v_dn.textContent=this.value" onchange="tuneCam('dn',this.value)">
+          </div>
+          <div class="tune-item">
+            <label for="c_aec2">เปิดรับแสงอัตโนมัติ (AEC2)</label>
             <select id="c_aec2" name="c_aec2" onchange="tuneCam('aec2',this.value)">
-              <option value="0" )rawliteral" + String(effAec2 == 0 ? "selected" : "") + R"rawliteral(>ปิด (0) — แนะนำสำหรับ OV5640 กันภาพสว่างเกิน</option>
-              <option value="1" )rawliteral" + String(effAec2 == 1 ? "selected" : "") + R"rawliteral(>เปิด (1) — สำหรับที่มืดมากหรือกล้อง OV3660</option>
+              <option value="1" )rawliteral" + String(effAec2 == 1 ? "selected" : "") + R"rawliteral(>เปิด (1) — ภาพสว่างคมชัดในห้อง</option>
+              <option value="0" )rawliteral" + String(effAec2 == 0 ? "selected" : "") + R"rawliteral(>ปิด (0) — แสงจ้ากลางแจ้ง</option>
             </select>
           </div>
         </div>
@@ -1730,10 +1784,13 @@ function resetCam(){
   document.getElementById('c_ae').value = DEF_AE;  document.getElementById('v_ae').textContent = DEF_AE;
   document.getElementById('c_br').value = 0;       document.getElementById('v_br').textContent = 0;
   document.getElementById('c_ct').value = 1;       document.getElementById('v_ct').textContent = 1;
-  document.getElementById('c_sat').value = 1;      document.getElementById('v_sat').textContent = 1;
-  document.getElementById('c_sh').value = 2;       document.getElementById('v_sh').textContent = 2;
+  document.getElementById('c_sat').value = 0;      document.getElementById('v_sat').textContent = 0;
+  document.getElementById('c_sh').value = 1;       document.getElementById('v_sh').textContent = 1;
   document.getElementById('c_gc').value = DEF_GC;
   document.getElementById('c_aec2').value = DEF_AEC2;
+  document.getElementById('c_wb').value = 0;
+  document.getElementById('c_lenc').value = 1;
+  document.getElementById('c_dn').value = 2;       document.getElementById('v_dn').textContent = 2;
   fetch('/cam_set?reset=1').then(function(){ testCam(lastCamFlash); }).catch(function(){});
 }
 function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
@@ -1800,9 +1857,12 @@ void startSetupPortal() {
             camAeLevel    = -99;
             camBrightness = 0;
             camContrast   = 1;
-            camSaturation = 1;
-            camSharpness  = 2;
+            camSaturation = 0;
+            camSharpness  = 1;
             camGainCeil   = -99;
+            camWbMode     = 0;
+            camLenc       = 1;
+            camDenoise    = 2;
         } else {
             if (server.hasArg("aec2")) camAec2       = constrain(server.arg("aec2").toInt(), 0, 1);
             if (server.hasArg("ae"))   camAeLevel    = constrain(server.arg("ae").toInt(), -2, 2);
@@ -1811,12 +1871,15 @@ void startSetupPortal() {
             if (server.hasArg("sat"))  camSaturation = constrain(server.arg("sat").toInt(), -2, 2);
             if (server.hasArg("sh"))   camSharpness  = constrain(server.arg("sh").toInt(), -2, 2);
             if (server.hasArg("gc"))   camGainCeil   = constrain(server.arg("gc").toInt(), 0, 3);
+            if (server.hasArg("wb"))   camWbMode     = constrain(server.arg("wb").toInt(), 0, 4);
+            if (server.hasArg("lenc")) camLenc       = constrain(server.arg("lenc").toInt(), 0, 1);
+            if (server.hasArg("dn"))   camDenoise    = constrain(server.arg("dn").toInt(), 0, 4);
         }
         applyCameraTuning(esp_camera_sensor_get());
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             camera_fb_t* w = esp_camera_fb_get();
             if (w) esp_camera_fb_return(w);
-            delay(25);
+            delay(30);
         }
         server.send(200, "text/plain", "OK");
     });
@@ -1873,6 +1936,9 @@ void startSetupPortal() {
             server.hasArg("c_sat") ? server.arg("c_sat").toInt() : camSaturation,
             server.hasArg("c_sh") ? server.arg("c_sh").toInt() : camSharpness,
             server.hasArg("c_gc") ? server.arg("c_gc").toInt() : camGainCeil,
+            server.hasArg("c_wb") ? server.arg("c_wb").toInt() : camWbMode,
+            server.hasArg("c_lenc") ? server.arg("c_lenc").toInt() : camLenc,
+            server.hasArg("c_dn") ? server.arg("c_dn").toInt() : camDenoise,
             server.arg("sos_name"), server.arg("sos_phone"),
             server.arg("sos_ntfy"), server.arg("sos_extra")
         );
@@ -1899,11 +1965,11 @@ void startSetupPortal() {
 }
 
 // ----------------------------------------------------------------------------
-// 11. โมดูลกล้อง OV5640 (5MP 68° Fixed Focus) และ OV3660 (Auto-Detect + จูนสดจากหน้าเว็บ)
+// 11. โมดูลกล้อง OV5640 (5MP) และ OV3660 (V4.0.1: BPC/WPC/Gamma/DCW/WB/Denoise/AF แก้ภาพอมม่วงและมัว!)
 // ----------------------------------------------------------------------------
-int getEffectiveCamAec2()     { return (camAec2 == -99) ? (isCamOv5640 ? 0 : 1) : constrain(camAec2, 0, 1); }
-int getEffectiveCamAeLevel()  { return (camAeLevel == -99) ? (isCamOv5640 ? -1 : 0) : constrain(camAeLevel, -2, 2); }
-int getEffectiveCamGainCeil() { return (camGainCeil == -99) ? (isCamOv5640 ? 0 : 1) : constrain(camGainCeil, 0, 3); }
+int getEffectiveCamAec2()     { return (camAec2 == -99) ? 1 : constrain(camAec2, 0, 1); }
+int getEffectiveCamAeLevel()  { return (camAeLevel == -99) ? 0 : constrain(camAeLevel, -2, 2); }
+int getEffectiveCamGainCeil() { return (camGainCeil == -99) ? (isCamOv5640 ? 2 : 1) : constrain(camGainCeil, 0, 3); }
 
 void applyCameraTuning(sensor_t* s) {
     if (s == nullptr) return;
@@ -1914,21 +1980,32 @@ void applyCameraTuning(sensor_t* s) {
 
     s->set_vflip(s, CAMERA_VFLIP);
     s->set_hmirror(s, CAMERA_HMIRROR);
+    s->set_special_effect(s, 0);
+    // แก้สีติดม่วงอมเทา & หมอกฟุ้ง & จุดขาว (Hot Pixels) บน OV5640:
     s->set_whitebal(s, 1);
     s->set_awb_gain(s, 1);
+    s->set_wb_mode(s, camWbMode);
+    s->set_lenc(s, camLenc);
+    s->set_raw_gma(s, 1);      // เปิด Gamma Correction คืนสีดำที่แท้จริงและตัดความฟุ้งมัว!
+    s->set_bpc(s, 1);          // ลบจุดดำผิดปกติ (Black Pixel Cancellation)
+    s->set_wpc(s, 1);          // ลบจุดขาวระยิบระยับ (White Pixel Cancellation)
+    s->set_dcw(s, 1);          // Downsize Enabler ให้ภาพ VGA/XGA คมชัดไม่แตกเม็ด
+    if (s->set_denoise) s->set_denoise(s, camDenoise);
+
+    // การรับแสงในอาคาร/กลางคืน: เปิด AEC2 + Gain 8X (GC=2) + Brightness=0 ไม่ให้สีดำยกเป็นสีเทาอมม่วง!
     s->set_exposure_ctrl(s, 1);
     s->set_gain_ctrl(s, 1);
     s->set_aec2(s, effAec2);
     s->set_ae_level(s, effAe);
-    if (isCamOv5640) s->set_lenc(s, 1);
     s->set_brightness(s, camBrightness);
     s->set_contrast(s, camContrast);
     s->set_saturation(s, camSaturation);
     s->set_sharpness(s, camSharpness);
     s->set_gainceiling(s, gcMap[effGc]);
 
-    Serial.printf("[Camera Tune] %s -> AEC2=%d AE=%d BR=%d CT=%d SAT=%d SH=%d GC=%d\n",
-                  detectedCamName.c_str(), effAec2, effAe, camBrightness, camContrast, camSaturation, camSharpness, effGc);
+    Serial.printf("[Camera Tune] %s -> AEC2=%d AE=%d BR=%d CT=%d SAT=%d SH=%d GC=%d WB=%d LENC=%d DN=%d\n",
+                  detectedCamName.c_str(), effAec2, effAe, camBrightness, camContrast, camSaturation,
+                  camSharpness, effGc, camWbMode, camLenc, camDenoise);
 }
 
 bool initCamera() {
@@ -1980,13 +2057,23 @@ bool initCamera() {
         }
         applyCameraTuning(s);
 
-        // พักความละเอียดที่ VGA (640x480 quality 13 ~12-15 KB) -> อัปโหลดไว 2.5x บนฮอตสปอตมือถือไม่ค้าง! (ปุ่มกด 1-3 สลับเป็น XGA อัตโนมัติ)
+        // หากโมดูล OV5640 รองรับ Autofocus (VCM) -> โหลดเฟิร์มแวร์ AF และเปิดโฟกัสอัตโนมัติทันที!
+        if (s->af_is_supported && s->af_is_supported(s)) {
+            if (s->af_init && s->af_init(s, 1500) == 0) {
+                camHasAutofocus = true;
+                if (s->af_set_mode) s->af_set_mode(s, 0); // 0 = Continuous/Auto Focus
+                if (s->af_trigger)  s->af_trigger(s);
+                Serial.println("[Camera] เปิดระบบ Autofocus อัตโนมัติบน OV5640 สำเร็จ!");
+            }
+        }
+
+        // พักความละเอียดที่ VGA (640x480 quality 10 ~16-22 KB) คมชัดขึ้นแต่ยังอัปโหลดไวบน 4G! (ปุ่มกด 1-3 สลับเป็น XGA อัตโนมัติ)
         s->set_framesize(s, FRAMESIZE_VGA);
-        s->set_quality(s, 13);
-        for (int i = 0; i < 6; i++) {
+        s->set_quality(s, 10);
+        for (int i = 0; i < 8; i++) {
             camera_fb_t* warm = esp_camera_fb_get();
             if (warm) esp_camera_fb_return(warm);
-            delay(35);
+            delay(40);
         }
     }
     return true;
@@ -1997,12 +2084,16 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
     bool resized = false;
     if (s != nullptr) {
         framesize_t target = highResMode ? targetHighRes : FRAMESIZE_VGA;
-        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 12 : 10) : 13;
+        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 10 : 9) : 10;
         if (s->status.framesize != target) {
             s->set_framesize(s, target);
             resized = true;
         }
         s->set_quality(s, targetQ);
+        if (camHasAutofocus && highResMode && s->af_trigger) {
+            s->af_trigger(s);
+            delay(180);
+        }
     }
 
     if (useFlash) {
@@ -2116,7 +2207,7 @@ bool sendLiveJpegFrame(bool highResWithFlash = false) {
     if (highResWithFlash) {
         if (sensor_t* s = esp_camera_sensor_get()) {
             s->set_framesize(s, FRAMESIZE_VGA);
-            s->set_quality(s, 13);
+            s->set_quality(s, 10);
         }
     }
     if (!ok || !liveWsConnected) {
@@ -2882,7 +2973,7 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
     // สลับกล้องพักไว้ที่ VGA (ประหยัดบัส PSRAM และพร้อมสำหรับ Live ทันที)
     if (sensor_t* s = esp_camera_sensor_get()) {
         s->set_framesize(s, FRAMESIZE_VGA);
-        s->set_quality(s, 13);
+        s->set_quality(s, 10);
     }
 
     String fullPrompt = String(modePrompt);
