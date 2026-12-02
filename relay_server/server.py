@@ -1,8 +1,8 @@
 """
-SeeSpeak V3.9 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Singapore Ultra-Fast)
-==============================================================================================
+SeeSpeak V3.9.4 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Dual-Relay Failover Ready)
+=====================================================================================================
 ทำหน้าที่เป็น "ล่ามตัวกลางความเร็วสูง" ระหว่างแว่นตา XIAO ESP32S3 Sense กับ Google Gemini Live API:
-- เลือกเสียงผู้ช่วยจากหน้า SeeSpeak-Setup (?voice=Leda/Laomedeia/Aoede/Zephyr/Puck) พร้อมปรับคำลงท้าย ค่ะ/ครับ อัตโนมัติ!
+- เลือกเสียงผู้ช่วยจากหน้า SeeSpeak-Setup (?voice=Leda/Laomedeia/Aoede/Zephyr/Puck) พร้อมปรับคำลงท้าย ค่ะ/ครับ อัตโนมัติทุกโหมด!
 - บทพูดต้อนรับและแนะนำวิธีใช้ครบทุกฟังก์ชันตอนเปิดเครื่องผ่านเสียงจริงของ Gemini Live (MSG_ESP_WELCOME = 0x0A):
   พูดไว ชัดเจน น่ารักเป็นธรรมชาติ ไม่มีเสียงหุ่นยนต์ และไม่พูดซ้ำเมื่อเน็ตต่อใหม่!
 - ถามแบตเตอรี่และเวลาไทยสด ๆ ด้วยเสียง (Live Function Calling: get_battery_status + get_thai_datetime):
@@ -10,8 +10,12 @@ SeeSpeak V3.9 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Sin
 - ล็อกภาษาไทย 100%: ห้ามหลุดตอบภาษาจีน/อังกฤษ และมีตัวกรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (กันลั่นตอบซ้ำตอนเงียบ!)
 - โหมดปุ่มกดผ่าน Gemini Live (MSG_ESP_BUTTON_CMD = 0x08): กดปุ่ม 1/2/3 ครั้ง ส่งภาพคมชัดสูง+แฟลชเข้าท่อ Live เดิมทันที
   ตอบกลับใน ~0.8-1.1 วิ ด้วยเสียงผู้ช่วยคนเดิม โดย **ไม่ตัดสาย Live** และจำบริบทต่อเนื่องได้!
-- Singapore Ultra-Fast Anti-Stutter Audio Engine: Burst 6 แพ็กเก็ตแรก (384ms) ที่ 0ms + Stateful Resampler ไร้คลิก + Steady 48ms/64ms
-- Ultra-Fast Auto-Resume (~0.35s) + Proactive goAway Handling: ไม่ตัดสายแว่นและรักษาความจำบทสนทนาต่อเนื่อง
+- V3.9.4 Hardening:
+  * บังคับ IPv4 (AF_INET) + open_timeout=8s ลดปัญหา IPv6 โดนบล็อกภูมิภาคและกันค้างยาว
+  * ตรวจจับ Geo-Block (1007 User location is not supported) ในรอบแรกทันที -> ส่งรหัส [0x1F, 0x01] + close(4007)
+    ให้แว่นสลับไป Relay สำรองภายใน < 1 วินาทีโดยไม่ตัด Wi-Fi!
+  * รอท่อ Upstream พร้อมอัตโนมัติ (สูงสุด 4.5 วิ) เมื่อมีคำสั่งปุ่มกด/ต้อนรับเข้ามาช่วงรีเฟรชท่อ -> ปุ่มกดไม่เงียบหาย 100%!
+  * ระบบ Turn Generation + Non-Blocking Outbound Queue + Dead-Socket Timeout (90s recv / 10s send) ป้องกันค้างและเสียงเก่าปน!
 """
 
 import asyncio
@@ -20,7 +24,7 @@ import datetime
 import json
 import logging
 import os
-import time
+import socket
 from typing import Optional
 
 import numpy as np
@@ -34,7 +38,15 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-app = FastAPI(title="SeeSpeak V3.9 Gemini Live Relay", version="3.9.3")
+RELAY_VERSION = "3.9.4"
+SERVER_REGION = (
+    os.getenv("RENDER_REGION")
+    or os.getenv("RENDER_SERVICE_NAME")
+    or os.getenv("FLY_REGION")
+    or "unknown"
+)
+
+app = FastAPI(title="SeeSpeak V3.9.4 Gemini Live Relay", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
@@ -106,24 +118,7 @@ LIVE_TOOLS_DECLARATION = [
     }
 ]
 
-BUTTON_MODE_PROMPTS = {
-    1: (
-        "โหมดอ่านข้อความความละเอียดสูง (Smart OCR): อ่านข้อความภาษาไทยและอังกฤษทั้งหมดที่มองเห็นชัดเจนในภาพนี้ "
-        "เรียงตามลำดับความสำคัญ (ชื่อสินค้า ฉลากยา ราคา ป้าย เอกสาร) สรุปกระชับชัดเจนเป็นภาษาไทยเท่านั้น "
-        "ห้ามแต่งเติมคำที่มองไม่เห็น หากไม่มีตัวอักษรใดๆ ให้บอกว่าไม่พบข้อความในภาพค่ะ"
-    ),
-    2: (
-        "โหมดอธิบายวัตถุและทิศทาง: อธิบายสิ่งของ บุคคล และสภาพแวดล้อมตรงหน้าในภาพนี้เป็นภาษาไทย "
-        "ระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ หากมีสิ่งกีดขวางอันตรายเช่น บันได เสา รถ ให้เตือนก่อนเสมอ กระชับ 2-3 ประโยคค่ะ"
-    ),
-    3: (
-        "โหมดนับธนบัตรและเหรียญไทยความแม่นยำสูง: ตรวจสอบธนบัตรไทย (20/๒๐ สีเขียว, 50/๕๐ สีฟ้า, 100/๑๐๐ สีแดง, 500/๕๐๐ สีม่วง, 1000/๑๐๐๐ สีเทาน้ำตาล) "
-        "และเหรียญไทย (1, 2, 5, 10 บาท) ในภาพนี้ โดยตรวจดูตัวเลขบนธนบัตรเป็นหลักควบคู่กับสี ห้ามเดาเป็น 1000 บาทหากไม่เห็นเลข 1000 ชัดเจน "
-        "พูดสรุป 'ยอดเงินรวมทั้งหมด' ขึ้นเป็นคำแรกเป็นภาษาไทยเสมอ เช่น 'ยอดรวม 20 บาทค่ะ เป็นธนบัตรยี่สิบบาท 1 ใบค่ะ'"
-    ),
-}
-
-# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.9)
+# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.9.4)
 MSG_ESP_AUDIO_PCM    = 0x01  # ESP32 -> Relay: 16kHz 16-bit mono PCM audio
 MSG_ESP_JPEG_CHUNK   = 0x02  # ESP32 -> Relay: JPEG frame chunk (intermediate)
 MSG_ESP_JPEG_END     = 0x04  # ESP32 -> Relay: JPEG frame final chunk (live video + cache latest JPEG)
@@ -137,6 +132,11 @@ MSG_ESP_KEEPALIVE    = 0x0B  # ESP32 -> Relay: 1-byte keepalive ping (ป้อ�
 MSG_AI_AUDIO_PCM     = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
 MSG_AI_SPEAK_START   = 0x11  # Relay -> ESP32: AI starts speaking
 MSG_AI_SPEAK_END     = 0x12  # Relay -> ESP32: AI finished or cancelled speaking
+MSG_RELAY_ERROR      = 0x1F  # Relay -> ESP32: Structured error [0x1F, err_code] (1=GEO_BLOCKED, 2=API_KEY_INVALID, 3=UPSTREAM_ERR)
+
+RELAY_ERR_GEO_BLOCKED = 1
+RELAY_ERR_BAD_API_KEY = 2
+RELAY_ERR_UPSTREAM    = 3
 
 # รีเฟรชท่อ Gemini Live เงียบ ๆ ทุก 6 รอบเสียงพูดสด (โดยคงความจำ 4 รอบล่าสุดและไม่ตัดสายแว่น)
 # ป้องกันอาการ Native Audio Voice Drift ที่คุยกับผู้พูดเสียงทุ้มนาน ๆ แล้วเสียง AI ไหลกลายเป็นเสียงผู้ชาย!
@@ -144,14 +144,19 @@ MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
 
 OUTBOUND_PCM_CHUNK_BYTES = 2048  # 64 ms @ 16kHz 16-bit mono
 BURST_CHUNKS_ZERO_DELAY  = 6     # 6 แพ็กเก็ตแรก (384 ms) ส่งทันที 0 ms เพื่อเติม Jitter Buffer บนแว่นทันที!
-STEADY_PACING_SEC        = 0.048 # แพ็กเก็ตถัดไปส่งที่ 48 ms ต่อ 64 ms (1.33x real-time) ลื่นและจบคำตอบไวขึ้นบนโซน Singapore!
+STEADY_PACING_SEC        = 0.048 # แพ็กเก็ตถัดไปส่งที่ 48 ms ต่อ 64 ms (1.33x real-time) ลื่นและจบคำตอบไวขึ้น!
 
 # เกณฑ์กรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (ป้องกันเสียงคลิก/พัดลมสั้นๆ ลั่นตอบมั่ว!)
 MIN_TURN_AUDIO_BYTES     = 4096  # อย่างน้อย 128 ms @ 16kHz 16-bit mono
 MIN_TURN_PEAK_RMS        = 300.0 # อย่างน้อยต้องมีพลังเสียงพูดจริงในเทิร์นนั้น
 
-# สถานะล่าสุดสำหรับดูใน /health (ดูเปอร์เซ็นต์แบตสดจากมือถือได้เลย!)
+ESP_RECV_IDLE_TIMEOUT_SEC = 90.0 # แว่นส่ง Keepalive ทุก 18 วิ -> เงียบเกิน 90 วิ แสดงว่าสาย 4G ค้างตาย
+ESP_SEND_TIMEOUT_SEC      = 10.0 # กัน send_bytes ค้างยาวเมื่อลูกค้าหลุดกลางอากาศ
+
+# สถานะล่าสุดสำหรับดูใน /health (ดูเปอร์เซ็นต์แบตสดและสถานะ Geo-Block จากมือถือได้เลย!)
 runtime_state = {
+    "region": SERVER_REGION,
+    "geo_blocked": False,
     "last_active_model": None,
     "last_voice": GEMINI_VOICE_NAME,
     "last_error": None,
@@ -172,7 +177,18 @@ runtime_state = {
     "upstream_resumes": 0,
     "go_aways_handled": 0,
     "audio_chunks_sent_to_esp": 0,
+    "outbound_drops": 0,
 }
+
+
+class GeminiConnectError(RuntimeError):
+    """ข้อผิดพลาดการเชื่อม Gemini Live ที่ระบุประเภทชัดเจนเพื่อให้แว่นตัดสินใจ Failover ได้ทันที"""
+
+    def __init__(self, message: str, err_code: int = RELAY_ERR_UPSTREAM, ws_code: int = 1011, reason: str = "UPSTREAM_ERR"):
+        super().__init__(message)
+        self.err_code = err_code
+        self.ws_code = ws_code
+        self.reason = reason
 
 
 class StatefulDownsampler24to16:
@@ -272,6 +288,29 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
     return res
 
 
+def get_button_mode_prompt(mode_id: int, voice_name: str) -> Optional[str]:
+    p = "ครับ" if (voice_name in MALE_VOICES) else "ค่ะ"
+    if mode_id == 1:
+        return (
+            "โหมดอ่านข้อความความละเอียดสูง (Smart OCR): อ่านข้อความภาษาไทยและอังกฤษทั้งหมดที่มองเห็นชัดเจนในภาพนี้ "
+            "เรียงตามลำดับความสำคัญ (ชื่อสินค้า ฉลากยา ราคา ป้าย เอกสาร) สรุปกระชับชัดเจนเป็นภาษาไทยเท่านั้น "
+            f"ห้ามแต่งเติมคำที่มองไม่เห็น หากไม่มีตัวอักษรใดๆ ให้บอกว่าไม่พบข้อความในภาพ{p}"
+        )
+    if mode_id == 2:
+        return (
+            "โหมดอธิบายวัตถุและทิศทาง: อธิบายสิ่งของ บุคคล และสภาพแวดล้อมตรงหน้าในภาพนี้เป็นภาษาไทย "
+            "ระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ "
+            f"หากมีสิ่งกีดขวางอันตรายเช่น บันได เสา รถ ให้เตือนก่อนเสมอ กระชับ 2-3 ประโยค{p}"
+        )
+    if mode_id == 3:
+        return (
+            "โหมดนับธนบัตรและเหรียญไทยความแม่นยำสูง: ตรวจสอบธนบัตรไทย (20/๒๐ สีเขียว, 50/๕๐ สีฟ้า, 100/๑๐๐ สีแดง, 500/๕๐๐ สีม่วง, 1000/๑๐๐๐ สีเทาน้ำตาล) "
+            "และเหรียญไทย (1, 2, 5, 10 บาท) ในภาพนี้ โดยตรวจดูตัวเลขบนธนบัตรเป็นหลักควบคู่กับสี ห้ามเดาเป็น 1000 บาทหากไม่เห็นเลข 1000 ชัดเจน "
+            f"พูดสรุป 'ยอดเงินรวมทั้งหมด' ขึ้นเป็นคำแรกเป็นภาษาไทยเสมอ เช่น 'ยอดรวม 20 บาท{p} เป็นธนบัตรยี่สิบบาท 1 ใบ{p}'"
+        )
+    return None
+
+
 def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> str:
     """สร้างบทพูดต้อนรับและสถานะโหมดต่าง ๆ ด้วยเสียงจริงของ Gemini Live (mode 1=บูตเต็ม, 2=เปิดคุยสด/ตื่น, 3=พักไมค์คุยสด, 4=บูตโหมดปุ่มกด)"""
     is_male = voice_name in MALE_VOICES
@@ -310,6 +349,19 @@ def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> 
     )
 
 
+def _is_geo_block_error(err_text: str) -> bool:
+    low = err_text.lower()
+    return (
+        "user location is not supported" in low
+        or "location is not supported" in low
+        or ("1007" in low and "location" in low)
+    )
+
+
+def _is_bad_api_key_error(err_text: str) -> bool:
+    return "API key not valid" in err_text or "API_KEY_INVALID" in err_text
+
+
 async def connect_gemini_live(
     api_key: str,
     resume_handle: Optional[str] = None,
@@ -317,7 +369,7 @@ async def connect_gemini_live(
     memory_summary: str = "",
     voice_name: Optional[str] = None,
 ):
-    """เชื่อมต่อ Gemini Live API แบบเร็วสุด: ถ้า resume โมเดลเดิมไม่ผ่าน ให้เปิดท่อใหม่โมเดลหลักทันทีใน ~0.35s"""
+    """เชื่อมต่อ Gemini Live API แบบเร็วสุด (บังคับ IPv4 + Fast-Fail หากโซนถูก Geo-Block)"""
     last_error: Optional[Exception] = None
     url = f"{GEMINI_LIVE_WS_URL}?key={api_key}"
     chosen_voice = voice_name if (voice_name in ALLOWED_VOICES) else GEMINI_VOICE_NAME
@@ -351,17 +403,29 @@ async def connect_gemini_live(
         ws = None
         try:
             logger.info(
-                "กำลังเชื่อมต่อ Gemini Live API รุ่น: %s (เสียง: %s%s)",
+                "กำลังเชื่อมต่อ Gemini Live API รุ่น: %s (เสียง: %s, IPv4%s)",
                 model_name,
                 chosen_voice,
                 ", resume" if handle else "",
             )
-            ws = await websockets.connect(
-                url,
-                max_size=8 * 1024 * 1024,
-                ping_interval=15,
-                ping_timeout=15,
-            )
+            try:
+                ws = await websockets.connect(
+                    url,
+                    family=socket.AF_INET,
+                    open_timeout=8,
+                    max_size=8 * 1024 * 1024,
+                    ping_interval=15,
+                    ping_timeout=15,
+                )
+            except OSError:
+                # เผื่อสภาพแวดล้อมที่ไม่มี IPv4 ให้ลอง default family อัตโนมัติ
+                ws = await websockets.connect(
+                    url,
+                    open_timeout=8,
+                    max_size=8 * 1024 * 1024,
+                    ping_interval=15,
+                    ping_timeout=15,
+                )
             setup_inner = {
                 "model": model_name,
                 "generationConfig": {
@@ -392,6 +456,7 @@ async def connect_gemini_live(
             ack = json.loads(raw_ack)
             if "setupComplete" in ack:
                 logger.info("เชื่อมต่อ Gemini Live API สำเร็จ (%s, เสียง %s)!", model_name, chosen_voice)
+                runtime_state["geo_blocked"] = False
                 runtime_state["last_active_model"] = model_name
                 runtime_state["last_voice"] = chosen_voice
                 runtime_state["last_error"] = None
@@ -409,15 +474,37 @@ async def connect_gemini_live(
                     await ws.close()
                 except Exception:
                     pass
-            if "API key not valid" in err_text or "API_KEY_INVALID" in err_text:
+            if _is_geo_block_error(err_text):
+                runtime_state["geo_blocked"] = True
+                runtime_state["hint"] = (
+                    "เซิร์ฟเวอร์โซนนี้ถูก Google บล็อกภูมิภาค (1007 User location is not supported) — "
+                    "แว่น V3.9.4 จะสลับไปยัง Relay สำรองโซน US Oregon อัตโนมัติทันที"
+                )
+                raise GeminiConnectError(
+                    f"โซนนี้ถูก Google บล็อกภูมิภาค (1007): {last_error}",
+                    err_code=RELAY_ERR_GEO_BLOCKED,
+                    ws_code=4007,
+                    reason="GEO_BLOCKED",
+                )
+            if _is_bad_api_key_error(err_text):
                 runtime_state["hint"] = (
                     "GEMINI_API_KEY ไม่ถูกต้องหรือถูกระงับ — "
                     "กรุณาสร้าง API Key ใหม่จาก https://aistudio.google.com/apikey "
                     "แล้วนำไปใส่ใน Render.com -> Environment -> GEMINI_API_KEY"
                 )
-                raise RuntimeError(f"API key ไม่ถูกต้อง: {last_error}")
+                raise GeminiConnectError(
+                    f"API key ไม่ถูกต้อง: {last_error}",
+                    err_code=RELAY_ERR_BAD_API_KEY,
+                    ws_code=4001,
+                    reason="API_KEY_INVALID",
+                )
 
-    raise RuntimeError(f"ไม่สามารถเชื่อมต่อโมเดล Gemini Live API ตัวใดได้เลย: {last_error}")
+    raise GeminiConnectError(
+        f"ไม่สามารถเชื่อมต่อโมเดล Gemini Live API ตัวใดได้เลย: {last_error}",
+        err_code=RELAY_ERR_UPSTREAM,
+        ws_code=1011,
+        reason="UPSTREAM_UNAVAILABLE",
+    )
 
 
 @app.get("/")
@@ -426,8 +513,10 @@ async def health_check():
     return JSONResponse(
         {
             "status": "ok",
-            "version": "3.9.3",
-            "service": "SeeSpeak V3.9 Gemini Live Relay (Voice Picker + Native Live Welcome)",
+            "version": RELAY_VERSION,
+            "region": SERVER_REGION,
+            "geo_blocked": runtime_state["geo_blocked"],
+            "service": "SeeSpeak V3.9.4 Gemini Live Relay (Dual-Relay Failover + IPv4 + Voice Picker)",
             "api_key_configured": bool(GEMINI_API_KEY),
             "voice": GEMINI_VOICE_NAME,
             "allowed_voices": sorted(ALLOWED_VOICES),
@@ -443,12 +532,13 @@ async def health_check():
 
 @app.get("/test-key")
 async def test_api_key():
-    """ทดสอบได้ทันทีว่า GEMINI_API_KEY บน Render เชื่อมต่อ Gemini Live API ได้จริงหรือไม่"""
+    """ทดสอบได้ทันทีว่า GEMINI_API_KEY และโซนเซิร์ฟเวอร์นี้เชื่อมต่อ Gemini Live API ได้จริงหรือไม่"""
     if not GEMINI_API_KEY:
         return JSONResponse(
             status_code=400,
             content={
                 "ok": False,
+                "region": SERVER_REGION,
                 "error": "ยังไม่ได้ตั้งค่า GEMINI_API_KEY ใน Environment ของ Render.com",
             },
         )
@@ -458,16 +548,35 @@ async def test_api_key():
         return JSONResponse(
             {
                 "ok": True,
+                "version": RELAY_VERSION,
+                "region": SERVER_REGION,
+                "geo_blocked": False,
                 "active_model": active_model,
                 "voice": GEMINI_VOICE_NAME,
                 "message": "เชื่อมต่อ Gemini Live API สำเร็จ 100%! แว่น SeeSpeak พร้อมคุยสดได้ทันที",
             }
+        )
+    except GeminiConnectError as exc:
+        return JSONResponse(
+            status_code=451 if exc.err_code == RELAY_ERR_GEO_BLOCKED else 502,
+            content={
+                "ok": False,
+                "version": RELAY_VERSION,
+                "region": SERVER_REGION,
+                "geo_blocked": exc.err_code == RELAY_ERR_GEO_BLOCKED,
+                "err_reason": exc.reason,
+                "api_key_prefix": runtime_state["api_key_prefix"],
+                "error": str(exc),
+                "hint": runtime_state["hint"],
+            },
         )
     except Exception as exc:
         return JSONResponse(
             status_code=502,
             content={
                 "ok": False,
+                "version": RELAY_VERSION,
+                "region": SERVER_REGION,
                 "api_key_prefix": runtime_state["api_key_prefix"],
                 "error": str(exc),
                 "hint": runtime_state["hint"],
@@ -480,7 +589,12 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     api_key = esp_ws.query_params.get("key", "").strip() or GEMINI_API_KEY
     if not api_key:
         runtime_state["last_error"] = "Missing GEMINI_API_KEY"
-        await esp_ws.close(code=1008, reason="Missing GEMINI_API_KEY")
+        await esp_ws.accept()
+        try:
+            await esp_ws.send_bytes(bytes([MSG_RELAY_ERROR, RELAY_ERR_BAD_API_KEY]))
+        except Exception:
+            pass
+        await esp_ws.close(code=4001, reason="Missing GEMINI_API_KEY")
         return
 
     # อ่านค่าแบตตั้งต้นจาก Query Params หากแว่นส่งมาตอนเชื่อมต่อ (?bat=92&mv=4120)
@@ -511,10 +625,28 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     try:
         initial_ws, active_model = await connect_gemini_live(api_key, voice_name=active_voice)
+    except GeminiConnectError as exc:
+        runtime_state["last_error"] = str(exc)
+        logger.error("เปิดเซสชัน Gemini Live ไม่สำเร็จ [%s]: %s", exc.reason, exc)
+        # Accept ชั่วคราวเพื่อส่งแพ็กเก็ตแจ้งรหัส [0x1F, err_code] + Close Code ให้แว่นสลับ Relay สำรองได้ทันทีใน < 0.5 วิ!
+        try:
+            await esp_ws.accept()
+            await esp_ws.send_bytes(bytes([MSG_RELAY_ERROR, exc.err_code]))
+            await asyncio.sleep(0.05)
+            await esp_ws.close(code=exc.ws_code, reason=exc.reason)
+        except Exception:
+            pass
+        return
     except Exception as exc:
         runtime_state["last_error"] = str(exc)
         logger.error("เปิดเซสชัน Gemini Live ไม่สำเร็จ: %s", exc)
-        await esp_ws.close(code=1011, reason="Gemini Live unavailable")
+        try:
+            await esp_ws.accept()
+            await esp_ws.send_bytes(bytes([MSG_RELAY_ERROR, RELAY_ERR_UPSTREAM]))
+            await asyncio.sleep(0.05)
+            await esp_ws.close(code=1011, reason="Gemini Live unavailable")
+        except Exception:
+            pass
         return
 
     await esp_ws.accept()
@@ -530,6 +662,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         "bat_mv": init_bat_mv,
     }
     esp_closed = asyncio.Event()
+    upstream_ready = asyncio.Event()
+    upstream_ready.set()
+
     jpeg_buffer = bytearray()
     latest_jpeg_b64: str = ""
     recent_history: list[str] = []
@@ -540,12 +675,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     drop_current_turn_audio = False
     turn_audio_bytes = 0
     turn_peak_rms = 0.0
+    turn_gen = 0  # เลขรุ่นเทิร์นป้องกันเสียงของเทิร์นที่สั่งหยุดไปแล้วหลุดส่งตามหลัง
 
     gemini_send_lock = asyncio.Lock()
     gemini_reconnect_lock = asyncio.Lock()
-    outbound_q: asyncio.Queue[bytes] = asyncio.Queue(maxsize=2500)
+    outbound_q: asyncio.Queue[tuple[int, bytes]] = asyncio.Queue(maxsize=2500)
 
-    def drain_outbound_queue():
+    def drain_outbound_queue() -> int:
         drained = 0
         while not outbound_q.empty():
             try:
@@ -554,6 +690,27 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             except asyncio.QueueEmpty:
                 break
         return drained
+
+    def enqueue_outbound(frame: bytes, gen: int, critical: bool = False) -> None:
+        """ใส่เฟรมลงคิวแบบ Non-Blocking ป้องกัน deadlock หากเครือข่ายมือถือฝั่งแว่นค้าง"""
+        try:
+            outbound_q.put_nowait((gen, frame))
+        except asyncio.QueueFull:
+            # ทิ้งเฟรมเก่าสุด 1 เฟรมเพื่อรักษาข้อมูลล่าสุดและสัญญาณควบคุม (START/END)
+            try:
+                outbound_q.get_nowait()
+                runtime_state["outbound_drops"] += 1
+            except asyncio.QueueEmpty:
+                pass
+            try:
+                outbound_q.put_nowait((gen, frame))
+            except asyncio.QueueFull:
+                if critical:
+                    drain_outbound_queue()
+                    try:
+                        outbound_q.put_nowait((gen, frame))
+                    except asyncio.QueueFull:
+                        pass
 
     def build_memory_summary() -> str:
         return "\n".join(recent_history[-4:])
@@ -564,6 +721,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         async with gemini_reconnect_lock:
             if esp_closed.is_set():
                 return False
+            upstream_ready.clear()
             old_ws = session["ws"]
             if old_ws is not None:
                 try:
@@ -594,15 +752,28 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_audio_bytes = 0
                     turn_peak_rms = 0.0
                     downsampler.reset()
+                    upstream_ready.set()
                     runtime_state["upstream_resumes"] += 1
                     logger.info("ต่อท่อ Gemini ใหม่สำเร็จแบบไร้รอยต่อ (%s, เสียง %s)!", new_model, session["voice"])
                     return True
+                except GeminiConnectError as exc:
+                    logger.warning("ต่อท่อ Gemini ใหม่ไม่สำเร็จ [%s]: %s", exc.reason, exc)
+                    if exc.err_code in (RELAY_ERR_GEO_BLOCKED, RELAY_ERR_BAD_API_KEY):
+                        enqueue_outbound(bytes([MSG_RELAY_ERROR, exc.err_code]), turn_gen, critical=True)
+                        return False
+                    await asyncio.sleep(delay_s)
                 except Exception as exc:
                     logger.warning("ลองต่อท่อ Gemini ใหม่ครั้งที่ %d/%d ไม่สำเร็จ: %s", attempt + 1, len(backoffs), exc)
                     await asyncio.sleep(delay_s)
             return False
 
-    async def send_gemini_json(payload: dict) -> bool:
+    async def send_gemini_json(payload: dict, wait_ready: bool = False) -> bool:
+        if wait_ready and session["ws"] is None and not esp_closed.is_set():
+            try:
+                await asyncio.wait_for(upstream_ready.wait(), timeout=4.5)
+            except asyncio.TimeoutError:
+                logger.warning("รอท่อ Gemini Live เกิน 4.5 วิ แต่ยังไม่พร้อม")
+                return False
         async with gemini_send_lock:
             ws = session["ws"]
             if ws is None:
@@ -617,10 +788,14 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     async def esp_to_gemini():
         """รับเสียง PCM ดิบ, ภาพ JPEG, คำสั่งปุ่มกด (0x08), ค่าแบตเตอรี่สด (0x09), และสัญญาณหยุดพูด (0x06)"""
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
-        nonlocal latest_jpeg_b64, turn_audio_bytes, turn_peak_rms
+        nonlocal latest_jpeg_b64, turn_audio_bytes, turn_peak_rms, turn_gen
         try:
             while not esp_closed.is_set():
-                msg = await esp_ws.receive()
+                try:
+                    msg = await asyncio.wait_for(esp_ws.receive(), timeout=ESP_RECV_IDLE_TIMEOUT_SEC)
+                except asyncio.TimeoutError:
+                    logger.warning("ไม่ได้รับข้อมูล/Keepalive จากแว่นเกิน %.0f วิ -> ปิดเซสชันสายค้าง", ESP_RECV_IDLE_TIMEOUT_SEC)
+                    break
                 if msg["type"] == "websocket.disconnect":
                     break
                 data = msg.get("bytes")
@@ -634,13 +809,14 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     continue
 
                 if opcode == MSG_ESP_CANCEL_AI:
+                    turn_gen += 1
                     drained = drain_outbound_queue()
                     drop_current_turn_audio = True
                     ai_is_speaking = False
                     downsampler.reset()
                     runtime_state["cancels_handled"] += 1
                     logger.info("ได้รับคำสั่งหยุดเสียง AI (0x06) -> ล้างคิวทิ้ง %d แพ็กเก็ตทันที!", drained)
-                    await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
+                    enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
 
                 elif opcode == MSG_ESP_BATTERY_INFO and len(payload) >= 3:
                     pct = max(0, min(100, int(payload[0])))
@@ -655,6 +831,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 elif opcode == MSG_ESP_WELCOME:
                     w_mode = payload[0] if payload else 1
                     welcome_prompt = build_welcome_prompt(w_mode, session["bat_pct"], session["voice"])
+                    turn_gen += 1
                     drain_outbound_queue()
                     downsampler.reset()
                     drop_current_turn_audio = False
@@ -676,7 +853,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 ],
                                 "turnComplete": True,
                             }
-                        }
+                        },
+                        wait_ready=True,
                     )
 
                 elif opcode == MSG_ESP_AUDIO_PCM and payload:
@@ -688,7 +866,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if not user_activity_open:
                         user_activity_open = True
                         drop_current_turn_audio = False
-                        await send_gemini_json({"realtimeInput": {"activityStart": {}}})
+                        await send_gemini_json({"realtimeInput": {"activityStart": {}}}, wait_ready=True)
                     audio_b64 = base64.b64encode(payload).decode("ascii")
                     await send_gemini_json(
                         {
@@ -727,41 +905,69 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                 elif opcode == MSG_ESP_BUTTON_CMD and payload:
                     mode_id = payload[0]
-                    prompt_text = BUTTON_MODE_PROMPTS.get(mode_id)
-                    if prompt_text and latest_jpeg_b64:
+                    prompt_text = get_button_mode_prompt(mode_id, session["voice"])
+                    if prompt_text:
+                        turn_gen += 1
                         drain_outbound_queue()
                         downsampler.reset()
                         if user_activity_open:
                             user_activity_open = False
                             turn_audio_bytes = 0
                             turn_peak_rms = 0.0
-                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}})
+                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                         drop_current_turn_audio = False
                         runtime_state["button_cmds_handled"] += 1
-                        logger.info("คำสั่งปุ่มกดโหมด %d ผ่าน Gemini Live -> ส่งภาพคมชัดสูง+Prompt ทันที!", mode_id)
-                        await send_gemini_json(
-                            {
-                                "clientContent": {
-                                    "turns": [
-                                        {
-                                            "role": "user",
-                                            "parts": [
-                                                {
-                                                    "inlineData": {
-                                                        "mimeType": "image/jpeg",
-                                                        "data": latest_jpeg_b64,
+                        if latest_jpeg_b64:
+                            logger.info("คำสั่งปุ่มกดโหมด %d ผ่าน Gemini Live -> ส่งภาพคมชัดสูง+Prompt ทันที!", mode_id)
+                            await send_gemini_json(
+                                {
+                                    "clientContent": {
+                                        "turns": [
+                                            {
+                                                "role": "user",
+                                                "parts": [
+                                                    {
+                                                        "inlineData": {
+                                                            "mimeType": "image/jpeg",
+                                                            "data": latest_jpeg_b64,
+                                                        }
+                                                    },
+                                                    {"text": prompt_text},
+                                                ],
+                                            }
+                                        ],
+                                        "turnComplete": True,
+                                    }
+                                },
+                                wait_ready=True,
+                            )
+                        else:
+                            # หากไม่มีภาพค้างในบัฟเฟอร์ (เช่น ถ่ายไม่ทัน) อย่าปล่อยเงียบ ให้แจ้งผู้ใช้อย่างสุภาพทันที!
+                            p_end = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
+                            logger.warning("ได้รับ MSG_ESP_BUTTON_CMD (%d) แต่ไม่มีภาพ -> แจ้งให้ผู้ใช้กดใหม่", mode_id)
+                            await send_gemini_json(
+                                {
+                                    "clientContent": {
+                                        "turns": [
+                                            {
+                                                "role": "user",
+                                                "parts": [
+                                                    {
+                                                        "text": (
+                                                            f"พูดประโยคนี้สั้น ๆ ตรงตัวเป็นภาษาไทยเท่านั้น: "
+                                                            f"\"ยังไม่ได้รับภาพจากกล้อง กรุณาถือแว่นให้นิ่งแล้วกดปุ่มใหม่อีกครั้งนะ{p_end}\""
+                                                        )
                                                     }
-                                                },
-                                                {"text": prompt_text},
-                                            ],
-                                        }
-                                    ],
-                                    "turnComplete": True,
-                                }
-                            }
-                        )
+                                                ],
+                                            }
+                                        ],
+                                        "turnComplete": True,
+                                    }
+                                },
+                                wait_ready=True,
+                            )
                     else:
-                        logger.warning("ได้รับ MSG_ESP_BUTTON_CMD (%d) แต่ไม่มีภาพหรือโหมดไม่ถูกต้อง", mode_id)
+                        logger.warning("ได้รับ MSG_ESP_BUTTON_CMD (%d) ไม่รู้จักโหมด", mode_id)
 
                 elif opcode == MSG_ESP_SPEECH_END:
                     if user_activity_open:
@@ -780,11 +986,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         turn_peak_rms = 0.0
                         if is_real_speech:
                             drop_current_turn_audio = False
-                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}})
+                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                         else:
                             runtime_state["noise_turns_dropped"] += 1
                             drop_current_turn_audio = True
-                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}})
+                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                             logger.info("กรองเสียงรบกวนสั้นออก (ไม่ส่งเสียงตอบหลอนลงแว่น)")
 
         except WebSocketDisconnect:
@@ -837,7 +1043,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 else:
                                     result = {"error": f"unknown tool {fn_name}"}
                                 responses.append({"id": fc_id, "name": fn_name, "response": result})
-                            await send_gemini_json({"toolResponse": {"functionResponses": responses}})
+                            await send_gemini_json({"toolResponse": {"functionResponses": responses}}, wait_ready=True)
                         continue
 
                     if "goAway" in packet:
@@ -865,6 +1071,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                     model_turn = server_content.get("modelTurn")
                     if model_turn and not drop_current_turn_audio:
+                        cur_gen = turn_gen
                         for part in model_turn.get("parts", []):
                             inline_data = part.get("inlineData")
                             if not inline_data:
@@ -874,15 +1081,15 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 if not ai_is_speaking:
                                     ai_is_speaking = True
                                     downsampler.reset()
-                                    await outbound_q.put(bytes([MSG_AI_SPEAK_START]))
+                                    enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
 
                                 pcm24k = base64.b64decode(inline_data["data"])
                                 pcm16k = downsampler.process(pcm24k)
                                 for offset in range(0, len(pcm16k), OUTBOUND_PCM_CHUNK_BYTES):
-                                    if drop_current_turn_audio:
+                                    if drop_current_turn_audio or cur_gen != turn_gen:
                                         break
                                     chunk = pcm16k[offset : offset + OUTBOUND_PCM_CHUNK_BYTES]
-                                    await outbound_q.put(bytes([MSG_AI_AUDIO_PCM]) + chunk)
+                                    enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + chunk, cur_gen)
 
                     if server_content.get("turnComplete") or server_content.get("interrupted"):
                         user_text = "".join(current_user_parts).strip()
@@ -912,7 +1119,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         downsampler.reset()
                         if ai_is_speaking and not was_dropped:
                             ai_is_speaking = False
-                            await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
+                            enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
                         else:
                             ai_is_speaking = False
 
@@ -922,7 +1129,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if not esp_closed.is_set():
                     if ai_is_speaking:
                         ai_is_speaking = False
-                        await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
+                        enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
                     if voice_anchor_refresh_due:
                         reason = f"proactive voice-anchor refresh after {voice_turns_on_pipe} voice turns"
                     elif session["go_away_pending"]:
@@ -940,7 +1147,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 runtime_state["last_error"] = f"gemini_auto_resume: {exc}"
                 if ai_is_speaking:
                     ai_is_speaking = False
-                    await outbound_q.put(bytes([MSG_AI_SPEAK_END]))
+                    enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
                 voice_turns_on_pipe = 0
                 voice_anchor_refresh_due = False
                 ok = await reconnect_upstream(str(exc))
@@ -952,20 +1159,25 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         turn_chunks = 0
         try:
             while not esp_closed.is_set():
-                frame = await outbound_q.get()
+                gen, frame = await outbound_q.get()
                 if not frame:
                     continue
                 op = frame[0]
+                if op == MSG_RELAY_ERROR:
+                    await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
+                    break
                 if op == MSG_AI_SPEAK_START:
+                    if gen != turn_gen:
+                        continue
                     turn_chunks = 0
-                    await esp_ws.send_bytes(frame)
+                    await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                 elif op == MSG_AI_SPEAK_END:
                     turn_chunks = 0
-                    await esp_ws.send_bytes(frame)
+                    await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                 elif op == MSG_AI_AUDIO_PCM:
-                    if drop_current_turn_audio:
+                    if drop_current_turn_audio or gen != turn_gen:
                         continue
-                    await esp_ws.send_bytes(frame)
+                    await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     runtime_state["audio_chunks_sent_to_esp"] += 1
                     turn_chunks += 1
                     if turn_chunks > BURST_CHUNKS_ZERO_DELAY:
