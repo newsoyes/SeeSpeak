@@ -137,6 +137,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_ESP_BATTERY_INFO 0x09  // ส่งค่า % และแรงดันแบตเตอรี่จริงจากขา D3 ขึ้น Relay เพื่อให้ถามแบตด้วยเสียงสดได้!
 #define MSG_ESP_WELCOME      0x0A  // สั่งพูดบทต้อนรับเปิดเครื่องครบทุกฟังก์ชันด้วยเสียงจริง Gemini Live (ไม่ซ้ำตอนเน็ตหลุดแล้วต่อใหม่!)
 #define MSG_ESP_KEEPALIVE    0x0B  // ส่ง Keepalive 1 ไบต์ทุก 18 วิ กัน 4G ฮอตสปอตและ Render Proxy ตัดสายตอนเงียบ!
+#define MSG_ESP_SOS_CONFIG   0x0C  // ส่งข้อมูลผู้ดูแล & ช่องทางแจ้งเตือน SOS (ntfy/ชื่อ/เบอร์/Webhook) จากหน้าตั้งค่าขึ้น Relay อัตโนมัติ!
 
 #define MSG_AI_AUDIO_PCM     0x10
 #define MSG_AI_SPEAK_START   0x11
@@ -181,6 +182,10 @@ String savedApiKey      = "";
 String savedRelayUrl    = "";
 String savedRelayUrl2   = "";    // ลิงก์ Cloud Relay สำรอง (สลับอัตโนมัติใน < 1 วิหากหลักล่มหรือติด Geo-Block!)
 String savedVoice       = "Leda"; // เสียงผู้ช่วย Gemini Live: Leda, Laomedeia, Aoede, Zephyr, Puck
+String savedCareName    = "";    // ชื่อผู้ดูแล/ผู้ปกครองสำหรับแจ้งเตือน SOS (ตั้งจากหน้า SeeSpeak-Setup ได้เลย!)
+String savedCarePhone   = "";    // เบอร์โทรผู้ดูแลสำหรับแสดงปุ่มโทรกลับตอนเกิด SOS
+String savedSosNtfy     = "";    // รหัสห้องแจ้งเตือนแอปฟรี ntfy (เช่น seespeak-0812345678)
+String savedSosExtra    = "";    // ช่องทางเสริมไม่บังคับ (Webhook URL / Telegram Token:ChatID)
 bool   handsFreeEnabled = true;   // เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อมีการตั้งค่า Relay URL
 const int DEFAULT_SPEAKER_VOLUME = 18;
 int    savedVolume      = DEFAULT_SPEAKER_VOLUME;
@@ -695,6 +700,30 @@ String getActiveRelayUrl() {
     return getRelayUrlForSlot(1 - activeRelaySlot);
 }
 
+String sanitizeNtfyTopic(String s) {
+    s.trim();
+    String out;
+    for (size_t i = 0; i < s.length() && out.length() < 64; i++) {
+        char c = s[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_') {
+            out += c;
+        }
+    }
+    return out;
+}
+
+String buildDashboardUrl() {
+    String u = getRelayUrlForSlot(0);
+    if (u.length() < 8) u = String(RELAY_URL_US);
+    if (u.startsWith("wss://"))      u = "https://" + u.substring(6);
+    else if (u.startsWith("ws://"))  u = "http://"  + u.substring(5);
+    int schemeEnd = u.indexOf("://") + 3;
+    int slashIdx  = u.indexOf('/', schemeEnd);
+    String base = (slashIdx > 0) ? u.substring(0, slashIdx) : u;
+    return base + "/dashboard";
+}
+
 void loadSettings() {
     prefs.begin("seespeak_v3", true);
     int cfgVer       = prefs.getInt("cfg_ver", 0);
@@ -708,6 +737,10 @@ void loadSettings() {
     savedRelayUrl    = prefs.getString("relay", "");
     savedRelayUrl2   = prefs.getString("relay2", "");
     savedVoice       = prefs.getString("voice", "Leda");
+    savedCareName    = prefs.getString("sos_name", "");
+    savedCarePhone   = prefs.getString("sos_phone", "");
+    savedSosNtfy     = prefs.getString("sos_ntfy", "");
+    savedSosExtra    = prefs.getString("sos_extra", "");
     savedVolume      = prefs.getInt("vol", DEFAULT_SPEAKER_VOLUME);
     handsFreeEnabled = prefs.getBool("live_on", true);
     noiseGateRms     = prefs.getInt("ngate", DEFAULT_NOISE_GATE_RMS);
@@ -784,9 +817,12 @@ void loadSettings() {
 void saveSettings(String s1, String p1, String s2, String p2, String s3, String p3,
                   String newApiKey, String newRelayUrl, String newRelayUrl2, String newVoice,
                   int newVol, bool newLiveOn, int newNGate,
-                  int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc) {
+                  int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc,
+                  String newCareName, String newCarePhone, String newSosNtfy, String newSosExtra) {
     s1.trim(); p1.trim(); s2.trim(); p2.trim(); s3.trim(); p3.trim();
     newApiKey.trim(); newVoice.trim();
+    newCareName.trim(); newCarePhone.trim(); newSosExtra.trim();
+    newSosNtfy   = sanitizeNtfyTopic(newSosNtfy);
     newRelayUrl  = normalizeRelayUrl(newRelayUrl);
     newRelayUrl2 = normalizeRelayUrl(newRelayUrl2);
     if (newRelayUrl2 == newRelayUrl) newRelayUrl2 = "";
@@ -813,6 +849,10 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putString("relay2", newRelayUrl2);
     prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
     prefs.putString("voice", newVoice);
+    prefs.putString("sos_name", newCareName);
+    prefs.putString("sos_phone", newCarePhone);
+    prefs.putString("sos_ntfy", newSosNtfy);
+    prefs.putString("sos_extra", newSosExtra);
     prefs.putInt("vol", newVol);
     prefs.putBool("live_on", newLiveOn);
     prefs.putInt("ngate", newNGate);
@@ -835,6 +875,10 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     savedRelayUrl    = newRelayUrl;
     savedRelayUrl2   = newRelayUrl2;
     savedVoice       = newVoice;
+    savedCareName    = newCareName;
+    savedCarePhone   = newCarePhone;
+    savedSosNtfy     = newSosNtfy;
+    savedSosExtra    = newSosExtra;
     savedVolume      = newVol;
     handsFreeEnabled = newLiveOn;
     noiseGateRms     = newNGate;
@@ -1273,6 +1317,7 @@ String buildSetupHtmlPage() {
     String batStr   = String(batPct);
     String batVolt  = hasHardwareBatAdc ? (" • " + String(readHardwareBatteryMv() / 1000.0f, 2) + "V") : "";
     String ngateStr = String(noiseGateRms);
+    String dashUrl  = buildDashboardUrl();
 
     int effAec2 = getEffectiveCamAec2();
     int effAe   = getEffectiveCamAeLevel();
@@ -1347,21 +1392,39 @@ String buildSetupHtmlPage() {
   .tune-item select { padding: 7px 8px; font-size: 0.85rem; border-width: 1.5px; }
   .val-pill { color: #38BDF8; font-weight: 800; }
   .guide-list { font-size: 0.86rem; color: #CBD5E1; line-height: 1.65; margin: 4px 0 0; padding-left: 18px; }
-  .btn-save { width: 100%; margin-top: 20px; padding: 15px; font-size: 1.15rem; font-weight: bold;
+  .dash-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
+  .btn-dash { display: block; text-align: center; text-decoration: none; padding: 10px 12px; border-radius: 11px;
+              background: linear-gradient(135deg,#059669,#0284C7); color: #FFF; font-weight: 700; font-size: 0.9rem; }
+  .btn-dev-toggle { width: 100%; margin-top: 14px; padding: 11px 14px; border-radius: 12px;
+                    border: 1.5px dashed #64748B; background: rgba(15,23,42,0.75); color: #94A3B8;
+                    font-size: 0.9rem; font-weight: 700; cursor: pointer; text-align: left;
+                    display: flex; justify-content: space-between; align-items: center; }
+  .btn-dev-toggle:hover { border-color: #38BDF8; color: #E2E8F0; }
+  .dev-drawer { display: none; margin-top: 10px; border: 1.5px solid rgba(245,158,11,0.45);
+                background: rgba(15,23,42,0.88); border-radius: 14px; padding: 12px; }
+  .dev-banner { font-size: 0.82rem; color: #FDE68A; background: rgba(217,119,6,0.18);
+                border: 1px solid rgba(245,158,11,0.35); border-radius: 9px; padding: 7px 10px; margin-bottom: 10px; }
+  .sos-box { background: rgba(127,29,29,0.22); border: 1.5px solid rgba(248,113,113,0.45); border-radius: 14px; padding: 12px; margin-top: 12px; }
+  .btn-save { width: 100%; margin-top: 18px; padding: 15px; font-size: 1.15rem; font-weight: bold;
               background: linear-gradient(135deg, #2563EB 0%, #0284C7 100%); color: #FFF; border: none; border-radius: 14px; cursor: pointer; }
 </style>
 </head>
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V3.9.5" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V3.9.5</h1>
-    <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral( • )rawliteral" + detectedCamName + R"rawliteral(</div>
+    <img src="/seespeak.png" alt="SeeSpeak V4.0" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V4.0</h1>
+    <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral(</div>
+    <div class="dash-bar">
+      <a class="btn-dash" href=")rawliteral" + escapeHtmlAttr(dashUrl) + R"rawliteral(" target="_blank" rel="noopener">📊 เปิดดู Live Dashboard (ภาพสด & SOS)</a>
+      <button type="button" class="btn-mini" id="copyDashBtn" onclick="copyText(')rawliteral" + escapeHtmlAttr(dashUrl) + R"rawliteral(', this)">📋 คัดลอกลิงก์</button>
+    </div>
+    <div class="hint" style="margin-top:6px;">คัดลอกลิงก์ไว้เปิดหลังสลับกลับไปใช้เน็ตมือถือ 4G/5G เพื่อดูภาพสดจากกล้องแว่น บทสนทนา โน้ต และแจ้งเตือน SOS</div>
   </div>
 
   <div class="box-sec">
     <div class="sec-top">
-      <label style="margin:0;">📡 แตะเลือก Wi-Fi รอบข้างใส่ช่องหลัก / สำรองได้เลย</label>
+      <label style="margin:0;">📡 แตะเลือก Wi-Fi / ฮอตสปอตมือถือ</label>
       <button type="button" class="btn-mini" id="scanBtn" onclick="scanWifi()">🔄 สแกนใหม่</button>
     </div>
     <div class="hint" id="scanHint">กำลังสแกนหา Wi-Fi 2.4 GHz รอบตัว...</div>
@@ -1370,22 +1433,22 @@ String buildSetupHtmlPage() {
 
   <form action="/save" method="POST">
     <div class="box-sec">
-      <label for="ssid1" style="margin-top:0;"><span class="slot-tag t1">อันดับ 1 (หลัก)</span>ชื่อ Wi-Fi หลัก:</label>
+      <label for="ssid1" style="margin-top:0;"><span class="slot-tag t1">หลัก</span>ชื่อ Wi-Fi หลัก:</label>
       <input type="text" id="ssid1" name="ssid1" value=")rawliteral" + escapeHtmlAttr(savedSSID[0]) + R"rawliteral(" required>
       <div class="pw-wrap">
         <input type="password" id="pass1" name="pass1" value=")rawliteral" + escapeHtmlAttr(savedPass[0]) + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi หลัก">
         <button type="button" class="pw-eye" onclick="togglePw('pass1', this)" aria-label="ดูรหัส Wi-Fi หลัก">👁️</button>
       </div>
 
-      <label for="ssid2"><span class="slot-tag t2">อันดับ 2</span>Wi-Fi สำรอง 1 (เชื่อมอัตโนมัติถ้าหลักไม่ติด):</label>
-      <input type="text" id="ssid2" name="ssid2" value=")rawliteral" + escapeHtmlAttr(savedSSID[1]) + R"rawliteral(" placeholder="แตะปุ่ม [สำรอง 1] ด้านบน หรือเว้นว่าง">
+      <label for="ssid2"><span class="slot-tag t2">สำรอง 1</span>Wi-Fi สำรอง 1 (เชื่อมอัตโนมัติถ้าหลักดับ):</label>
+      <input type="text" id="ssid2" name="ssid2" value=")rawliteral" + escapeHtmlAttr(savedSSID[1]) + R"rawliteral(" placeholder="แตะปุ่ม [ใส่สำรอง 1] ด้านบน หรือเว้นว่าง">
       <div class="pw-wrap">
         <input type="password" id="pass2" name="pass2" value=")rawliteral" + escapeHtmlAttr(savedPass[1]) + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi สำรอง 1">
         <button type="button" class="pw-eye" onclick="togglePw('pass2', this)" aria-label="ดูรหัส Wi-Fi สำรอง 1">👁️</button>
       </div>
 
-      <label for="ssid3"><span class="slot-tag t3">อันดับ 3</span>Wi-Fi สำรอง 2 (เชื่อมอัตโนมัติถ้า 1 และ 2 ไม่ติด):</label>
-      <input type="text" id="ssid3" name="ssid3" value=")rawliteral" + escapeHtmlAttr(savedSSID[2]) + R"rawliteral(" placeholder="แตะปุ่ม [สำรอง 2] ด้านบน หรือเว้นว่าง">
+      <label for="ssid3"><span class="slot-tag t3">สำรอง 2</span>Wi-Fi สำรอง 2 (เชื่อมอัตโนมัติถ้า 1 และ 2 ดับ):</label>
+      <input type="text" id="ssid3" name="ssid3" value=")rawliteral" + escapeHtmlAttr(savedSSID[2]) + R"rawliteral(" placeholder="แตะปุ่ม [ใส่สำรอง 2] ด้านบน หรือเว้นว่าง">
       <div class="pw-wrap">
         <input type="password" id="pass3" name="pass3" value=")rawliteral" + escapeHtmlAttr(savedPass[2]) + R"rawliteral(" placeholder="รหัสผ่าน Wi-Fi สำรอง 2">
         <button type="button" class="pw-eye" onclick="togglePw('pass3', this)" aria-label="ดูรหัส Wi-Fi สำรอง 2">👁️</button>
@@ -1393,7 +1456,7 @@ String buildSetupHtmlPage() {
     </div>
 
     <div class="box-sec">
-      <label for="voice" style="margin-top:0;">🎙️ เลือกเสียงผู้ช่วย Gemini Live (พูดต้อนรับและตอบคำถาม):</label>
+      <label for="voice" style="margin-top:0;">🎙️ เลือกเสียงผู้ช่วยอัจฉริยะ SeeSpeak:</label>
       <select id="voice" name="voice">
         <option value="Leda" )rawliteral" + String(savedVoice == "Leda" ? "selected" : "") + R"rawliteral(>👧 Leda — ผู้หญิงวัยรุ่น สดใส น่ารัก (ค่าเริ่มต้น)</option>
         <option value="Laomedeia" )rawliteral" + String(savedVoice == "Laomedeia" ? "selected" : "") + R"rawliteral(>🌸 Laomedeia — ผู้หญิงร่าเริง นุ่มนวล</option>
@@ -1401,115 +1464,177 @@ String buildSetupHtmlPage() {
         <option value="Zephyr" )rawliteral" + String(savedVoice == "Zephyr" ? "selected" : "") + R"rawliteral(>💨 Zephyr — ผู้หญิงสดใส กระฉับกระเฉง</option>
         <option value="Puck" )rawliteral" + String(savedVoice == "Puck" ? "selected" : "") + R"rawliteral(>🧑 Puck — ผู้ชายสุภาพ เป็นกันเอง (ลงท้ายครับ)</option>
       </select>
-
-      <label for="relay" style="margin-top:12px;">🗣️ ลิงก์ Cloud Relay หลัก (เลือกโซน 1 แตะ หรือแก้ไขเองได้ถาวร):</label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
-        <button type="button" class="btn-mini" onclick="setRelayPreset('us')">🇺🇸 แนะนำ: US หลัก + SG สำรอง</button>
-        <button type="button" class="btn-mini ghost" onclick="setRelayPreset('sg')">🇸🇬 SG หลัก + US สำรอง</button>
-      </div>
-      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak">
-      <label for="relay2" style="font-size:0.92rem;margin-top:10px;">🔄 ลิงก์ Cloud Relay สำรอง (สลับอัตโนมัติใน < 1 วิ หากหลักล่มหรือติด Geo-Block):</label>
-      <input type="text" id="relay2" name="relay2" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl2) + R"rawliteral(" placeholder="wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak (เว้นว่างจะจับคู่โซนตรงข้ามให้อัตโนมัติ)">
-      <div class="hint">หากต้องการปิดโหมดคุยสดชั่วคราว ให้ลบทั้ง 2 ช่องให้ว่างแล้วกดบันทึก (ค่าที่แก้จะถูกจำถาวร ไม่เด้งกลับ!)</div>
       <div class="check-row">
         <input type="checkbox" id="live_on" name="live_on" value="1" )rawliteral" + String(handsFreeEnabled ? "checked" : "") + R"rawliteral(>
-        <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัส + เสียงแนะนำอัตโนมัติตอนเปิดเครื่อง</label>
+        <label for="live_on" style="margin:0;font-weight:normal;">เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติตอนเปิดเครื่อง</label>
       </div>
-      <label for="ngate" style="font-size:0.92rem;margin-top:10px;">🎙️ ความไวไมค์ขณะสวมแว่น (ค่าน้อย=จับเสียงเบาไวขึ้น / ค่ามาก=กันเสียงรบกวนฮอลล์):</label>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:7px;">
-        <button type="button" class="btn-mini" onclick="setNGate(260)">🎙️ ไวมาก (260)</button>
-        <button type="button" class="btn-mini" onclick="setNGate(320)">⭐ แนะนำ (320)</button>
-        <button type="button" class="btn-mini ghost" onclick="setNGate(650)">🏟️ ฮอลล์ดัง (650)</button>
-      </div>
-      <input type="number" id="ngate" name="ngate" min="180" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(">
-    </div>
 
-    <div class="box-sec">
-      <label for="vol" style="margin-top:0;">🔊 ระดับความดังลำโพงเสียงพูด:</label>
+      <label for="vol" style="margin-top:14px;">🔊 ระดับความดังลำโพง:</label>
       <div class="vol-grid">
-        <button type="button" id="bL" class="vol-preset" onclick="setVol(12)">🔈 เบา (12)</button>
-        <button type="button" id="bM" class="vol-preset" onclick="setVol(18)">🔉 ปานกลาง (18)</button>
-        <button type="button" id="bH" class="vol-preset" onclick="setVol(21)">🔊 ดังมาก (21)</button>
+        <button type="button" id="bL" class="vol-preset" onclick="setVol(12)">🔈 เบา</button>
+        <button type="button" id="bM" class="vol-preset" onclick="setVol(18)">🔉 ปานกลาง</button>
+        <button type="button" id="bH" class="vol-preset" onclick="setVol(21)">🔊 ดังมาก</button>
       </div>
       <input type="range" id="vol" name="vol" min="6" max="21" value=")rawliteral" + volStr + R"rawliteral(" style="width:100%;" oninput="syncVol(this.value)" onchange="fetch('/set_vol?vol='+this.value).catch(function(){})">
+
+      <label style="margin-top:12px;">🎚️ สภาพแวดล้อมการใช้งานไมโครโฟน:</label>
+      <div class="vol-grid" style="margin-bottom:4px;">
+        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(260)">🤫 ห้องเงียบ</button>
+        <button type="button" id="mN" class="vol-preset" onclick="setNGate(320)">⭐ ปกติ (แนะนำ)</button>
+        <button type="button" id="mL" class="vol-preset" onclick="setNGate(650)">🏟️ ข้างนอกดัง</button>
+      </div>
+    </div>
+
+    <div class="sos-box">
+      <label style="margin-top:0;color:#FCA5A5;">🚨 ข้อมูลผู้ดูแล & แจ้งเตือนฉุกเฉิน (SOS ส่งภาพสดเข้ามือถือญาติ)</label>
+      <label for="sos_name" style="font-size:0.9rem;margin-top:8px;">👤 ชื่อผู้ดูแล / ผู้ปกครอง:</label>
+      <input type="text" id="sos_name" name="sos_name" value=")rawliteral" + escapeHtmlAttr(savedCareName) + R"rawliteral(" placeholder="เช่น คุณแม่, พี่นิว">
+
+      <label for="sos_phone" style="font-size:0.9rem;margin-top:8px;">📞 เบอร์โทรผู้ดูแล (แสดงปุ่มโทรกลับทันทีตอนเกิด SOS):</label>
+      <input type="text" id="sos_phone" name="sos_phone" value=")rawliteral" + escapeHtmlAttr(savedCarePhone) + R"rawliteral(" placeholder="เช่น 081-234-5678">
+
+      <label for="sos_ntfy" style="font-size:0.9rem;margin-top:8px;">🔔 รหัสห้องแจ้งเตือนมือถือญาติ (แอป ntfy ฟรี — ใช้ง่ายสุด ไม่ต้องตั้งค่าเซิร์ฟเวอร์!):</label>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:6px;">
+        <button type="button" class="btn-mini" onclick="genSosCode()">✨ สร้างรหัสอัตโนมัติ</button>
+        <button type="button" class="btn-mini ghost" onclick="copyText(document.getElementById('sos_ntfy').value, this)">📋 คัดลอกรหัส</button>
+      </div>
+      <input type="text" id="sos_ntfy" name="sos_ntfy" value=")rawliteral" + escapeHtmlAttr(savedSosNtfy) + R"rawliteral(" placeholder="เช่น seespeak-0812345678 (อังกฤษ/ตัวเลข/ขีด)">
+      <div class="hint" style="color:#E2E8F0;">วิธีรับแจ้งเตือนบนมือถือญาติ (ทำครั้งเดียว ฟรี 100%): โหลดแอปฟรีชื่อ <b>ntfy</b> (App Store / Play Store) -> แตะปุ่ม <b>+</b> -> ใส่รหัสห้องนี้ เมื่อผู้สวมแว่นพูดว่า <b>“ช่วยด้วย แจ้งญาติหน่อย”</b> ภาพถ่ายสดจากกล้อง+เสียงเตือนจะเด้งเข้ามือถือญาติทันที!</div>
+
+      <label for="sos_extra" style="font-size:0.88rem;margin-top:8px;">💬 ช่องทางเสริม (ไม่บังคับ — Discord/Webhook URL หรือ Telegram Token:ChatID):</label>
+      <input type="text" id="sos_extra" name="sos_extra" value=")rawliteral" + escapeHtmlAttr(savedSosExtra) + R"rawliteral(" placeholder="เว้นว่างได้หากใช้แอป ntfy หรือ Dashboard">
     </div>
 
     <div class="box-sec">
-      <label style="margin-top:0;">📷 จูนกล้องสดและเช็กภาพจริง (ปรับแสงหน้างานได้ไม่ต้องลงโค้ดใหม่)</label>
-      <div class="cam-btns">
-        <button type="button" class="btn-mini" onclick="testCam(0)">📸 ดูภาพสด</button>
-        <button type="button" class="btn-mini warn" onclick="testCam(1)">🔦 ดูภาพ+แฟลช</button>
-        <button type="button" class="btn-mini ghost" onclick="resetCam()">↺ ค่าเริ่มต้น</button>
-      </div>
-      <div class="cam-wrap"><img id="camImg" alt="ภาพทดสอบจากกล้อง"></div>
-      <div class="tune-grid">
-        <div class="tune-item">
-          <label for="c_ae">ชดเชยแสง (AE) <span class="val-pill" id="v_ae">)rawliteral" + String(effAe) + R"rawliteral(</span></label>
-          <input type="range" id="c_ae" name="c_ae" min="-2" max="2" value=")rawliteral" + String(effAe) + R"rawliteral(" oninput="v_ae.textContent=this.value" onchange="tuneCam('ae',this.value)">
-        </div>
-        <div class="tune-item">
-          <label for="c_br">ความสว่าง (BR) <span class="val-pill" id="v_br">)rawliteral" + String(camBrightness) + R"rawliteral(</span></label>
-          <input type="range" id="c_br" name="c_br" min="-2" max="2" value=")rawliteral" + String(camBrightness) + R"rawliteral(" oninput="v_br.textContent=this.value" onchange="tuneCam('br',this.value)">
-        </div>
-        <div class="tune-item">
-          <label for="c_ct">คอนทราสต์ (CT) <span class="val-pill" id="v_ct">)rawliteral" + String(camContrast) + R"rawliteral(</span></label>
-          <input type="range" id="c_ct" name="c_ct" min="-2" max="2" value=")rawliteral" + String(camContrast) + R"rawliteral(" oninput="v_ct.textContent=this.value" onchange="tuneCam('ct',this.value)">
-        </div>
-        <div class="tune-item">
-          <label for="c_sat">ความสดสี (SAT) <span class="val-pill" id="v_sat">)rawliteral" + String(camSaturation) + R"rawliteral(</span></label>
-          <input type="range" id="c_sat" name="c_sat" min="-2" max="2" value=")rawliteral" + String(camSaturation) + R"rawliteral(" oninput="v_sat.textContent=this.value" onchange="tuneCam('sat',this.value)">
-        </div>
-        <div class="tune-item">
-          <label for="c_sh">ความคมชัด (SH) <span class="val-pill" id="v_sh">)rawliteral" + String(camSharpness) + R"rawliteral(</span></label>
-          <input type="range" id="c_sh" name="c_sh" min="-2" max="2" value=")rawliteral" + String(camSharpness) + R"rawliteral(" oninput="v_sh.textContent=this.value" onchange="tuneCam('sh',this.value)">
-        </div>
-        <div class="tune-item">
-          <label for="c_gc">เพดาน ISO (Gain)</label>
-          <select id="c_gc" name="c_gc" onchange="tuneCam('gc',this.value)">
-            <option value="0" )rawliteral" + String(effGc == 0 ? "selected" : "") + R"rawliteral(>2X (ห้องสว่าง แนะนำ)</option>
-            <option value="1" )rawliteral" + String(effGc == 1 ? "selected" : "") + R"rawliteral(>4X (แสงปานกลาง)</option>
-            <option value="2" )rawliteral" + String(effGc == 2 ? "selected" : "") + R"rawliteral(>8X (แสงน้อย)</option>
-            <option value="3" )rawliteral" + String(effGc == 3 ? "selected" : "") + R"rawliteral(>16X (มืดมาก)</option>
-          </select>
-        </div>
-        <div class="tune-item" style="grid-column:1 / -1;">
-          <label for="c_aec2">โหมดกลางคืน (AEC2 Night Mode — ปิดไว้สำหรับ OV5640 กันภาพขาวจ้า)</label>
-          <select id="c_aec2" name="c_aec2" onchange="tuneCam('aec2',this.value)">
-            <option value="0" )rawliteral" + String(effAec2 == 0 ? "selected" : "") + R"rawliteral(>ปิด (0) — แนะนำสำหรับ OV5640 กันภาพสว่างเกิน</option>
-            <option value="1" )rawliteral" + String(effAec2 == 1 ? "selected" : "") + R"rawliteral(>เปิด (1) — สำหรับที่มืดมากหรือกล้อง OV3660</option>
-          </select>
-        </div>
-      </div>
-      <div class="hint">ปรับแล้วภาพจะอัปเดตให้ดูทันที กดปุ่มบันทึกด้านล่างเพื่อจำค่ากล้องนี้ไว้ถาวรในเครื่อง</div>
-    </div>
-
-    <label for="apikey">🔑 Gemini API Key (สำหรับโหมดปุ่มกดสำรองเมื่อพักคุยสด):</label>
-    <input type="text" id="apikey" name="apikey" placeholder="เว้นว่างไว้หากใช้คีย์เดิม">
-    <div class="hint">สถานะคีย์ปัจจุบัน: )rawliteral" + maskedKey + R"rawliteral(</div>
-
-    <div class="box-sec">
-      <label style="margin-top:0;">💡 สรุปวิธีใช้งานปุ่มเดียว SeeSpeak V3.9:</label>
+      <label style="margin-top:0;">💡 วิธีใช้งานแว่นตา SeeSpeak V4.0:</label>
       <ul class="guide-list">
-        <li><b>พูดถามได้เลย:</b> ถามสิ่งตรงหน้า, อ่านป้าย, นับเงิน, <b>“แบตเหลือเท่าไหร่”</b>, <b>“กี่โมงแล้ว”</b></li>
-        <li><b>กดค้าง (~1 วิ):</b> เปิด / พัก โหมดคุยสดไร้สัมผัส</li>
-        <li><b>กด 1 / 2 / 3 ครั้ง:</b> อ่านข้อความ (หรือหยุดเสียง) / อธิบายวัตถุ / นับธนบัตร</li>
-        <li><b>กด 4 ครั้ง:</b> เข้าหน้าตั้งค่า Wi-Fi / เสียงผู้ช่วย / จูนกล้อง นี้</li>
+        <li><b>พูดถามได้เลย:</b> อ่านป้าย, นับเงิน, แปลภาษา, เช็กยา/วันหมดอายุ, ข่าว/อากาศ, จดโน้ต, จับเวลา, <b>“ช่วยด้วย แจ้งญาติหน่อย”</b></li>
+        <li><b>กดปุ่ม 1 / 2 / 3 ครั้ง:</b> อ่านข้อความ (หรือหยุดเสียง) / อธิบายวัตถุ / นับธนบัตร</li>
+        <li><b>กดค้าง (~1 วิ):</b> เปิด หรือ พัก ไมค์คุยสด • <b>กด 4 ครั้ง:</b> เข้าหน้าตั้งค่านี้</li>
       </ul>
     </div>
 
-    <button type="submit" class="btn-save">✅ บันทึกทั้งหมดและรีสตาร์ทเชื่อมต่อทันที</button>
+    <button type="button" id="devToggleBtn" class="btn-dev-toggle" onclick="toggleDevPanel()">
+      <span>⚙️ ตั้งค่าขั้นสูง (สำหรับผู้พัฒนา / ช่างเทคนิค)</span>
+      <span id="devArrow">▼ เปิดดู</span>
+    </button>
+
+    <div id="devPanel" class="dev-drawer">
+      <div class="dev-banner">⚠️ ส่วนนี้สำหรับผู้พัฒนาและช่างเทคนิคเท่านั้น (ผู้ใช้งานทั่วไปไม่จำเป็นต้องปรับแก้ — ค่าเดิมจะถูกเก็บไว้ให้อัตโนมัติ)</div>
+
+      <div class="box-sec" style="margin-top:0;">
+        <label style="margin-top:0;">📷 จูนกล้องสด & เช็กภาพจริง ()rawliteral" + detectedCamName + R"rawliteral()</label>
+        <div class="cam-btns">
+          <button type="button" class="btn-mini" onclick="testCam(0)">📸 ดูภาพสด</button>
+          <button type="button" class="btn-mini warn" onclick="testCam(1)">🔦 ดูภาพ+แฟลช</button>
+          <button type="button" class="btn-mini ghost" onclick="resetCam()">↺ ค่าเริ่มต้น</button>
+        </div>
+        <div class="cam-wrap"><img id="camImg" alt="ภาพทดสอบจากกล้อง"></div>
+        <div class="tune-grid">
+          <div class="tune-item">
+            <label for="c_ae">ชดเชยแสง (AE) <span class="val-pill" id="v_ae">)rawliteral" + String(effAe) + R"rawliteral(</span></label>
+            <input type="range" id="c_ae" name="c_ae" min="-2" max="2" value=")rawliteral" + String(effAe) + R"rawliteral(" oninput="v_ae.textContent=this.value" onchange="tuneCam('ae',this.value)">
+          </div>
+          <div class="tune-item">
+            <label for="c_br">ความสว่าง (BR) <span class="val-pill" id="v_br">)rawliteral" + String(camBrightness) + R"rawliteral(</span></label>
+            <input type="range" id="c_br" name="c_br" min="-2" max="2" value=")rawliteral" + String(camBrightness) + R"rawliteral(" oninput="v_br.textContent=this.value" onchange="tuneCam('br',this.value)">
+          </div>
+          <div class="tune-item">
+            <label for="c_ct">คอนทราสต์ (CT) <span class="val-pill" id="v_ct">)rawliteral" + String(camContrast) + R"rawliteral(</span></label>
+            <input type="range" id="c_ct" name="c_ct" min="-2" max="2" value=")rawliteral" + String(camContrast) + R"rawliteral(" oninput="v_ct.textContent=this.value" onchange="tuneCam('ct',this.value)">
+          </div>
+          <div class="tune-item">
+            <label for="c_sat">ความสดสี (SAT) <span class="val-pill" id="v_sat">)rawliteral" + String(camSaturation) + R"rawliteral(</span></label>
+            <input type="range" id="c_sat" name="c_sat" min="-2" max="2" value=")rawliteral" + String(camSaturation) + R"rawliteral(" oninput="v_sat.textContent=this.value" onchange="tuneCam('sat',this.value)">
+          </div>
+          <div class="tune-item">
+            <label for="c_sh">ความคมชัด (SH) <span class="val-pill" id="v_sh">)rawliteral" + String(camSharpness) + R"rawliteral(</span></label>
+            <input type="range" id="c_sh" name="c_sh" min="-2" max="2" value=")rawliteral" + String(camSharpness) + R"rawliteral(" oninput="v_sh.textContent=this.value" onchange="tuneCam('sh',this.value)">
+          </div>
+          <div class="tune-item">
+            <label for="c_gc">เพดาน ISO (Gain)</label>
+            <select id="c_gc" name="c_gc" onchange="tuneCam('gc',this.value)">
+              <option value="0" )rawliteral" + String(effGc == 0 ? "selected" : "") + R"rawliteral(>2X (ห้องสว่าง แนะนำ)</option>
+              <option value="1" )rawliteral" + String(effGc == 1 ? "selected" : "") + R"rawliteral(>4X (แสงปานกลาง)</option>
+              <option value="2" )rawliteral" + String(effGc == 2 ? "selected" : "") + R"rawliteral(>8X (แสงน้อย)</option>
+              <option value="3" )rawliteral" + String(effGc == 3 ? "selected" : "") + R"rawliteral(>16X (มืดมาก)</option>
+            </select>
+          </div>
+          <div class="tune-item" style="grid-column:1 / -1;">
+            <label for="c_aec2">โหมดกลางคืน (AEC2 Night Mode)</label>
+            <select id="c_aec2" name="c_aec2" onchange="tuneCam('aec2',this.value)">
+              <option value="0" )rawliteral" + String(effAec2 == 0 ? "selected" : "") + R"rawliteral(>ปิด (0) — แนะนำสำหรับ OV5640 กันภาพสว่างเกิน</option>
+              <option value="1" )rawliteral" + String(effAec2 == 1 ? "selected" : "") + R"rawliteral(>เปิด (1) — สำหรับที่มืดมากหรือกล้อง OV3660</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <label for="relay" style="font-size:0.9rem;">🌐 Cloud Relay หลัก (เลือกโซน 1 แตะ หรือแก้เองถาวร):</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+        <button type="button" class="btn-mini" onclick="setRelayPreset('us')">🇺🇸 US หลัก + SG สำรอง</button>
+        <button type="button" class="btn-mini ghost" onclick="setRelayPreset('sg')">🇸🇬 SG หลัก + US สำรอง</button>
+      </div>
+      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak">
+
+      <label for="relay2" style="font-size:0.9rem;">🔄 Cloud Relay สำรอง (Auto-Failover):</label>
+      <input type="text" id="relay2" name="relay2" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl2) + R"rawliteral(" placeholder="wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak">
+
+      <label for="ngate" style="font-size:0.9rem;">🎛️ ค่าตัวเลข Noise Gate ละเอียด (180–2500):</label>
+      <input type="number" id="ngate" name="ngate" min="180" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(" oninput="syncNGate(this.value)">
+
+      <label for="apikey" style="font-size:0.9rem;">🔑 Gemini API Key (สำหรับโหมดปุ่มกด REST สำรอง):</label>
+      <input type="text" id="apikey" name="apikey" placeholder="เว้นว่างไว้หากใช้คีย์เดิม">
+      <div class="hint">สถานะคีย์ปัจจุบัน: )rawliteral" + maskedKey + R"rawliteral(</div>
+    </div>
+
+    <button type="submit" class="btn-save">✅ บันทึกการตั้งค่าและเริ่มใช้งานทันที</button>
   </form>
 </main>
 <script>
 var DEF_AEC2=)rawliteral" + String(defAec2) + R"rawliteral(, DEF_AE=)rawliteral" + String(defAe) + R"rawliteral(, DEF_GC=)rawliteral" + String(defGc) + R"rawliteral(;
 var INIT_NETS=)rawliteral" + cachedWifiScanJson + R"rawliteral(;
 var lastCamFlash=0;
-function setNGate(val){
-  var el=document.getElementById('ngate');
-  if(!el) return;
-  el.value=val;
+function toggleDevPanel(){
+  var p=document.getElementById('devPanel'), a=document.getElementById('devArrow');
+  if(!p) return;
+  var open = (p.style.display === 'block');
+  p.style.display = open ? 'none' : 'block';
+  a.textContent = open ? '▼ เปิดดู' : '▲ ซ่อน';
+}
+function copyText(txt, btn){
+  if(!txt){ alert('ยังไม่ได้กรอกข้อมูลที่จะคัดลอก'); return; }
+  var orig = btn ? btn.textContent : '';
+  var done = function(){
+    if(btn){ btn.textContent='✅ คัดลอกแล้ว'; setTimeout(function(){ btn.textContent=orig; }, 1600); }
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });
+  } else { fallbackCopy(txt, done); }
+}
+function fallbackCopy(txt, cb){
+  var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+  ta.select(); try{ document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta); if(cb) cb();
+}
+function genSosCode(){
+  var ph = (document.getElementById('sos_phone').value || '').replace(/[^0-9]/g,'');
+  var el = document.getElementById('sos_ntfy');
+  var code = ph.length >= 6 ? ('seespeak-' + ph) : ('seespeak-' + Math.floor(100000 + Math.random()*900000));
+  el.value = code;
   el.classList.add('flash-ok');
   setTimeout(function(){ el.classList.remove('flash-ok'); }, 900);
+}
+function syncNGate(val){
+  var v = parseInt(val, 10) || 320;
+  document.getElementById('mQ').className = 'vol-preset' + (v <= 285 ? ' active' : '');
+  document.getElementById('mN').className = 'vol-preset' + (v > 285 && v <= 460 ? ' active' : '');
+  document.getElementById('mL').className = 'vol-preset' + (v > 460 ? ' active' : '');
+}
+function setNGate(val){
+  var el=document.getElementById('ngate');
+  if(el) el.value=val;
+  syncNGate(val);
 }
 function setRelayPreset(region){
   var r1=document.getElementById('relay'), r2=document.getElementById('relay2');
@@ -1616,7 +1741,7 @@ function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
   document.getElementById('bM').className='vol-preset'+(v>14&&v<=19?' active':'');
   document.getElementById('bH').className='vol-preset'+(v>=20?' active':'');}
 function setVol(v){syncVol(v);fetch('/set_vol?vol='+v).catch(function(){});}
-syncVol()rawliteral" + volStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.length){ renderNets(INIT_NETS); } else { scanWifi(); }
+syncVol()rawliteral" + volStr + ");\nsyncNGate(" + ngateStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.length){ renderNets(INIT_NETS); } else { scanWifi(); }
 </script>
 </body></html>
 )rawliteral";
@@ -1626,7 +1751,7 @@ syncVol()rawliteral" + volStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.
 void startSetupPortal() {
     stopLiveMode();
     inSetupMode = true;
-    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V3.9.5 ===");
+    Serial.println("\n=== เข้าสู่โหมดตั้งค่า SeeSpeak-Setup V4.0 ===");
 
     vibrate(2, 120, 100);
     delay(120);
@@ -1747,13 +1872,15 @@ void startSetupPortal() {
             server.hasArg("c_ct") ? server.arg("c_ct").toInt() : camContrast,
             server.hasArg("c_sat") ? server.arg("c_sat").toInt() : camSaturation,
             server.hasArg("c_sh") ? server.arg("c_sh").toInt() : camSharpness,
-            server.hasArg("c_gc") ? server.arg("c_gc").toInt() : camGainCeil
+            server.hasArg("c_gc") ? server.arg("c_gc").toInt() : camGainCeil,
+            server.arg("sos_name"), server.arg("sos_phone"),
+            server.arg("sos_ntfy"), server.arg("sos_extra")
         );
         server.send(200, "text/html; charset=utf-8",
             "<!DOCTYPE html><html lang='th'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>"
             "<body style='font-family:sans-serif;background:#0F172A;color:#FFF;text-align:center;padding:30px;'>"
-            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V3.9.5 สำเร็จ!</h2>"
-            "<p>บันทึก Dual-Relay, Wi-Fi, เสียงผู้ช่วย และค่าจูนกล้องถาวรแล้ว<br>กำลังรีสตาร์ทเชื่อมต่อทันที...</p></body></html>");
+            "<h2>✅ บันทึกการตั้งค่า SeeSpeak V4.0 สำเร็จ!</h2>"
+            "<p>บันทึก Wi-Fi, เสียงผู้ช่วย, ข้อมูลผู้ดูแล SOS และค่าทั้งหมดถาวรแล้ว<br>กำลังรีสตาร์ทเชื่อมต่อทันที...</p></body></html>");
         vibrate(2, 120, 80);
         unsigned long flushStart = millis();
         while (millis() - flushStart < 1200) {
@@ -2043,6 +2170,24 @@ void sendLiveBatteryStatus(bool force = false) {
     lastSentBatPct = pct;
 }
 
+void sendLiveSosConfig() {
+    if (!liveWsConnected) return;
+    if (savedCareName.length() == 0 && savedCarePhone.length() == 0 &&
+        savedSosNtfy.length() == 0 && savedSosExtra.length() == 0) return;
+    String json = "{\"name\":\"" + escapeJsonString(savedCareName) +
+                  "\",\"phone\":\"" + escapeJsonString(savedCarePhone) +
+                  "\",\"ntfy\":\"" + escapeJsonString(savedSosNtfy) +
+                  "\",\"extra\":\"" + escapeJsonString(savedSosExtra) + "\"}";
+    size_t jlen = json.length();
+    if (jlen == 0 || jlen > 500) return;
+    uint8_t pkt[512];
+    pkt[0] = MSG_ESP_SOS_CONFIG;
+    memcpy(pkt + 1, json.c_str(), jlen);
+    liveWS.sendBIN(pkt, jlen + 1);
+    Serial.printf("[Live 2B] ซิงค์ข้อมูลผู้ดูแล SOS ขึ้น Relay แล้ว (ผู้ดูแล=%s, ntfy=%s)\n",
+                  savedCareName.c_str(), savedSosNtfy.c_str());
+}
+
 void onLiveSessionReady() {
     if (liveWsConnected) return;
     liveWsConnected          = true;
@@ -2074,7 +2219,8 @@ void onLiveSessionReady() {
         vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมใช้งานจริง 100%!
     }
     sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
-    sendLiveJpegFrame(false);    // 2. ส่งภาพมุมมองแรก VGA ขึ้นไปล่วงหน้า
+    sendLiveSosConfig();         // 2. ซิงค์ข้อมูลผู้ดูแล & ช่องทาง SOS จากหน้าตั้งค่าขึ้น Relay ทันที
+    sendLiveJpegFrame(false);    // 3. ส่งภาพมุมมองแรก VGA ขึ้นไปล่วงหน้า
     if (!liveBootGreeted && pendingGreetMode > 0 && !bootWelcomeSent) {
         bootWelcomeSent = true;
         uint8_t greetPkt[2] = { MSG_ESP_WELCOME, pendingGreetMode };
