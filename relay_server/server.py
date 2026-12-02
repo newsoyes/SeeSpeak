@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.0.0"
+RELAY_VERSION = "4.1.0"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -59,7 +59,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.0 SuperBrain Relay", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.1 SuperBrain Relay", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -69,12 +69,13 @@ GEMINI_VOICE_NAME = os.getenv("GEMINI_VOICE_NAME", "Leda").strip()
 ALLOWED_VOICES = {"Leda", "Laomedeia", "Aoede", "Zephyr", "Puck", "Autonoe", "Kore", "Fenrir"}
 MALE_VOICES = {"Puck", "Fenrir"}
 
-# ช่องทางส่ง SOS ฉุกเฉิน (ตั้งใน Render -> Environment ได้ตามต้องการ — ไม่ตั้งก็ดูและทดสอบสดได้บน /dashboard!)
+# ช่องทางส่ง SOS ฉุกเฉิน (ผู้ใช้กรอกเองจากหน้า SeeSpeak-Setup บนแว่นได้เลยโดยไม่ต้องยุ่งกับ Render! หรือตั้งค่าเริ่มต้นใน Render Env เพิ่มได้)
+NTFY_DEFAULT_TOPIC = os.getenv("NTFY_TOPIC", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 LINE_CHANNEL_ACCESS_TOKEN = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
-LINE_TARGET_ID = os.getenv("LINE_TARGET_ID", "").strip()  # User ID หรือ Group ID ใน LINE Messaging API
-SOS_WEBHOOK_URL = os.getenv("SOS_WEBHOOK_URL", "").strip()  # Discord / Make / n8n / Custom Webhook
+LINE_TARGET_ID = os.getenv("LINE_TARGET_ID", "").strip()
+SOS_WEBHOOK_URL = os.getenv("SOS_WEBHOOK_URL", "").strip()
 PUBLIC_BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
 
 DATA_DIR = os.getenv("SEESPEAK_DATA_DIR", "/tmp").strip() or "/tmp"
@@ -173,18 +174,20 @@ CURRENCY_ALIASES = {
 }
 
 SEESPEAK_SYSTEM_PROMPT = (
-    "คุณคือ น้องซีสปีค (SeeSpeak V4.0 SuperBrain) ผู้ช่วยสาวน้อยอัจฉริยะรอบรู้บนแว่นตาสำหรับผู้บกพร่องทางสายตาในประเทศไทย "
+    "คุณคือ น้องซีสปีค (SeeSpeak V4.1 SuperBrain) ผู้ช่วยสาวน้อยอัจฉริยะรอบรู้บนแว่นตาสำหรับผู้บกพร่องทางสายตาในประเทศไทย "
     "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตา ได้ยินเสียงคำถามตลอดเวลา และมีเครื่องมือเชื่อมต่อโลกออนไลน์ครบวงจร\n"
     "กฎเหล็กและทักษะอัจฉริยะที่ต้องปฏิบัติตามอย่างเคร่งครัด:\n"
-    "1. [ภาษาและบุคลิกเสียง] พูดตอบกลับเป็นภาษาไทยที่สุภาพ เป็นธรรมชาติ ชัดเจน ด้วยน้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส สม่ำเสมอ ลงท้ายด้วย ค่ะ หรือ นะคะ "
-    "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งาน! "
-    "(ข้อยกเว้นเดียวที่อนุญาตให้พูดภาษาต่างประเทศได้คือ: เมื่อผู้ใช้งานสั่งให้แปล/ออกเสียงเป็นภาษาต่างประเทศ เช่น 'ช่วยพูดเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' หรืออ่านชื่อแบรนด์บนป้าย)\n"
+    "1. [กฎล็อกภาษาไทยเด็ดขาด 100% — ห้ามหลุดภาษาอังกฤษ!] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้น 100% ทุกกรณี! "
+    "แม้ข้อมูลที่ได้รับจากเครื่องมือค้นหา (ข่าว/Wikipedia/เว็บ) จะมีภาษาอังกฤษปนอยู่ หรือผู้ใช้ถามชื่อบุคคล/สินค้า/ยาชาวต่างชาติ "
+    "(เช่น วอร์เรน บัฟเฟตต์, อีลอน มัสก์, ไอโฟน) ห้ามเปลี่ยนไปพูดประโยคภาษาอังกฤษเด็ดขาด! ให้แปลและสรุปตอบเป็นภาษาไทยธรรมชาติทั้งหมด "
+    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส สม่ำเสมอ ลงท้ายด้วย ค่ะ หรือ นะคะ ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน! "
+    "(ข้อยกเว้นเดียวที่อนุญาตให้พูดคำภาษาต่างประเทศสั้น ๆ ได้คือเมื่อผู้ใช้งานสั่งตรง ๆ ว่า 'ช่วยแปลเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' เท่านั้น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
     "2. [ปรับความยาวคำตอบอัจฉริยะ — Adaptive Verbosity] "
     "- สำหรับคำถามทั่วไปขณะเดิน/ถามวัตถุ/นับเงิน/เวลา/แบต: ตอบกระชับตรงประเด็น 1-3 ประโยค "
-    "- แต่หากผู้ใช้งานถามความรู้เชิงลึก ขอให้อธิบายละเอียด เล่าเรื่อง สอนหนังสือ ถามข่าววันนี้ หรือขอให้อ่าน/สรุปเอกสารยาวๆ: "
+    "- แต่หากผู้ใช้งานถามความรู้เชิงลึก ถามประวัติบุคคล ขอให้อธิบายละเอียด เล่าเรื่อง สอนหนังสือ ถามข่าววันนี้ หรือขอให้อ่าน/สรุปเอกสารยาวๆ: "
     "ให้พูดอธิบายอย่างละเอียด ครบถ้วน มีโครงสร้างเข้าใจง่าย 5-10 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
     "3. [ห้ามตอบมั่วจากเสียงรบกวน] หากเสียงที่ส่งเข้ามาเป็นเพียงเสียงพัดลม เสียงกระแทก หรือฟังไม่เป็นคำพูดเลย ให้ตอบสั้นๆ ว่า 'เมื่อกี้ฟังไม่ชัด รบกวนพูดอีกครั้งนะคะ'\n"
-    "4. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข:\n"
+    "4. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
     "   - ถามข่าววันนี้ ราคาทอง ราคาน้ำมัน ผลกีฬา ข้อมูลยา/ผลข้างเคียง หรือข้อมูลล่าสุดบนเว็บ -> เรียก search_web_and_news เสมอ! (ถ้าถามข่าวเด่นวันนี้ส่ง topic='top_news')\n"
     "   - ถามอากาศ ฝนตกไหม กี่องศา -> เรียก get_thai_weather เสมอ!\n"
     "   - ถามเวลา/วันที่ -> เรียก get_thai_datetime เสมอ!\n"
@@ -356,6 +359,7 @@ MSG_ESP_BUTTON_CMD   = 0x08
 MSG_ESP_BATTERY_INFO = 0x09
 MSG_ESP_WELCOME      = 0x0A
 MSG_ESP_KEEPALIVE    = 0x0B
+MSG_ESP_SOS_CONFIG   = 0x0C  # ESP32 -> Relay: Caregiver & SOS config JSON from SeeSpeak-Setup (no Render editing!)
 
 MSG_AI_AUDIO_PCM     = 0x10
 MSG_AI_SPEAK_START   = 0x11
@@ -410,14 +414,160 @@ runtime_state: dict[str, Any] = {
 dashboard_state: dict[str, Any] = {
     "latest_jpeg_bytes": b"",
     "latest_jpeg_time": None,
+    "caregiver": {"name": "", "phone": "", "ntfy": NTFY_DEFAULT_TOPIC, "has_extra": False},
     "chat_log": [],        # [{"time", "user", "ai"}] เก็บล่าสุด 20 รายการ
     "sos_history": [],     # [{"id", "time", "message", "bat_pct", "channels", "has_photo"}]
     "sos_photos": {},      # {sos_id: jpeg_bytes} เก็บล่าสุด 10 ภาพ
     "active_timers": {},   # {timer_id: {"label", "fire_at", "total_sec"}}
 }
 
-# Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที)
+# Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที) และ Cache เสียงคั่น "กำลังค้นหาข้อมูลให้สักครู่นะคะ" (เสียงจริง Gemini ตาม voice ที่เลือก!)
 _fx_cache: dict[str, Any] = {"ts": 0.0, "rates": None}
+_voice_cue_cache: dict[tuple[str, str], bytes] = {}
+_voice_cue_warming: set[str] = set()
+
+
+def _make_soft_chime_pcm() -> bytes:
+    """เสียงติ๊งนุ่มนวล 2 โน้ต (587Hz -> 880Hz, 180ms) ใช้ชั่วคราวเฉพาะ 2 วิแรกก่อนเสียงคั่นภาษาไทยอุ่นเสร็จ"""
+    sr = 16000
+    t1 = np.linspace(0, 0.09, int(sr * 0.09), endpoint=False, dtype=np.float32)
+    t2 = np.linspace(0, 0.11, int(sr * 0.11), endpoint=False, dtype=np.float32)
+    env1 = np.sin(np.pi * t1 / 0.09)
+    env2 = np.sin(np.pi * t2 / 0.11)
+    n1 = np.sin(2 * np.pi * 587.33 * t1) * env1 * 7500.0
+    n2 = np.sin(2 * np.pi * 880.00 * t2) * env2 * 8000.0
+    gap = np.zeros(int(sr * 0.025), dtype=np.float32)
+    wave = np.concatenate([n1, gap, n2, np.zeros(int(sr * 0.06), dtype=np.float32)])
+    return np.clip(wave, -32768.0, 32767.0).astype(np.int16).tobytes()
+
+
+_SOFT_CHIME_PCM: Optional[bytes] = None
+
+
+def get_cue_script(cue_key: str, voice_name: str) -> str:
+    is_male = voice_name in MALE_VOICES
+    p = "ครับ" if is_male else "ค่ะ"
+    pe = "ครับ" if is_male else "คะ"
+    if cue_key == "weather":
+        return f"กำลังเช็กสภาพอากาศให้สักครู่นะ{pe}"
+    if cue_key == "sos":
+        return f"รับทราบ{p} กำลังส่งสัญญาณฉุกเฉินพร้อมภาพให้ทันทีนะ{pe}"
+    return f"กำลังค้นหาข้อมูลให้สักครู่นะ{pe}"
+
+
+def get_cached_cue_pcm(cue_key: str, voice_name: str) -> bytes:
+    global _SOFT_CHIME_PCM
+    pcm = _voice_cue_cache.get((voice_name, cue_key))
+    if pcm:
+        return pcm
+    # ลองอ่านจากไฟล์แคช /tmp เผื่อเคยสร้างไว้แล้ว
+    fpath = os.path.join(DATA_DIR, f"seespeak_cue_v41_{voice_name}_{cue_key}.pcm")
+    if os.path.exists(fpath):
+        try:
+            with open(fpath, "rb") as f:
+                data = f.read()
+            if len(data) > 2000:
+                _voice_cue_cache[(voice_name, cue_key)] = data
+                return data
+        except Exception:
+            pass
+    if _SOFT_CHIME_PCM is None:
+        _SOFT_CHIME_PCM = _make_soft_chime_pcm()
+    return _SOFT_CHIME_PCM
+
+
+async def _synth_single_voice_cue(api_key: str, voice_name: str, cue_key: str) -> None:
+    if (voice_name, cue_key) in _voice_cue_cache:
+        return
+    fpath = os.path.join(DATA_DIR, f"seespeak_cue_v41_{voice_name}_{cue_key}.pcm")
+    if os.path.exists(fpath):
+        try:
+            with open(fpath, "rb") as f:
+                data = f.read()
+            if len(data) > 2000:
+                _voice_cue_cache[(voice_name, cue_key)] = data
+                return
+        except Exception:
+            pass
+
+    ws = None
+    try:
+        url = f"{GEMINI_LIVE_WS_URL}?key={api_key}"
+        try:
+            ws = await websockets.connect(url, family=socket.AF_INET, open_timeout=8, max_size=4 * 1024 * 1024)
+        except OSError:
+            ws = await websockets.connect(url, open_timeout=8, max_size=4 * 1024 * 1024)
+        model_name = runtime_state.get("last_active_model") or LIVE_MODEL_CANDIDATES[0]
+        setup_pkt = {
+            "setup": {
+                "model": model_name,
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_name}}},
+                },
+                "systemInstruction": {
+                    "parts": [{"text": "คุณคือผู้ช่วยพูดภาษาไทย อ่านออกเสียงเฉพาะคำในเครื่องหมายคำพูดให้ตรงตัว สดใส กระชับ ไว เป็นภาษาไทยเท่านั้น ห้ามพูดเพิ่ม"}]
+                },
+            }
+        }
+        await ws.send(json.dumps(setup_pkt, ensure_ascii=False))
+        raw_ack = await asyncio.wait_for(ws.recv(), timeout=8.0)
+        if "setupComplete" not in json.loads(raw_ack):
+            return
+        script = get_cue_script(cue_key, voice_name)
+        await ws.send(json.dumps({
+            "clientContent": {
+                "turns": [{"role": "user", "parts": [{"text": f"อ่านคำนี้ตรงตัวสั้น ๆ กระชับ ไว เป็นภาษาไทยเท่านั้น: \"{script}\""}]}],
+                "turnComplete": True,
+            }
+        }, ensure_ascii=False))
+        ds = StatefulDownsampler24to16()
+        pcm_buf = bytearray()
+        deadline = time.time() + 9.0
+        while time.time() < deadline:
+            raw_m = await asyncio.wait_for(ws.recv(), timeout=max(0.5, deadline - time.time()))
+            if isinstance(raw_m, bytes):
+                raw_m = raw_m.decode("utf-8", errors="ignore")
+            pkt = json.loads(raw_m)
+            sc = pkt.get("serverContent") or {}
+            mt = sc.get("modelTurn") or {}
+            for part in mt.get("parts", []):
+                idata = part.get("inlineData") or {}
+                if idata.get("mimeType", "").startswith("audio/pcm"):
+                    pcm_buf.extend(ds.process(base64.b64decode(idata["data"])))
+            if sc.get("turnComplete"):
+                break
+        if len(pcm_buf) > 4000:
+            # เติมช่วงเงียบสั้น 160ms ต่อท้ายให้ไหลเข้าคำตอบหลักแบบนุ่มนวล
+            pcm_buf.extend(b"\x00" * 5120)
+            data = bytes(pcm_buf)
+            _voice_cue_cache[(voice_name, cue_key)] = data
+            try:
+                os.makedirs(DATA_DIR, exist_ok=True)
+                with open(fpath, "wb") as f:
+                    f.write(data)
+            except Exception:
+                pass
+            logger.info("🎙️ แคชเสียงคั่นธรรมชาติ [%s/%s] สำเร็จ (%d bytes ~%.1fs)", voice_name, cue_key, len(data), len(data) / 32000.0)
+    except Exception as exc:
+        logger.debug("Warm voice cue %s/%s skipped: %s", voice_name, cue_key, exc)
+    finally:
+        if ws is not None:
+            try:
+                await ws.close()
+            except Exception:
+                pass
+
+
+async def warm_voice_cues_bg(api_key: str, voice_name: str) -> None:
+    if voice_name in _voice_cue_warming:
+        return
+    _voice_cue_warming.add(voice_name)
+    try:
+        for cue_key in ("search", "weather", "sos"):
+            await _synth_single_voice_cue(api_key, voice_name, cue_key)
+    finally:
+        _voice_cue_warming.discard(voice_name)
 
 
 # ---------------------------------------------------------------------------
@@ -625,7 +775,9 @@ async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
         wiki_task = asyncio.to_thread(_fetch_wikipedia_summary, q, "th")
         news_hits, wiki_hit, bing_hits = await asyncio.gather(news_task, wiki_task, bing_task)
         if not wiki_hit and not news_hits:
-            wiki_hit = await asyncio.to_thread(_fetch_wikipedia_summary, q, "en")
+            en_hit = await asyncio.to_thread(_fetch_wikipedia_summary, q, "en")
+            if en_hit:
+                wiki_hit = "[ข้อมูลอ้างอิงภาษาอังกฤษ — กรุณาแปลและสรุปตอบเป็นภาษาไทยเท่านั้น ห้ามพูดภาษาอังกฤษ]: " + en_hit
 
     parts = []
     if news_hits:
@@ -803,15 +955,59 @@ def tool_calculate_math(expression: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 4. ระบบส่งแจ้งเตือนฉุกเฉิน SOS (Telegram Photo + LINE Messaging + Webhook + Dashboard)
+# 4. ระบบส่งแจ้งเตือนฉุกเฉิน SOS (ntfy Push+Photo ฟรี + Telegram Photo + LINE + Webhook + Dashboard)
 # ---------------------------------------------------------------------------
-def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes) -> str:
-    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+def _send_ntfy_sos_sync(
+    topic: str,
+    caption: str,
+    sos_id: str,
+    has_photo: bool,
+    base_url: str,
+    phone: str = "",
+) -> str:
+    clean_topic = re.sub(r"[^A-Za-z0-9_\-]", "", (topic or "").strip())
+    if not clean_topic:
+        return ""
+    actions: list[dict[str, str]] = []
+    if base_url:
+        actions.append({"action": "view", "label": "เปิดดูภาพ & แดชบอร์ด", "url": f"{base_url}/dashboard"})
+    clean_phone = re.sub(r"[^0-9+]", "", phone or "")
+    if len(clean_phone) >= 8:
+        actions.append({"action": "view", "label": f"โทร {phone}", "url": f"tel:{clean_phone}"})
+    payload: dict[str, Any] = {
+        "topic": clean_topic,
+        "title": "🚨 SeeSpeak SOS แจ้งเหตุฉุกเฉิน!",
+        "message": caption,
+        "priority": 5,
+        "tags": ["rotating_light", "sos"],
+    }
+    if base_url:
+        payload["click"] = f"{base_url}/dashboard"
+        if has_photo:
+            payload["attach"] = f"{base_url}/sos-photo/{sos_id}.jpg"
+    if actions:
+        payload["actions"] = actions
+    req = urllib.request.Request(
+        "https://ntfy.sh",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        if 200 <= r.status < 300:
+            return f"ntfy({clean_topic})"
+    return ""
+
+
+def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes, bot_token: str = "", chat_id: str = "") -> str:
+    tok = (bot_token or TELEGRAM_BOT_TOKEN).strip()
+    cid = (chat_id or TELEGRAM_CHAT_ID).strip()
+    if not tok or not cid:
         return ""
     if jpeg_bytes:
         boundary = f"----SeeSpeakSOS{uuid.uuid4().hex}"
         body = bytearray()
-        for k, v in [("chat_id", TELEGRAM_CHAT_ID), ("caption", caption)]:
+        for k, v in [("chat_id", cid), ("caption", caption)]:
             body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8"))
         body.extend(
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"seespeak_sos.jpg\"\r\n"
@@ -819,11 +1015,11 @@ def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes) -> str:
         )
         body.extend(jpeg_bytes)
         body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
-        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+        url = f"https://api.telegram.org/bot{tok}/sendPhoto"
         req = urllib.request.Request(url, data=bytes(body), headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
     else:
-        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-        payload = json.dumps({"chat_id": TELEGRAM_CHAT_ID, "text": caption}).encode("utf-8")
+        url = f"https://api.telegram.org/bot{tok}/sendMessage"
+        payload = json.dumps({"chat_id": cid, "text": caption}).encode("utf-8")
         req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=8.0) as r:
         if 200 <= r.status < 300:
@@ -831,12 +1027,12 @@ def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes) -> str:
     return ""
 
 
-def _send_line_sos_sync(caption: str, sos_id: str, has_photo: bool) -> str:
+def _send_line_sos_sync(caption: str, sos_id: str, has_photo: bool, base_url: str) -> str:
     if not LINE_CHANNEL_ACCESS_TOKEN or not LINE_TARGET_ID:
         return ""
     messages: list[dict[str, Any]] = [{"type": "text", "text": caption}]
-    if has_photo and PUBLIC_BASE_URL:
-        photo_url = f"{PUBLIC_BASE_URL}/sos-photo/{sos_id}.jpg"
+    if has_photo and base_url:
+        photo_url = f"{base_url}/sos-photo/{sos_id}.jpg"
         messages.append({
             "type": "image",
             "originalContentUrl": photo_url,
@@ -858,20 +1054,22 @@ def _send_line_sos_sync(caption: str, sos_id: str, has_photo: bool) -> str:
     return ""
 
 
-def _send_webhook_sos_sync(caption: str, bat_pct: Optional[int], sos_id: str) -> str:
-    if not SOS_WEBHOOK_URL:
+def _send_webhook_sos_sync(caption: str, bat_pct: Optional[int], sos_id: str, base_url: str, webhook_url: str = "") -> str:
+    target = (webhook_url or SOS_WEBHOOK_URL).strip()
+    if not target or not (target.startswith("https://") or target.startswith("http://")):
         return ""
+    photo_url = f"{base_url}/sos-photo/{sos_id}.jpg" if base_url else ""
     payload = json.dumps({
-        "content": caption,
+        "content": caption + (f"\n📷 ภาพล่าสุด: {photo_url}" if photo_url else ""),
         "text": caption,
         "sos_id": sos_id,
         "battery_pct": bat_pct,
-        "photo_url": f"{PUBLIC_BASE_URL}/sos-photo/{sos_id}.jpg" if PUBLIC_BASE_URL else "",
-    }).encode("utf-8")
+        "photo_url": photo_url,
+    }, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
-        SOS_WEBHOOK_URL,
+        target,
         data=payload,
-        headers={"Content-Type": "application/json", "User-Agent": "SeeSpeak/4.0"},
+        headers={"Content-Type": "application/json", "User-Agent": "SeeSpeak/4.1"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=8.0) as r:
@@ -885,10 +1083,19 @@ async def tool_send_sos_alert(
     bat_pct: Optional[int],
     bat_mv: Optional[int],
     latest_jpeg_b64: str,
+    sos_cfg: Optional[dict] = None,
+    public_base_url: str = "",
 ) -> dict:
     runtime_state["sos_alerts_sent"] += 1
     dt = format_thai_datetime()
     sos_id = uuid.uuid4().hex[:10]
+    cfg = sos_cfg or {}
+    care_name = (cfg.get("name") or "").strip()
+    care_phone = (cfg.get("phone") or "").strip()
+    ntfy_topic = (cfg.get("ntfy") or "").strip() or NTFY_DEFAULT_TOPIC
+    extra_ch = (cfg.get("extra") or "").strip()
+    base_url = (public_base_url or PUBLIC_BASE_URL).strip().rstrip("/")
+
     msg_clean = (message or "ขอความช่วยเหลือฉุกเฉินจากผู้ใช้งานแว่นตา SeeSpeak").strip()
     bat_txt = f"{bat_pct}%" if bat_pct is not None else "ไม่ทราบ"
     v_txt = f" ({bat_mv/1000.0:.2f}V)" if (bat_mv and bat_mv > 2000) else ""
@@ -901,11 +1108,16 @@ async def tool_send_sos_alert(
     if not jpeg_bytes and dashboard_state["latest_jpeg_bytes"]:
         jpeg_bytes = dashboard_state["latest_jpeg_bytes"]
 
+    care_line = ""
+    if care_name or care_phone:
+        care_line = f"\nผู้ดูแล: {care_name or '-'} {('(' + care_phone + ')') if care_phone else ''}".strip()
+
     caption = (
         f"🚨 แจ้งเตือนฉุกเฉิน SOS จากแว่น SeeSpeak!\n"
         f"ข้อความ: {msg_clean}\n"
         f"เวลา: {dt['summary_thai']}\n"
         f"แบตเตอรี่แว่น: {bat_txt}{v_txt}"
+        + (f"\n{care_line}" if care_line else "")
     )
 
     if jpeg_bytes:
@@ -923,13 +1135,34 @@ async def tool_send_sos_alert(
             logger.warning("SOS channel error (%s): %s", fn.__name__, exc)
             return ""
 
-    results = await asyncio.gather(
+    # แยกช่องทางเสริมที่ผู้ใช้กรอกจากหน้า SeeSpeak-Setup (รองรับ Webhook URL, Telegram BOT_TOKEN:CHAT_ID, หรือ Chat ID เดี่ยว)
+    extra_webhook = ""
+    extra_tg_tok = ""
+    extra_tg_cid = ""
+    if extra_ch:
+        if extra_ch.startswith("https://") or extra_ch.startswith("http://"):
+            extra_webhook = extra_ch
+        elif extra_ch.count(":") >= 2:
+            # รูปแบบ <bot_id>:<bot_secret>:<chat_id>
+            p_tok, p_cid = extra_ch.rsplit(":", 1)
+            extra_tg_tok, extra_tg_cid = p_tok.strip(), p_cid.strip()
+        elif re.fullmatch(r"-?\d{5,20}", extra_ch) and TELEGRAM_BOT_TOKEN:
+            extra_tg_tok, extra_tg_cid = TELEGRAM_BOT_TOKEN, extra_ch
+
+    tasks = [
+        _safe_run(_send_ntfy_sos_sync, ntfy_topic, caption, sos_id, bool(jpeg_bytes), base_url, care_phone),
         _safe_run(_send_telegram_sos_sync, caption, jpeg_bytes),
-        _safe_run(_send_line_sos_sync, caption, sos_id, bool(jpeg_bytes)),
-        _safe_run(_send_webhook_sos_sync, caption, bat_pct, sos_id),
-    )
+        _safe_run(_send_line_sos_sync, caption, sos_id, bool(jpeg_bytes), base_url),
+        _safe_run(_send_webhook_sos_sync, caption, bat_pct, sos_id, base_url),
+    ]
+    if extra_tg_tok and extra_tg_cid:
+        tasks.append(_safe_run(_send_telegram_sos_sync, caption, jpeg_bytes, extra_tg_tok, extra_tg_cid))
+    if extra_webhook:
+        tasks.append(_safe_run(_send_webhook_sos_sync, caption, bat_pct, sos_id, base_url, extra_webhook))
+
+    results = await asyncio.gather(*tasks)
     for ch in results:
-        if ch:
+        if ch and ch not in channels_sent:
             channels_sent.append(ch)
 
     dashboard_state["sos_history"].insert(
@@ -938,6 +1171,7 @@ async def tool_send_sos_alert(
             "id": sos_id,
             "time": f"{dt['date_thai']} {dt['time_24h']}",
             "message": msg_clean,
+            "caregiver": care_name,
             "bat_pct": bat_pct,
             "channels": channels_sent,
             "has_photo": bool(jpeg_bytes),
@@ -946,12 +1180,13 @@ async def tool_send_sos_alert(
     del dashboard_state["sos_history"][15:]
     logger.warning("🚨 SOS Alert [%s] sent via %s: %s", sos_id, channels_sent, msg_clean)
     ch_str = ", ".join(channels_sent)
+    to_who = f"คุณ{care_name}" if care_name else "ผู้ดูแล"
     return {
         "ok": True,
         "sos_id": sos_id,
         "channels": channels_sent,
         "photo_attached": bool(jpeg_bytes),
-        "summary_thai": f"ส่งสัญญาณขอความช่วยเหลือฉุกเฉินพร้อมภาพถ่ายล่าสุดไปยัง {ch_str} เรียบร้อยแล้ว",
+        "summary_thai": f"ส่งสัญญาณขอความช่วยเหลือฉุกเฉินพร้อมภาพถ่ายล่าสุดไปหา{to_who}ผ่าน {ch_str} เรียบร้อยแล้ว",
     }
 
 
@@ -1300,10 +1535,12 @@ async def health_check():
             "api_key_configured": bool(GEMINI_API_KEY),
             "sos_channels": {
                 "dashboard": True,
+                "ntfy": bool(dashboard_state["caregiver"].get("ntfy") or NTFY_DEFAULT_TOPIC),
                 "telegram": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
                 "line": bool(LINE_CHANNEL_ACCESS_TOKEN and LINE_TARGET_ID),
                 "webhook": bool(SOS_WEBHOOK_URL),
             },
+            "cues_cached": len(_voice_cue_cache),
             "tools_count": len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
             "notes_count": len(personal_notes),
             "voice": GEMINI_VOICE_NAME,
@@ -1401,6 +1638,10 @@ async def get_dashboard_data():
                 "sos": runtime_state["sos_alerts_sent"],
             },
             "sos_channels": {
+                "ntfy": bool(dashboard_state["caregiver"].get("ntfy") or NTFY_DEFAULT_TOPIC),
+                "ntfy_topic": dashboard_state["caregiver"].get("ntfy") or NTFY_DEFAULT_TOPIC,
+                "caregiver_name": dashboard_state["caregiver"].get("name") or "",
+                "caregiver_extra": bool(dashboard_state["caregiver"].get("has_extra")),
                 "telegram": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
                 "line": bool(LINE_CHANNEL_ACCESS_TOKEN and LINE_TARGET_ID),
                 "webhook": bool(SOS_WEBHOOK_URL),
@@ -1495,8 +1736,9 @@ async function refresh(){
     document.getElementById('pBat').textContent = '🔋 แบต '+(d.battery_pct!=null?d.battery_pct+'%':'--')+(d.battery_v?' ('+d.battery_v+'V)':'');
     document.getElementById('pVoice').textContent = '🎙️ '+(d.voice||'Leda');
     document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 🛠️ Tools '+d.stats.tools;
-    const ch=[]; if(d.sos_channels.telegram) ch.push('Telegram'); if(d.sos_channels.line) ch.push('LINE'); if(d.sos_channels.webhook) ch.push('Webhook');
-    document.getElementById('sosCh').textContent = ch.length ? ('เชื่อมต่อ: '+ch.join(', ')) : 'แสดงผลบน Dashboard';
+    const ch=[]; if(d.sos_channels.ntfy) ch.push('ntfy('+d.sos_channels.ntfy_topic+')'); if(d.sos_channels.caregiver_extra) ch.push('ช่องทางเสริม'); if(d.sos_channels.telegram) ch.push('Telegram'); if(d.sos_channels.line) ch.push('LINE'); if(d.sos_channels.webhook) ch.push('Webhook');
+    const care = d.sos_channels.caregiver_name ? ('ผู้ดูแล: '+d.sos_channels.caregiver_name+' • ') : '';
+    document.getElementById('sosCh').textContent = care + (ch.length ? ('เชื่อมต่อ: '+ch.join(', ')) : 'แสดงผลบน Dashboard');
     if(d.has_photo){
       document.getElementById('noImg').style.display='none';
       const img=document.getElementById('liveImg');
@@ -1608,9 +1850,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         except Exception:
             pass
         return
-    logger.info("เปิดท่อคุยสด SeeSpeak V4.0 <-> %s (เสียง %s, 12 Tools) เรียบร้อยแล้ว!", active_model, active_voice)
+    logger.info("เปิดท่อคุยสด SeeSpeak V4.1 <-> %s (เสียง %s, 12 Tools + Voice Fillers) เรียบร้อยแล้ว!", active_model, active_voice)
 
-    session = {
+    req_host = (esp_ws.headers.get("host") or "").strip()
+    derived_base_url = PUBLIC_BASE_URL or (f"https://{req_host}" if req_host else "")
+    asyncio.create_task(warm_voice_cues_bg(api_key, active_voice))
+
+    session: dict[str, Any] = {
         "ws": initial_ws,
         "model": active_model,
         "voice": active_voice,
@@ -1618,6 +1864,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         "go_away_pending": False,
         "bat_pct": init_bat_pct,
         "bat_mv": init_bat_mv,
+        "sos_cfg": {},
+        "public_base_url": derived_base_url,
     }
     esp_closed = asyncio.Event()
     upstream_ready = asyncio.Event()
@@ -1860,21 +2108,25 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             if fn_name == "manage_voice_timers":
                 return _manage_voice_timers(str(args.get("action", "list")), str(args.get("label", "")))
             if fn_name == "send_sos_alert":
-                return await asyncio.wait_for(
+                res = await asyncio.wait_for(
                     tool_send_sos_alert(
                         str(args.get("message", "ขอความช่วยเหลือฉุกเฉิน")),
                         session["bat_pct"],
                         session["bat_mv"],
                         latest_jpeg_b64,
+                        sos_cfg=session.get("sos_cfg"),
+                        public_base_url=session.get("public_base_url", ""),
                     ),
                     timeout=10.0,
                 )
+                res["reply_language"] = "ตอบเป็นภาษาไทย 100% เท่านั้น ห้ามตอบภาษาอังกฤษ"
+                return res
             return {"error": f"unknown tool {fn_name}"}
         except asyncio.TimeoutError:
-            return {"ok": False, "summary_thai": "เชื่อมต่อข้อมูลภายนอกช้าเกินกำหนด ให้แจ้งผู้ใช้อย่างสุภาพ"}
+            return {"ok": False, "summary_thai": "เชื่อมต่อข้อมูลภายนอกช้าเกินกำหนด ให้แจ้งผู้ใช้อย่างสุภาพเป็นภาษาไทย"}
         except Exception as exc:
             logger.warning("Tool %s error: %s", fn_name, exc)
-            return {"ok": False, "summary_thai": f"เครื่องมือ {fn_name} ขัดข้องชั่วคราว"}
+            return {"ok": False, "summary_thai": f"เครื่องมือ {fn_name} ขัดข้องชั่วคราว ให้แจ้งผู้ใช้เป็นภาษาไทย"}
 
     async def esp_to_gemini():
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
@@ -1917,6 +2169,31 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if mv > 2000:
                         runtime_state["last_battery_v"] = round(mv / 1000.0, 2)
                     logger.info("อัปเดตแบตเตอรี่สดจากแว่น: %d%% (%.2f V)", pct, mv / 1000.0)
+
+                elif opcode == MSG_ESP_SOS_CONFIG and payload:
+                    try:
+                        cfg = json.loads(payload.decode("utf-8", errors="ignore"))
+                        if isinstance(cfg, dict):
+                            session["sos_cfg"] = {
+                                "name": str(cfg.get("name", ""))[:60],
+                                "phone": str(cfg.get("phone", ""))[:30],
+                                "ntfy": str(cfg.get("ntfy", ""))[:80],
+                                "extra": str(cfg.get("extra", ""))[:240],
+                            }
+                            dashboard_state["caregiver"] = {
+                                "name": session["sos_cfg"]["name"],
+                                "phone": session["sos_cfg"]["phone"],
+                                "ntfy": session["sos_cfg"]["ntfy"] or NTFY_DEFAULT_TOPIC,
+                                "has_extra": bool(session["sos_cfg"]["extra"]),
+                            }
+                            logger.info(
+                                "อัปเดตข้อมูลผู้ดูแล SOS จากแว่น: name=%s, ntfy=%s, extra=%s",
+                                session["sos_cfg"]["name"],
+                                session["sos_cfg"]["ntfy"],
+                                bool(session["sos_cfg"]["extra"]),
+                            )
+                    except Exception as exc:
+                        logger.warning("อ่าน MSG_ESP_SOS_CONFIG ไม่สำเร็จ: %s", exc)
 
                 elif opcode == MSG_ESP_WELCOME:
                     w_mode = payload[0] if payload else 1
@@ -2092,10 +2369,35 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         raw_msg = raw_msg.decode("utf-8", errors="ignore")
                     packet = json.loads(raw_msg)
 
-                    # จัดการ 12 SuperBrain Function Calls แบบเรียลไทม์!
+                    # จัดการ 12 SuperBrain Function Calls แบบเรียลไทม์ + เล่นเสียงคั่นทันที ("กำลังค้นหาข้อมูลให้สักครู่นะคะ")!
                     if "toolCall" in packet:
                         calls = packet["toolCall"].get("functionCalls", [])
                         if calls:
+                            # ตรวจว่ามีเครื่องมือที่ใช้เวลาค้นหาเน็ตหรือไม่ -> ถ้ามีให้ส่งเสียงพูดคั่นลงแว่นทันที 0ms (ไม่ปล่อยเงียบ!)
+                            cue_to_play = None
+                            for fc in calls:
+                                fn = fc.get("name", "")
+                                if fn == "send_sos_alert":
+                                    cue_to_play = "sos"
+                                    break
+                                if fn == "get_thai_weather" and cue_to_play is None:
+                                    cue_to_play = "weather"
+                                elif fn in ("search_web_and_news", "convert_currency") and cue_to_play is None:
+                                    cue_to_play = "search"
+
+                            if cue_to_play and not drop_current_turn_audio:
+                                cur_gen = turn_gen
+                                cue_pcm = get_cached_cue_pcm(cue_to_play, session["voice"])
+                                if cue_pcm:
+                                    if not ai_is_speaking:
+                                        ai_is_speaking = True
+                                        downsampler.reset()
+                                        enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
+                                    for off in range(0, len(cue_pcm), OUTBOUND_PCM_CHUNK_BYTES):
+                                        if drop_current_turn_audio or cur_gen != turn_gen:
+                                            break
+                                        enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + cue_pcm[off : off + OUTBOUND_PCM_CHUNK_BYTES], cur_gen)
+
                             responses = []
                             for fc in calls:
                                 fn_name = fc.get("name", "")
@@ -2103,6 +2405,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 fc_args = fc.get("args") or {}
                                 runtime_state["tool_calls_handled"] += 1
                                 result = await execute_tool_call(fn_name, fc_args)
+                                if isinstance(result, dict):
+                                    result["reply_language"] = (
+                                        "ตอบผลลัพธ์นี้ให้ผู้ใช้งานเป็นภาษาไทย 100% เท่านั้น ห้ามตอบเป็นภาษาอังกฤษเด็ดขาด "
+                                        "และเข้าประเด็นคำตอบทันทีโดยไม่ต้องพูดซ้ำว่ากำลังค้นหาข้อมูล"
+                                    )
                                 logger.info("🛠️ ToolCall %s(%s) -> %s", fn_name, str(fc_args)[:80], str(result.get("summary_thai", ""))[:100])
                                 responses.append({"id": fc_id, "name": fn_name, "response": result})
                             await send_gemini_json({"toolResponse": {"functionResponses": responses}}, wait_ready=True)
