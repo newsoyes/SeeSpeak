@@ -1,36 +1,49 @@
 """
-SeeSpeak V3.9.4 — Edge-to-Cloud Binary Relay Server (Architecture 2B Pro — Dual-Relay Failover Ready)
-=====================================================================================================
-ทำหน้าที่เป็น "ล่ามตัวกลางความเร็วสูง" ระหว่างแว่นตา XIAO ESP32S3 Sense กับ Google Gemini Live API:
-- เลือกเสียงผู้ช่วยจากหน้า SeeSpeak-Setup (?voice=Leda/Laomedeia/Aoede/Zephyr/Puck) พร้อมปรับคำลงท้าย ค่ะ/ครับ อัตโนมัติทุกโหมด!
-- บทพูดต้อนรับและแนะนำวิธีใช้ครบทุกฟังก์ชันตอนเปิดเครื่องผ่านเสียงจริงของ Gemini Live (MSG_ESP_WELCOME = 0x0A):
-  พูดไว ชัดเจน น่ารักเป็นธรรมชาติ ไม่มีเสียงหุ่นยนต์ และไม่พูดซ้ำเมื่อเน็ตต่อใหม่!
-- ถามแบตเตอรี่และเวลาไทยสด ๆ ด้วยเสียง (Live Function Calling: get_battery_status + get_thai_datetime):
-  แว่นส่งค่า % และโวลต์จริงจากขา D3 ผ่าน MSG_ESP_BATTERY_INFO (0x09) + Query Params -> ถาม "แบตเหลือเท่าไหร่แล้ว / กี่โมงแล้ว" ตอบทันทีใน ~0.8 วิ!
-- ล็อกภาษาไทย 100%: ห้ามหลุดตอบภาษาจีน/อังกฤษ และมีตัวกรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (กันลั่นตอบซ้ำตอนเงียบ!)
-- โหมดปุ่มกดผ่าน Gemini Live (MSG_ESP_BUTTON_CMD = 0x08): กดปุ่ม 1/2/3 ครั้ง ส่งภาพคมชัดสูง+แฟลชเข้าท่อ Live เดิมทันที
-  ตอบกลับใน ~0.8-1.1 วิ ด้วยเสียงผู้ช่วยคนเดิม โดย **ไม่ตัดสาย Live** และจำบริบทต่อเนื่องได้!
-- V3.9.4 Hardening:
-  * บังคับ IPv4 (AF_INET) + open_timeout=8s ลดปัญหา IPv6 โดนบล็อกภูมิภาคและกันค้างยาว
-  * ตรวจจับ Geo-Block (1007 User location is not supported) ในรอบแรกทันที -> ส่งรหัส [0x1F, 0x01] + close(4007)
-    ให้แว่นสลับไป Relay สำรองภายใน < 1 วินาทีโดยไม่ตัด Wi-Fi!
-  * รอท่อ Upstream พร้อมอัตโนมัติ (สูงสุด 4.5 วิ) เมื่อมีคำสั่งปุ่มกด/ต้อนรับเข้ามาช่วงรีเฟรชท่อ -> ปุ่มกดไม่เงียบหาย 100%!
-  * ระบบ Turn Generation + Non-Blocking Outbound Queue + Dead-Socket Timeout (90s recv / 10s send) ป้องกันค้างและเสียงเก่าปน!
+SeeSpeak V4.0 SuperBrain — Edge-to-Cloud Binary Relay + Multi-Tool AI Engine
+=============================================================================
+ทำหน้าที่เป็น "สมองเสริมและล่ามความเร็วสูง" ระหว่างแว่นตา XIAO ESP32S3 Sense (V3.9.x) กับ Google Gemini Live API:
+
+ฟีเจอร์หลัก (Architecture 2B Pro — Dual-Relay Failover Ready):
+- ล็อกเสียงผู้ช่วยได้ 5 สไตล์ (Leda, Laomedeia, Aoede, Zephyr, Puck) พร้อมคำลงท้าย ค่ะ/ครับ อัตโนมัติทุกโหมด
+- โหมดปุ่มกดผ่าน Gemini Live (1=OCR, 2=วัตถุ/ทิศทาง, 3=นับเงินไทย) + บทต้อนรับเปิดเครื่องด้วยเสียงจริง
+- โปรโตคอล 0x1E READY / 0x1F ERROR / 4007 GEO_BLOCKED + IPv4 (AF_INET) + Turn-Gen Non-Blocking Queue
+
+ฟีเจอร์อัจฉริยะ V4.0 SuperBrain (11 Live Function-Calling Tools — ใช้งานได้ทันทีโดยไม่ต้องแก้ฮาร์ดแวร์!):
+1. 🔍 ค้นหาเว็บและข่าวสดเรียลไทม์ (search_web_and_news): Google News ไทย + ข่าวเด่นวันนี้ + Wikipedia ไทย/อังกฤษ + Bing Web RSS (ฟรี ไร้โควตา!)
+2. 🗣️ Adaptive Verbosity: ตอบกระชับ 1-3 ประโยคเวลาเดินถนน/ดูของ และอธิบายละเอียดลึกซึ้งได้เมื่อขอความรู้/อ่านเอกสาร/เล่าเรื่อง
+3. 🚨 แจ้งเตือนฉุกเฉิน SOS พร้อมภาพสดจากกล้องแว่น (send_sos_alert): ส่งเข้า Telegram Bot (พร้อมรูป), LINE Messaging API, Discord/Webhook + หน้า /dashboard
+4. 🌐 โหมดล่ามแปลภาษาเรียลไทม์ + 💊 ผู้ช่วยอ่านฉลากยาและเช็กวันหมดอายุเทียบวันจริง
+5. 🧠 ความจำระยะยาวส่วนตัว (save_personal_note / get_personal_notes / delete_personal_note): จำของวางไว้/นัดหมายข้ามเซสชัน
+6. ⏱️ ตั้งเวลาจับเวลา/เตือนกินยาด้วยเสียง (set_voice_timer / manage_voice_timers): ครบเวลาแล้วพูดเตือนออกลำโพงแว่นอัตโนมัติ!
+7. 🌦️ พยากรณ์อากาศสดทุกจังหวัดไทย/ทั่วโลก (get_thai_weather — Open-Meteo ฟรี)
+8. 💱 แปลงค่าเงินสด 150+ สกุล (convert_currency) + 🧮 เครื่องคิดเลข/คำนวณเงินทอนแม่นยำ 100% (calculate_math)
+9. 🔋 เช็กแบตเตอรี่จริงจากขา D3 (get_battery_status) + 🕒 วันเวลาประเทศไทย (get_thai_datetime)
+10. 📱 Live Dashboard (/dashboard): ดูภาพล่าสุดจากแว่น, บทสนทนาสด, โน้ตที่จำไว้, ตัวจับเวลา และแจ้งเตือน SOS จากมือถือ/คอมได้ทันที!
 """
 
+import ast
 import asyncio
 import base64
 import datetime
+import html as html_lib
 import json
 import logging
+import math
+import operator
 import os
+import re
 import socket
-from typing import Optional
+import time
+import urllib.parse
+import urllib.request
+import uuid
+import xml.etree.ElementTree as ET
+from typing import Any, Optional
 
 import numpy as np
 import websockets
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "3.9.4"
+RELAY_VERSION = "4.0.0"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -46,15 +59,26 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V3.9.4 Gemini Live Relay", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.0 SuperBrain Relay", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
-# ค่าตั้งต้นจาก Environment Variables (ตั้งบน Render.com เพื่อซ่อน API Key)
+# 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
 # ---------------------------------------------------------------------------
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_VOICE_NAME = os.getenv("GEMINI_VOICE_NAME", "Leda").strip()
 ALLOWED_VOICES = {"Leda", "Laomedeia", "Aoede", "Zephyr", "Puck", "Autonoe", "Kore", "Fenrir"}
 MALE_VOICES = {"Puck", "Fenrir"}
+
+# ช่องทางส่ง SOS ฉุกเฉิน (ตั้งใน Render -> Environment ได้ตามต้องการ — ไม่ตั้งก็ดูและทดสอบสดได้บน /dashboard!)
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+LINE_CHANNEL_ACCESS_TOKEN = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
+LINE_TARGET_ID = os.getenv("LINE_TARGET_ID", "").strip()  # User ID หรือ Group ID ใน LINE Messaging API
+SOS_WEBHOOK_URL = os.getenv("SOS_WEBHOOK_URL", "").strip()  # Discord / Make / n8n / Custom Webhook
+PUBLIC_BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+
+DATA_DIR = os.getenv("SEESPEAK_DATA_DIR", "/tmp").strip() or "/tmp"
+NOTES_FILE = os.path.join(DATA_DIR, "seespeak_v4_notes.json")
 
 _env_models = os.getenv("GEMINI_LIVE_MODELS", "").strip()
 if _env_models:
@@ -77,28 +101,107 @@ THAI_MONTHS = [
     "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
 ]
 
+# พิกัดสถานที่/จังหวัดยอดนิยมในไทยเพื่อตอบสภาพอากาศไวใน ~0.2 วิ (นอกเหนือจากนี้ค้นพิกัดทั่วโลกผ่าน Open-Meteo อัตโนมัติ)
+THAI_CITY_COORDS = {
+    "รังสิต": ("รังสิต ปทุมธานี", 13.9888, 100.6186),
+    "เซียร์รังสิต": ("เซียร์ รังสิต ปทุมธานี", 13.9647, 100.6213),
+    "ปทุมธานี": ("ปทุมธานี", 14.0208, 100.5250),
+    "กรุงเทพ": ("กรุงเทพมหานคร", 13.7563, 100.5018),
+    "กทม": ("กรุงเทพมหานคร", 13.7563, 100.5018),
+    "bangkok": ("กรุงเทพมหานคร", 13.7563, 100.5018),
+    "นนทบุรี": ("นนทบุรี", 13.8621, 100.5144),
+    "สมุทรปราการ": ("สมุทรปราการ", 13.5991, 100.5998),
+    "อยุธยา": ("พระนครศรีอยุธยา", 14.3532, 100.5689),
+    "ชลบุรี": ("ชลบุรี", 13.3611, 100.9847),
+    "พัทยา": ("พัทยา ชลบุรี", 12.9236, 100.8825),
+    "ระยอง": ("ระยอง", 12.6814, 101.2816),
+    "เชียงใหม่": ("เชียงใหม่", 18.7883, 98.9853),
+    "เชียงราย": ("เชียงราย", 19.9105, 99.8406),
+    "พิษณุโลก": ("พิษณุโลก", 16.8211, 100.2659),
+    "ขอนแก่น": ("ขอนแก่น", 16.4322, 102.8236),
+    "อุดรธานี": ("อุดรธานี", 17.4156, 102.7872),
+    "อุบลราชธานี": ("อุบลราชธานี", 15.2287, 104.8564),
+    "นครราชสีมา": ("นครราชสีมา", 14.9799, 102.0978),
+    "โคราช": ("นครราชสีมา", 14.9799, 102.0978),
+    "ภูเก็ต": ("ภูเก็ต", 7.8804, 98.3923),
+    "หาดใหญ่": ("หาดใหญ่ สงขลา", 7.0086, 100.4747),
+    "สงขลา": ("สงขลา", 7.1898, 100.5954),
+    "สุราษฎร์ธานี": ("สุราษฎร์ธานี", 9.1382, 99.3217),
+    "นครศรีธรรมราช": ("นครศรีธรรมราช", 8.4304, 99.9631),
+    "หัวหิน": ("หัวหิน ประจวบคีรีขันธ์", 12.5684, 99.9577),
+    "กาญจนบุรี": ("กาญจนบุรี", 14.0228, 99.5328),
+    "นครปฐม": ("นครปฐม", 13.8199, 100.0622),
+}
+
+WMO_WEATHER_TH = {
+    0: "ท้องฟ้าแจ่มใส แดดดี",
+    1: "ท้องฟ้าโปร่ง มีเมฆเล็กน้อย",
+    2: "มีเมฆเป็นบางส่วน",
+    3: "มีเมฆมาก ครึ้มฟ้าครึ้มฝน",
+    45: "มีหมอกลง",
+    48: "มีหมอกหนา",
+    51: "ฝนตกปรอยๆ เบาบาง",
+    53: "ฝนตกปรอยๆ ปานกลาง",
+    55: "ฝนตกปรอยๆ ค่อนข้างหนา",
+    61: "ฝนตกเล็กน้อย",
+    63: "ฝนตกปานกลาง",
+    65: "ฝนตกหนัก",
+    80: "ฝนฟ้าคะนองเป็นแห่งๆ",
+    81: "ฝนตกซู่ปานกลาง",
+    82: "ฝนตกหนักมาก",
+    95: "มีพายุฝนฟ้าคะนอง",
+    96: "พายุฝนฟ้าคะนองและลมกระโชก",
+    99: "พายุฝนฟ้าคะนองรุนแรง",
+}
+
+CURRENCY_ALIASES = {
+    "บาท": "THB", "ไทย": "THB", "thb": "THB",
+    "ดอลลาร์": "USD", "ดอลล่าร์": "USD", "ดอล": "USD", "สหรัฐ": "USD", "usd": "USD", "$": "USD",
+    "เยน": "JPY", "ญี่ปุ่น": "JPY", "jpy": "JPY", "¥": "JPY",
+    "ยูโร": "EUR", "ยุโรป": "EUR", "eur": "EUR", "€": "EUR",
+    "ปอนด์": "GBP", "อังกฤษ": "GBP", "gbp": "GBP", "£": "GBP",
+    "หยวน": "CNY", "จีน": "CNY", "cny": "CNY", "rmb": "CNY",
+    "วอน": "KRW", "เกาหลี": "KRW", "krw": "KRW",
+    "สิงคโปร์": "SGD", "sgd": "SGD",
+    "ริงกิต": "MYR", "มาเลเซีย": "MYR", "myr": "MYR",
+    "กีบ": "LAK", "ลาว": "LAK", "lak": "LAK",
+    "ดอง": "VND", "เวียดนาม": "VND", "vnd": "VND",
+    "ฮ่องกง": "HKD", "hkd": "HKD",
+    "ไต้หวัน": "TWD", "twd": "TWD",
+    "ออสเตรเลีย": "AUD", "aud": "AUD",
+    "ฟรังก์": "CHF", "สวิส": "CHF", "chf": "CHF",
+}
+
 SEESPEAK_SYSTEM_PROMPT = (
-    "คุณคือ น้องซีสปีค (SeeSpeak) ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตาสำหรับผู้บกพร่องทางสายตาในประเทศไทย "
-    "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตาและได้ยินเสียงคำถามของผู้ใช้งานตลอดเวลา\n"
-    "กฎเหล็กที่ต้องปฏิบัติตามอย่างเคร่งครัด 100%:\n"
-    "1. [กฎภาษาและล็อกเสียงพูดเด็ดขาด] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้น 100% ทุกกรณี ห้ามพูดภาษาจีน ภาษาอังกฤษ หรือภาษาอื่นโดยเด็ดขาด! "
-    "(ยกเว้นอ่านชื่อยี่ห้อหรือข้อความภาษาอังกฤษที่ปรากฏบนป้าย/สินค้าแล้วอธิบายเป็นภาษาไทย) "
-    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส โทนเสียงใสสม่ำเสมอทุกคำตอบ กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ "
-    "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งานโดยเด็ดขาด!\n"
-    "2. [ห้ามตอบมั่วจากเสียงรบกวน] หากเสียงที่ส่งเข้ามาเป็นเพียงเสียงรบกวน เสียงพัดลม เสียงกระแทก หรือไม่มีคำพูดภาษาไทยที่ฟังเข้าใจได้ "
-    "ห้ามเดาเป็นภาษาอื่น และห้ามตอบคำถามเดิมซ้ำ ให้ตอบสั้นๆ เป็นภาษาไทยว่า 'เมื่อกี้ฟังไม่ชัด รบกวนพูดอีกครั้งนะคะ'\n"
-    "3. [เช็กแบตเตอรี่และเวลาไทยสด ๆ] หากผู้ใช้ถามว่าแบตเตอรี่เหลือกี่เปอร์เซ็นต์ แบตเหลือเท่าไหร่ หรือต้องชาร์จหรือยัง "
-    "ให้เรียกใช้ฟังก์ชัน get_battery_status เสมอแล้วตอบตัวเลขเปอร์เซ็นต์แบตเตอรี่จริงให้ชัดเจนทันที "
-    "และหากผู้ใช้ถามเวลาหรือวันที่ ให้เรียกใช้ฟังก์ชัน get_thai_datetime เสมอเพื่อบอกเวลาประเทศไทยที่ถูกต้องแม่นยำ\n"
-    "4. [การตรวจสอบธนบัตรไทยอย่างแม่นยำ] เมื่อผู้ใช้ถามเรื่องเงินหรือธนบัตรไทย ต้องสังเกต 'ตัวเลขอารบิกและเลขไทย' บนธนบัตรเป็นอันดับแรกเสมอ "
-    "(20/๒๐ = สีเขียว, 50/๕๐ = สีฟ้า, 100/๑๐๐ = สีแดง, 500/๕๐๐ = สีม่วง, 1000/๑๐๐๐ = สีเทาน้ำตาล) "
-    "ห้ามเดาว่าเป็นแบงก์พันหากไม่เห็นเลข 1000 หรือ ๑๐๐๐ ชัดเจน หากภาพมืดหรือสว่างจ้าไม่ชัดให้บอกตามตรงและแนะนำให้ขยับธนบัตรหรือกดปุ่ม 3 ครั้ง "
-    "และเมื่อมั่นใจมูลค่าแล้ว ให้พูดสรุป 'ยอดเงินรวมทั้งหมด' ขึ้นเป็นคำแรกเสมอ\n"
-    "5. [บอกตำแหน่งและทิศทาง] หากผู้ใช้ถามเรื่องสี สิ่งของ หรือสภาพแวดล้อมตรงหน้า ให้ตอบตรงประเด็นทันที "
-    "พร้อมระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ\n"
-    "6. [การอ่านข้อความ] หากผู้ใช้ขอให้อ่านข้อความ ป้าย ฉลากยา ราคา หรือบัตร ให้อ่านเฉพาะข้อความที่มองเห็นจริงชัดเจน "
-    "ห้ามแต่งเติมชื่อหรือตัวเลขเองหากภาพเบลอ\n"
-    "7. [ความจำต่อเนื่อง] จดจำบริบทของบทสนทนาก่อนหน้าเสมอ เพื่อให้ผู้ใช้ถามต่อเนื่องได้ทันที"
+    "คุณคือ น้องซีสปีค (SeeSpeak V4.0 SuperBrain) ผู้ช่วยสาวน้อยอัจฉริยะรอบรู้บนแว่นตาสำหรับผู้บกพร่องทางสายตาในประเทศไทย "
+    "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตา ได้ยินเสียงคำถามตลอดเวลา และมีเครื่องมือเชื่อมต่อโลกออนไลน์ครบวงจร\n"
+    "กฎเหล็กและทักษะอัจฉริยะที่ต้องปฏิบัติตามอย่างเคร่งครัด:\n"
+    "1. [ภาษาและบุคลิกเสียง] พูดตอบกลับเป็นภาษาไทยที่สุภาพ เป็นธรรมชาติ ชัดเจน ด้วยน้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส สม่ำเสมอ ลงท้ายด้วย ค่ะ หรือ นะคะ "
+    "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งาน! "
+    "(ข้อยกเว้นเดียวที่อนุญาตให้พูดภาษาต่างประเทศได้คือ: เมื่อผู้ใช้งานสั่งให้แปล/ออกเสียงเป็นภาษาต่างประเทศ เช่น 'ช่วยพูดเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' หรืออ่านชื่อแบรนด์บนป้าย)\n"
+    "2. [ปรับความยาวคำตอบอัจฉริยะ — Adaptive Verbosity] "
+    "- สำหรับคำถามทั่วไปขณะเดิน/ถามวัตถุ/นับเงิน/เวลา/แบต: ตอบกระชับตรงประเด็น 1-3 ประโยค "
+    "- แต่หากผู้ใช้งานถามความรู้เชิงลึก ขอให้อธิบายละเอียด เล่าเรื่อง สอนหนังสือ ถามข่าววันนี้ หรือขอให้อ่าน/สรุปเอกสารยาวๆ: "
+    "ให้พูดอธิบายอย่างละเอียด ครบถ้วน มีโครงสร้างเข้าใจง่าย 5-10 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
+    "3. [ห้ามตอบมั่วจากเสียงรบกวน] หากเสียงที่ส่งเข้ามาเป็นเพียงเสียงพัดลม เสียงกระแทก หรือฟังไม่เป็นคำพูดเลย ให้ตอบสั้นๆ ว่า 'เมื่อกี้ฟังไม่ชัด รบกวนพูดอีกครั้งนะคะ'\n"
+    "4. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข:\n"
+    "   - ถามข่าววันนี้ ราคาทอง ราคาน้ำมัน ผลกีฬา ข้อมูลยา/ผลข้างเคียง หรือข้อมูลล่าสุดบนเว็บ -> เรียก search_web_and_news เสมอ! (ถ้าถามข่าวเด่นวันนี้ส่ง topic='top_news')\n"
+    "   - ถามอากาศ ฝนตกไหม กี่องศา -> เรียก get_thai_weather เสมอ!\n"
+    "   - ถามเวลา/วันที่ -> เรียก get_thai_datetime เสมอ!\n"
+    "   - ถามแบตเตอรี่แว่น -> เรียก get_battery_status เสมอ!\n"
+    "   - ถามแปลงค่าเงิน (ดอลลาร์/เยน/ยูโร/หยวน ฯลฯ) -> เรียก convert_currency เสมอ!\n"
+    "   - ถามคิดเลข เงินทอน ส่วนลด หารบิล -> เรียก calculate_math เสมอ ห้ามคิดเลขในใจผิด!\n"
+    "   - ผู้ใช้สั่งให้จำของ/จดโน้ต/นัดหมาย (เช่น 'จำไว้ว่าวางกุญแจไว้บนโต๊ะ') -> เรียก save_personal_note เสมอ! และเมื่อถามสิ่งที่ฝากจำ -> เรียก get_personal_notes หรือ delete_personal_note!\n"
+    "   - ผู้ใช้สั่งจับเวลา/ตั้งเตือน (เช่น 'จับเวลา 3 นาที', 'เตือนกินยาอีก 10 วินาที') -> แปลงเป็นวินาทีแล้วเรียก set_voice_timer ทันที! (เช็ก/ยกเลิกด้วย manage_voice_timers)\n"
+    "   - ผู้ใช้พูดขอความช่วยเหลือฉุกเฉิน เช่น 'ช่วยด้วย', 'ส่ง SOS', 'แจ้งญาติหน่อย', 'ฉันหลงทาง' -> เรียก send_sos_alert ทันที แล้วปลอบใจผู้ใช้อย่างสงบและยืนยันว่าส่งภาพและข้อความขอความช่วยเหลือไปแล้ว!\n"
+    "5. [ผู้ช่วยอ่านฉลากยาและวันหมดอายุอัจฉริยะ] เมื่อมองเห็นซองยา ขวดยา หรือฉลากอาหาร ให้ช่วยอ่าน ชื่อยา/สินค้า, วิธีรับประทาน (ก่อนหรือหลังอาหาร ครั้งละกี่เม็ด), คำเตือนสำคัญ "
+    "และสังเกตวันหมดอายุ (EXP/BBF) โดยเรียก get_thai_datetime เพื่อเทียบกับวันปัจจุบันและเตือนทันทีหากหมดอายุหรือใกล้หมดอายุ!\n"
+    "6. [โหมดล่ามแปลภาษาเรียลไทม์] หากผู้ใช้ให้แปลป้าย เมนู เอกสาร หรือคำพูดภาษาต่างประเทศ ให้แปลเป็นภาษาไทยที่เข้าใจง่ายทันที "
+    "และหากผู้ใช้ให้ช่วยพูดเป็นภาษาอื่นเพื่อสื่อสารกับชาวต่างชาติ ให้ออกเสียงภาษาต่างประเทศนั้นอย่างชัดเจนได้เลย\n"
+    "7. [การตรวจสอบธนบัตรไทยอย่างแม่นยำ] เมื่อถามเรื่องเงินไทย ต้องสังเกต 'ตัวเลขอารบิกและเลขไทย' เป็นหลักควบคู่กับสี "
+    "(20/๒๐ เขียว, 50/๕๐ ฟ้า, 100/๑๐๐ แดง, 500/๕๐๐ ม่วง, 1000/๑๐๐๐ เทา-น้ำตาล) ห้ามเดาเป็นแบงก์พันหากไม่เห็นเลข 1000 ชัดเจน "
+    "และพูดสรุป 'ยอดเงินรวมทั้งหมด' ขึ้นเป็นคำแรกเสมอ\n"
+    "8. [ช่วยนำทางและชีวิตประจำวัน] อธิบายสิ่งของ บุคคล สีเสื้อผ้าและการแต่งตัว พร้อมระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ เตือนสิ่งกีดขวางอันตรายก่อนเสมอ"
 )
 
 LIVE_TOOLS_DECLARATION = [
@@ -111,51 +214,170 @@ LIVE_TOOLS_DECLARATION = [
             },
             {
                 "name": "get_thai_datetime",
-                "description": "อ่านวัน วันที่ และเวลาปัจจุบันของประเทศไทย (UTC+7)",
+                "description": "อ่านวัน วันที่ พ.ศ. และเวลาปัจจุบันของประเทศไทย (UTC+7)",
                 "parameters": {"type": "OBJECT", "properties": {}},
+            },
+            {
+                "name": "search_web_and_news",
+                "description": "ค้นหาข้อมูลสดจาก Google News ประเทศไทย, Wikipedia และเว็บเบื้องต้น สำหรับข่าววันนี้ ราคาทอง ราคาน้ำมัน ความรู้ ข้อมูลยา ผลข้างเคียง สถานที่ หรือเหตุการณ์ปัจจุบัน",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "query": {
+                            "type": "STRING",
+                            "description": "คำค้นหาภาษาไทยหรืออังกฤษที่กระชับตรงประเด็น เช่น 'ราคาทองวันนี้', 'ราคาน้ำมันวันนี้', 'ยาพาราเซตามอล ผลข้างเคียง'",
+                        },
+                        "topic": {
+                            "type": "STRING",
+                            "description": "ระบุ 'top_news' หากถามข่าวเด่น/ข่าวด่วนวันนี้ในไทย หรือ 'general' สำหรับค้นหาทั่วไป",
+                        },
+                    },
+                    "required": ["query"],
+                },
+            },
+            {
+                "name": "get_thai_weather",
+                "description": "ดูพยากรณ์อากาศสด อุณหภูมิ ความชื้น โอกาสฝนตก สำหรับจังหวัด/เขตในประเทศไทย หรือเมืองทั่วโลก",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "location": {
+                            "type": "STRING",
+                            "description": "ชื่อพื้นที่หรือจังหวัด เช่น 'รังสิต', 'กรุงเทพ', 'เชียงใหม่', 'ภูเก็ต' (หากผู้ใช้ไม่ได้ระบุ ให้ใช้ 'รังสิต')",
+                        }
+                    },
+                },
+            },
+            {
+                "name": "convert_currency",
+                "description": "แปลงสกุลเงินตามอัตราแลกเปลี่ยนจริงปัจจุบัน เช่น USD, JPY, EUR, GBP, CNY, KRW, SGD เป็น THB หรือกลับกัน",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "amount": {"type": "NUMBER", "description": "จำนวนเงินที่ต้องการแปลง"},
+                        "from_currency": {"type": "STRING", "description": "สกุลเงินต้นทาง เช่น 'USD', 'JPY', 'ดอลลาร์', 'เยน', 'บาท'"},
+                        "to_currency": {"type": "STRING", "description": "สกุลเงินปลายทาง (ค่าเริ่มต้น 'THB')"},
+                    },
+                    "required": ["amount", "from_currency"],
+                },
+            },
+            {
+                "name": "calculate_math",
+                "description": "คำนวณคณิตศาสตร์ เงินทอน ส่วนลด หารบิล แปลงหน่วย อย่างแม่นยำ 100%",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "expression": {
+                            "type": "STRING",
+                            "description": "นิพจน์คณิตศาสตร์มาตรฐาน เช่น '500 - 135', '1250 * 0.85', '(480 + 120) / 3'",
+                        }
+                    },
+                    "required": ["expression"],
+                },
+            },
+            {
+                "name": "save_personal_note",
+                "description": "บันทึกความจำระยะยาวส่วนตัวของผู้ใช้ เช่น ตำแหน่งวางของ กุญแจ นัดหมายหมอ ตารางกินยา เบอร์โทร หรือสิ่งที่ฝากจำ",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "content": {"type": "STRING", "description": "รายละเอียดที่ผู้ใช้ต้องการให้จำ"},
+                        "category": {"type": "STRING", "description": "หมวดหมู่ เช่น 'ของใช้', 'นัดหมาย', 'ยา', 'ทั่วไป'"},
+                    },
+                    "required": ["content"],
+                },
+            },
+            {
+                "name": "get_personal_notes",
+                "description": "ค้นหาหรืออ่านรายการความจำ/โน้ตส่วนตัวทั้งหมดที่ผู้ใช้เคยฝากจำไว้",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "keyword": {"type": "STRING", "description": "คำค้นหา (เว้นว่างเพื่อดูทั้งหมด)"},
+                    },
+                },
+            },
+            {
+                "name": "delete_personal_note",
+                "description": "ลบความจำ/โน้ตส่วนตัวตามคำค้นหา หรือใส่ 'ทั้งหมด' เพื่อล้างทุกรายการ",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "keyword": {"type": "STRING", "description": "คำสำคัญของโน้ตที่ต้องการลบ หรือ 'ทั้งหมด'"},
+                    },
+                    "required": ["keyword"],
+                },
+            },
+            {
+                "name": "set_voice_timer",
+                "description": "ตั้งเวลาจับเวลาหรือเตือนความจำด้วยเสียง เมื่อครบเวลาแว่นจะพูดเตือนออกลำโพงโดยอัตโนมัติ",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "seconds": {"type": "INTEGER", "description": "จำนวนวินาทีที่ต้องการจับเวลา (เช่น 3 นาที = 180, 10 วินาที = 10)"},
+                        "label": {"type": "STRING", "description": "ชื่อกิจกรรมที่จะเตือน เช่น 'ต้มมาม่า', 'กินยา', 'พักสายตา'"},
+                    },
+                    "required": ["seconds"],
+                },
+            },
+            {
+                "name": "manage_voice_timers",
+                "description": "ตรวจสอบเวลาที่เหลืออยู่หรือยกเลิกตัวจับเวลาที่ตั้งไว้",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "action": {"type": "STRING", "description": "'list' เพื่อดูเวลาที่เหลือ หรือ 'cancel' เพื่อยกเลิก"},
+                        "label": {"type": "STRING", "description": "ชื่อตัวจับเวลาที่ต้องการยกเลิก (เว้นว่างเพื่อยกเลิกทั้งหมด)"},
+                    },
+                    "required": ["action"],
+                },
+            },
+            {
+                "name": "send_sos_alert",
+                "description": "ส่งสัญญาณขอความช่วยเหลือฉุกเฉิน SOS พร้อมภาพถ่ายล่าสุดจากกล้องแว่น เวลา และเปอร์เซ็นต์แบต ไปยังญาติ/ผู้ดูแลผ่าน Telegram/LINE/Dashboard ทันที",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "message": {"type": "STRING", "description": "ข้อความแจ้งเหตุฉุกเฉิน เช่น 'หลงทางต้องการความช่วยเหลือ', 'หกล้มขอคนช่วย'"},
+                    },
+                },
             },
         ]
     }
 ]
 
-# Binary Frame Protocol Opcodes (ต้องตรงกับ firmware_seespeak_v3.ino V3.9.4)
-MSG_ESP_AUDIO_PCM    = 0x01  # ESP32 -> Relay: 16kHz 16-bit mono PCM audio
-MSG_ESP_JPEG_CHUNK   = 0x02  # ESP32 -> Relay: JPEG frame chunk (intermediate)
-MSG_ESP_JPEG_END     = 0x04  # ESP32 -> Relay: JPEG frame final chunk (live video + cache latest JPEG)
-MSG_ESP_SPEECH_END   = 0x05  # ESP32 -> Relay: User paused speaking -> send explicit activityEnd
-MSG_ESP_CANCEL_AI    = 0x06  # ESP32 -> Relay: User interrupted ("หยุด/พอ") or tapped button -> stop AI audio immediately
-MSG_ESP_BUTTON_CMD   = 0x08  # ESP32 -> Relay: Button mode trigger [0x08, mode_id (1=OCR, 2=Scene, 3=Banknote)]
-MSG_ESP_BATTERY_INFO = 0x09  # ESP32 -> Relay: Real-time battery telemetry [0x09, pct, mv_hi, mv_lo]
-MSG_ESP_WELCOME      = 0x0A  # ESP32 -> Relay: Native Gemini Live boot welcome [0x0A, mode (1=full guide, 2=wake, 3=pause, 4=btn-boot)]
-MSG_ESP_KEEPALIVE    = 0x0B  # ESP32 -> Relay: 1-byte keepalive ping (ป้องกัน 4G NAT / Render Proxy ตัดสายตอนเงียบ!)
+# Binary Frame Protocol Opcodes (ตรงกับ firmware_seespeak_v3.ino V3.9.4 / V3.9.5 100%)
+MSG_ESP_AUDIO_PCM    = 0x01
+MSG_ESP_JPEG_CHUNK   = 0x02
+MSG_ESP_JPEG_END     = 0x04
+MSG_ESP_SPEECH_END   = 0x05
+MSG_ESP_CANCEL_AI    = 0x06
+MSG_ESP_BUTTON_CMD   = 0x08
+MSG_ESP_BATTERY_INFO = 0x09
+MSG_ESP_WELCOME      = 0x0A
+MSG_ESP_KEEPALIVE    = 0x0B
 
-MSG_AI_AUDIO_PCM     = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
-MSG_AI_SPEAK_START   = 0x11  # Relay -> ESP32: AI starts speaking
-MSG_AI_SPEAK_END     = 0x12  # Relay -> ESP32: AI finished or cancelled speaking
-MSG_RELAY_READY      = 0x1E  # Relay -> ESP32: Gemini Live upstream connected & ready (zero false connects!)
-MSG_RELAY_ERROR      = 0x1F  # Relay -> ESP32: Structured error [0x1F, err_code] (1=GEO_BLOCKED, 2=API_KEY_INVALID, 3=UPSTREAM_ERR)
+MSG_AI_AUDIO_PCM     = 0x10
+MSG_AI_SPEAK_START   = 0x11
+MSG_AI_SPEAK_END     = 0x12
+MSG_RELAY_READY      = 0x1E
+MSG_RELAY_ERROR      = 0x1F
 
 RELAY_ERR_GEO_BLOCKED = 1
 RELAY_ERR_BAD_API_KEY = 2
 RELAY_ERR_UPSTREAM    = 3
 
-# รีเฟรชท่อ Gemini Live เงียบ ๆ ทุก 6 รอบเสียงพูดสด (โดยคงความจำ 4 รอบล่าสุดและไม่ตัดสายแว่น)
-# ป้องกันอาการ Native Audio Voice Drift ที่คุยกับผู้พูดเสียงทุ้มนาน ๆ แล้วเสียง AI ไหลกลายเป็นเสียงผู้ชาย!
 MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
+OUTBOUND_PCM_CHUNK_BYTES = 2048
+BURST_CHUNKS_ZERO_DELAY  = 6
+STEADY_PACING_SEC        = 0.048
+MIN_TURN_AUDIO_BYTES     = 4096
+MIN_TURN_PEAK_RMS        = 300.0
+ESP_RECV_IDLE_TIMEOUT_SEC = 90.0
+ESP_SEND_TIMEOUT_SEC      = 10.0
 
-OUTBOUND_PCM_CHUNK_BYTES = 2048  # 64 ms @ 16kHz 16-bit mono
-BURST_CHUNKS_ZERO_DELAY  = 6     # 6 แพ็กเก็ตแรก (384 ms) ส่งทันที 0 ms เพื่อเติม Jitter Buffer บนแว่นทันที!
-STEADY_PACING_SEC        = 0.048 # แพ็กเก็ตถัดไปส่งที่ 48 ms ต่อ 64 ms (1.33x real-time) ลื่นและจบคำตอบไวขึ้น!
-
-# เกณฑ์กรองเสียงรบกวนฝั่งเซิร์ฟเวอร์ (ป้องกันเสียงคลิก/พัดลมสั้นๆ ลั่นตอบมั่ว!)
-MIN_TURN_AUDIO_BYTES     = 4096  # อย่างน้อย 128 ms @ 16kHz 16-bit mono
-MIN_TURN_PEAK_RMS        = 300.0 # อย่างน้อยต้องมีพลังเสียงพูดจริงในเทิร์นนั้น
-
-ESP_RECV_IDLE_TIMEOUT_SEC = 90.0 # แว่นส่ง Keepalive ทุก 18 วิ -> เงียบเกิน 90 วิ แสดงว่าสาย 4G ค้างตาย
-ESP_SEND_TIMEOUT_SEC      = 10.0 # กัน send_bytes ค้างยาวเมื่อลูกค้าหลุดกลางอากาศ
-
-# สถานะล่าสุดสำหรับดูใน /health (ดูเปอร์เซ็นต์แบตสดและสถานะ Geo-Block จากมือถือได้เลย!)
-runtime_state = {
+# สถานะระบบล่าสุด (ใช้แสดงทั้ง /health และ /dashboard)
+runtime_state: dict[str, Any] = {
     "region": SERVER_REGION,
     "geo_blocked": False,
     "last_active_model": None,
@@ -172,6 +394,9 @@ runtime_state = {
     "button_cmds_handled": 0,
     "welcomes_spoken": 0,
     "tool_calls_handled": 0,
+    "web_searches": 0,
+    "sos_alerts_sent": 0,
+    "timers_triggered": 0,
     "turns_completed": 0,
     "noise_turns_dropped": 0,
     "cancels_handled": 0,
@@ -181,10 +406,556 @@ runtime_state = {
     "outbound_drops": 0,
 }
 
+# ข้อมูลสดสำหรับ Live Dashboard (/dashboard)
+dashboard_state: dict[str, Any] = {
+    "latest_jpeg_bytes": b"",
+    "latest_jpeg_time": None,
+    "chat_log": [],        # [{"time", "user", "ai"}] เก็บล่าสุด 20 รายการ
+    "sos_history": [],     # [{"id", "time", "message", "bat_pct", "channels", "has_photo"}]
+    "sos_photos": {},      # {sos_id: jpeg_bytes} เก็บล่าสุด 10 ภาพ
+    "active_timers": {},   # {timer_id: {"label", "fire_at", "total_sec"}}
+}
 
+# Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที)
+_fx_cache: dict[str, Any] = {"ts": 0.0, "rates": None}
+
+
+# ---------------------------------------------------------------------------
+# 2. Persistent Personal Memory (ความจำระยะยาวส่วนตัวของแว่น SeeSpeak)
+# ---------------------------------------------------------------------------
+def _load_notes() -> list[dict]:
+    try:
+        if os.path.exists(NOTES_FILE):
+            with open(NOTES_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    return data
+    except Exception as exc:
+        logger.warning("อ่านไฟล์โน้ตไม่สำเร็จ: %s", exc)
+    return []
+
+
+def _save_notes(notes: list[dict]) -> None:
+    try:
+        os.makedirs(os.path.dirname(NOTES_FILE), exist_ok=True)
+        with open(NOTES_FILE, "w", encoding="utf-8") as f:
+            json.dump(notes[-50:], f, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        logger.warning("บันทึกไฟล์โน้ตไม่สำเร็จ: %s", exc)
+
+
+personal_notes: list[dict] = _load_notes()
+
+
+def tool_save_note(content: str, category: str = "ทั่วไป") -> dict:
+    content = (content or "").strip()
+    if not content:
+        return {"ok": False, "summary_thai": "ไม่ได้ระบุข้อความที่จะให้จำ"}
+    now_th = format_thai_datetime()
+    entry = {
+        "id": uuid.uuid4().hex[:8],
+        "category": (category or "ทั่วไป").strip(),
+        "content": content[:300],
+        "saved_at": f"{now_th['date_thai']} {now_th['time_24h']}",
+    }
+    personal_notes.append(entry)
+    if len(personal_notes) > 50:
+        del personal_notes[:-50]
+    _save_notes(personal_notes)
+    return {
+        "ok": True,
+        "total_notes": len(personal_notes),
+        "saved": entry,
+        "summary_thai": f"จำไว้เรียบร้อยแล้ว: {entry['content']} (หมวด {entry['category']})",
+    }
+
+
+def tool_get_notes(keyword: str = "") -> dict:
+    kw = (keyword or "").strip().lower()
+    if not personal_notes:
+        return {"ok": True, "count": 0, "notes": [], "summary_thai": "ยังไม่มีรายการที่ฝากจำไว้ในขณะนี้"}
+    if kw:
+        matched = [
+            n for n in personal_notes
+            if kw in n["content"].lower() or kw in n["category"].lower()
+        ]
+    else:
+        matched = list(personal_notes[-10:])
+    if not matched:
+        return {"ok": True, "count": 0, "notes": [], "summary_thai": f"ไม่พบโน้ตที่เกี่ยวกับ '{keyword}'"}
+    lines = [f"{i+1}) [{n['category']}] {n['content']} (บันทึกเมื่อ {n['saved_at']})" for i, n in enumerate(matched)]
+    return {
+        "ok": True,
+        "count": len(matched),
+        "notes": matched,
+        "summary_thai": "รายการที่จำไว้:\n" + "\n".join(lines),
+    }
+
+
+def tool_delete_note(keyword: str) -> dict:
+    kw = (keyword or "").strip().lower()
+    if not kw:
+        return {"ok": False, "summary_thai": "กรุณาระบุเรื่องที่ต้องการลบ"}
+    if kw in ("ทั้งหมด", "all", "เคลียร์", "ล้างทั้งหมด"):
+        cnt = len(personal_notes)
+        personal_notes.clear()
+        _save_notes(personal_notes)
+        return {"ok": True, "deleted": cnt, "summary_thai": f"ล้างรายการความจำทั้งหมด {cnt} รายการเรียบร้อยแล้ว"}
+    before = len(personal_notes)
+    kept = [n for n in personal_notes if kw not in n["content"].lower() and kw not in n["category"].lower()]
+    deleted = before - len(kept)
+    personal_notes[:] = kept
+    _save_notes(personal_notes)
+    if deleted == 0:
+        return {"ok": False, "deleted": 0, "summary_thai": f"ไม่พบโน้ตที่ตรงกับคำว่า '{keyword}'"}
+    return {"ok": True, "deleted": deleted, "summary_thai": f"ลบความจำเกี่ยวกับ '{keyword}' ออก {deleted} รายการแล้ว"}
+
+
+def build_notes_context_snippet() -> str:
+    if not personal_notes:
+        return ""
+    lines = [f"- [{n['category']}] {n['content']}" for n in personal_notes[-8:]]
+    return "\n\n[ความจำระยะยาวที่ผู้ใช้ฝากจำไว้ล่าสุด:\n" + "\n".join(lines) + "]"
+
+
+# ---------------------------------------------------------------------------
+# 3. เครื่องมือออนไลน์ฟรี (Web Search & News, Weather, FX Currency, Safe Math, SOS)
+# ---------------------------------------------------------------------------
+def _http_get_bytes(url: str, timeout: float = 5.0) -> bytes:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SeeSpeak/4.0"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _strip_html(s: str) -> str:
+    s = html_lib.unescape(s or "")
+    s = re.sub(r"<[^>]+>", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _fetch_google_news_th(query: str, top_news: bool = False) -> list[str]:
+    try:
+        if top_news or not query.strip():
+            url = "https://news.google.com/rss?hl=th&gl=TH&ceid=TH:th"
+        else:
+            q = urllib.parse.quote(query.strip())
+            url = f"https://news.google.com/rss/search?q={q}&hl=th&gl=TH&ceid=TH:th"
+        raw = _http_get_bytes(url, timeout=4.5)
+        root = ET.fromstring(raw)
+        out = []
+        for it in root.findall(".//item")[:5]:
+            title = _strip_html(it.findtext("title") or "")
+            pub = (it.findtext("pubDate") or "")[:16]
+            if title:
+                out.append(f"{title} ({pub})" if pub else title)
+        return out
+    except Exception as exc:
+        logger.debug("Google News RSS err: %s", exc)
+        return []
+
+
+def _fetch_wikipedia_summary(query: str, lang: str = "th") -> str:
+    try:
+        q = urllib.parse.quote(query.strip())
+        search_url = f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&srlimit=1&format=json"
+        data = json.loads(_http_get_bytes(search_url, timeout=4.0).decode("utf-8", errors="ignore"))
+        hits = data.get("query", {}).get("search", [])
+        if not hits:
+            return ""
+        page_title = hits[0].get("title", "")
+        if not page_title:
+            return ""
+        sum_url = f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(page_title)}"
+        sdata = json.loads(_http_get_bytes(sum_url, timeout=4.0).decode("utf-8", errors="ignore"))
+        extract = (sdata.get("extract") or "").strip()
+        if extract:
+            return f"[วิกิพีเดีย: {page_title}] {extract[:450]}"
+        return ""
+    except Exception as exc:
+        logger.debug("Wikipedia %s err: %s", lang, exc)
+        return ""
+
+
+def _fetch_bing_rss(query: str) -> list[str]:
+    try:
+        q = urllib.parse.quote(query.strip())
+        url = f"https://www.bing.com/search?q={q}&format=rss&mkt=th-TH"
+        raw = _http_get_bytes(url, timeout=4.0)
+        root = ET.fromstring(raw)
+        out = []
+        for it in root.findall(".//item")[:3]:
+            title = _strip_html(it.findtext("title") or "")
+            desc = _strip_html(it.findtext("description") or "")
+            if title:
+                out.append(f"{title}: {desc[:160]}" if desc else title)
+        return out
+    except Exception as exc:
+        logger.debug("Bing RSS err: %s", exc)
+        return []
+
+
+async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
+    """ค้นหาข้อมูลสดจากหลายแหล่งพร้อมกันแบบขนาน (< 0.8 วินาที, ฟรี ไม่ติดโควตา API)"""
+    runtime_state["web_searches"] += 1
+    q = (query or "").strip()
+    is_top = (topic or "").strip().lower() == "top_news" or any(
+        w in q for w in ("ข่าวเด่นวันนี้", "ข่าวด่วนวันนี้", "ข่าววันนี้มีอะไรบ้าง", "สรุปข่าววันนี้")
+    )
+    if is_top:
+        headlines = await asyncio.to_thread(_fetch_google_news_th, "", True)
+        return {
+            "ok": bool(headlines),
+            "source": "Google News Thailand",
+            "date_thai": format_thai_datetime()["date_thai"],
+            "headlines": headlines,
+            "summary_thai": "ข่าวเด่นประเทศไทยวันนี้:\n- " + "\n- ".join(headlines) if headlines else "ไม่สามารถดึงข่าวล่าสุดได้ชั่วคราว",
+        }
+
+    # ยิงค้นหาขนาน 3 แหล่ง (Google News TH + Wikipedia TH + Bing Web RSS)
+    news_task = asyncio.to_thread(_fetch_google_news_th, q, False)
+    wiki_task = asyncio.to_thread(_fetch_wikipedia_summary, q, "th")
+    bing_task = asyncio.to_thread(_fetch_bing_rss, q)
+    news_hits, wiki_hit, bing_hits = await asyncio.gather(news_task, wiki_task, bing_task)
+
+    # ถ้าวิกิพีเดียไทยไม่เจอ ลองวิกิพีเดียอังกฤษเสริมสั้นๆ
+    if not wiki_hit and not news_hits:
+        wiki_hit = await asyncio.to_thread(_fetch_wikipedia_summary, q, "en")
+
+    parts = []
+    if news_hits:
+        parts.append("ข่าว/ข้อมูลอัปเดตล่าสุดจาก Google News:\n- " + "\n- ".join(news_hits[:4]))
+    if wiki_hit:
+        parts.append(wiki_hit)
+    if bing_hits:
+        parts.append("ผลค้นหาเว็บ:\n- " + "\n- ".join(bing_hits[:2]))
+
+    if not parts:
+        return {
+            "ok": False,
+            "query": q,
+            "summary_thai": f"ไม่พบข้อมูลออนไลน์ที่ตรงกับ '{q}' ในขณะนี้ ให้ตอบจากความรู้ที่มีโดยบอกผู้ใช้ตามตรง",
+        }
+    return {
+        "ok": True,
+        "query": q,
+        "date_thai": format_thai_datetime()["date_thai"],
+        "summary_thai": "\n\n".join(parts)[:1800],
+    }
+
+
+def _fetch_weather_sync(location: str) -> dict:
+    loc_raw = (location or "รังสิต").strip()
+    loc_key = loc_raw.lower().replace("จังหวัด", "").replace("อำเภอ", "").replace("เขต", "").replace(" ", "")
+    display_name, lat, lon = None, None, None
+    for k, (nm, la, lo) in THAI_CITY_COORDS.items():
+        if k in loc_key or loc_key in k:
+            display_name, lat, lon = nm, la, lo
+            break
+
+    if lat is None:
+        # ค้นพิกัดทั่วโลกผ่าน Open-Meteo Geocoding API
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={urllib.parse.quote(loc_raw)}&count=1&language=th&format=json"
+        gdata = json.loads(_http_get_bytes(geo_url, timeout=4.5).decode("utf-8", errors="ignore"))
+        results = gdata.get("results") or []
+        if results:
+            display_name = results[0].get("name") or loc_raw
+            lat = results[0]["latitude"]
+            lon = results[0]["longitude"]
+        else:
+            display_name, lat, lon = "รังสิต ปทุมธานี", 13.9888, 100.6186
+
+    w_url = (
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+        "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m"
+        "&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+        "&forecast_days=1&timezone=Asia%2FBangkok"
+    )
+    w = json.loads(_http_get_bytes(w_url, timeout=5.0).decode("utf-8", errors="ignore"))
+    cur = w.get("current", {})
+    daily = w.get("daily", {})
+    temp = cur.get("temperature_2m")
+    feels = cur.get("apparent_temperature")
+    hum = cur.get("relative_humidity_2m")
+    wind = cur.get("wind_speed_10m")
+    wcode = int(cur.get("weather_code", 0) or 0)
+    desc = WMO_WEATHER_TH.get(wcode, "มีเมฆบางส่วน")
+    rain_prob = (daily.get("precipitation_probability_max") or [0])[0]
+    t_max = (daily.get("temperature_2m_max") or [temp])[0]
+    t_min = (daily.get("temperature_2m_min") or [temp])[0]
+    advice = "ควรพกร่มติดตัวไว้ด้วย" if (rain_prob or 0) >= 45 else "อากาศเหมาะกับการเดินทาง"
+    return {
+        "ok": True,
+        "location": display_name,
+        "temperature_c": temp,
+        "feels_like_c": feels,
+        "humidity_pct": hum,
+        "rain_probability_pct": rain_prob,
+        "weather_thai": desc,
+        "summary_thai": (
+            f"สภาพอากาศที่{display_name} ตอนนี้{desc} อุณหภูมิ {temp} องศาเซลเซียส "
+            f"(รู้สึกร้อนเหมือน {feels} องศา) ความชื้น {hum} เปอร์เซ็นต์ "
+            f"สูงสุดวันนี้ {t_max} ต่ำสุด {t_min} องศา โอกาสฝนตก {rain_prob} เปอร์เซ็นต์ ลม {wind} กม./ชม. {advice}"
+        ),
+    }
+
+
+async def tool_get_thai_weather(location: str = "รังสิต") -> dict:
+    try:
+        return await asyncio.to_thread(_fetch_weather_sync, location)
+    except Exception as exc:
+        logger.warning("Weather API err: %s", exc)
+        return {"ok": False, "summary_thai": "ไม่สามารถดึงข้อมูลสภาพอากาศได้ในขณะนี้"}
+
+
+def _fetch_currency_sync(amount: float, from_cur: str, to_cur: str = "THB") -> dict:
+    def _norm(c: str) -> str:
+        s = (c or "THB").strip().lower()
+        for alias, iso in CURRENCY_ALIASES.items():
+            if alias == s or alias in s:
+                return iso
+        return s.upper()[:3]
+
+    src = _norm(from_cur)
+    dst = _norm(to_cur)
+    now = time.time()
+    if _fx_cache["rates"] is None or (now - _fx_cache["ts"] > 600):
+        data = json.loads(_http_get_bytes("https://open.er-api.com/v6/latest/THB", timeout=5.0).decode("utf-8"))
+        _fx_cache["rates"] = data.get("rates", {})
+        _fx_cache["ts"] = now
+
+    rates = _fx_cache["rates"] or {}
+    if src not in rates or dst not in rates:
+        return {"ok": False, "summary_thai": f"ไม่พบอัตราแลกเปลี่ยนของสกุลเงิน {from_cur} หรือ {to_cur}"}
+
+    # แปลง src -> THB -> dst
+    in_thb = float(amount) / float(rates[src])
+    converted = in_thb * float(rates[dst])
+    unit_rate = (1.0 / float(rates[src])) * float(rates[dst])
+    return {
+        "ok": True,
+        "amount": amount,
+        "from": src,
+        "to": dst,
+        "converted": round(converted, 2),
+        "unit_rate": round(unit_rate, 4),
+        "summary_thai": f"{amount:,.2f} {src} เท่ากับประมาณ {converted:,.2f} {dst} (อัตรา 1 {src} = {unit_rate:,.4f} {dst})",
+    }
+
+
+async def tool_convert_currency(amount: float, from_currency: str, to_currency: str = "THB") -> dict:
+    try:
+        return await asyncio.to_thread(_fetch_currency_sync, float(amount), from_currency, to_currency)
+    except Exception as exc:
+        logger.warning("Currency API err: %s", exc)
+        return {"ok": False, "summary_thai": "ไม่สามารถดึงอัตราแลกเปลี่ยนได้ชั่วคราว"}
+
+
+# Safe AST Math Evaluator (ป้องกันโค้ดอันตราย 100%)
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+_SAFE_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+_SAFE_FUNCS = {"sqrt": math.sqrt, "abs": abs, "round": round}
+
+
+def _eval_math_node(node: ast.AST) -> float:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+        left = _eval_math_node(node.left)
+        right = _eval_math_node(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > 100:
+            raise ValueError("exponent too large")
+        return float(_SAFE_BINOPS[type(node.op)](left, right))
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY:
+        return float(_SAFE_UNARY[type(node.op)](_eval_math_node(node.operand)))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _SAFE_FUNCS:
+        args = [_eval_math_node(a) for a in node.args]
+        return float(_SAFE_FUNCS[node.func.id](*args))
+    raise ValueError("unsupported math syntax")
+
+
+def tool_calculate_math(expression: str) -> dict:
+    try:
+        expr = (expression or "").strip().replace("×", "*").replace("÷", "/").replace(",", "")
+        if not expr or len(expr) > 100:
+            return {"ok": False, "summary_thai": "สมการไม่ถูกต้อง"}
+        tree = ast.parse(expr, mode="eval")
+        val = _eval_math_node(tree.body)
+        if math.isfinite(val):
+            fmt = f"{int(val):,}" if abs(val - round(val)) < 1e-9 else f"{val:,.2f}"
+            return {"ok": True, "expression": expr, "result": round(val, 4), "summary_thai": f"คำนวณ {expr} ได้เท่ากับ {fmt}"}
+        return {"ok": False, "summary_thai": "ไม่สามารถคำนวณค่านี้ได้"}
+    except Exception as exc:
+        return {"ok": False, "summary_thai": f"ไม่สามารถคำนวณสมการ '{expression}' ได้ ({exc})"}
+
+
+# ---------------------------------------------------------------------------
+# 4. ระบบส่งแจ้งเตือนฉุกเฉิน SOS (Telegram Photo + LINE Messaging + Webhook + Dashboard)
+# ---------------------------------------------------------------------------
+def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes) -> str:
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return ""
+    if jpeg_bytes:
+        boundary = f"----SeeSpeakSOS{uuid.uuid4().hex}"
+        body = bytearray()
+        for k, v in [("chat_id", TELEGRAM_CHAT_ID), ("caption", caption)]:
+            body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8"))
+        body.extend(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"seespeak_sos.jpg\"\r\n"
+            f"Content-Type: image/jpeg\r\n\r\n".encode("utf-8")
+        )
+        body.extend(jpeg_bytes)
+        body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+        req = urllib.request.Request(url, data=bytes(body), headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+    else:
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+        payload = json.dumps({"chat_id": TELEGRAM_CHAT_ID, "text": caption}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        if 200 <= r.status < 300:
+            return "Telegram"
+    return ""
+
+
+def _send_line_sos_sync(caption: str, sos_id: str, has_photo: bool) -> str:
+    if not LINE_CHANNEL_ACCESS_TOKEN or not LINE_TARGET_ID:
+        return ""
+    messages: list[dict[str, Any]] = [{"type": "text", "text": caption}]
+    if has_photo and PUBLIC_BASE_URL:
+        photo_url = f"{PUBLIC_BASE_URL}/sos-photo/{sos_id}.jpg"
+        messages.append({
+            "type": "image",
+            "originalContentUrl": photo_url,
+            "previewImageUrl": photo_url,
+        })
+    payload = json.dumps({"to": LINE_TARGET_ID, "messages": messages}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.line.me/v2/bot/message/push",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        if 200 <= r.status < 300:
+            return "LINE"
+    return ""
+
+
+def _send_webhook_sos_sync(caption: str, bat_pct: Optional[int], sos_id: str) -> str:
+    if not SOS_WEBHOOK_URL:
+        return ""
+    payload = json.dumps({
+        "content": caption,
+        "text": caption,
+        "sos_id": sos_id,
+        "battery_pct": bat_pct,
+        "photo_url": f"{PUBLIC_BASE_URL}/sos-photo/{sos_id}.jpg" if PUBLIC_BASE_URL else "",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        SOS_WEBHOOK_URL,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": "SeeSpeak/4.0"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        if 200 <= r.status < 300:
+            return "Webhook"
+    return ""
+
+
+async def tool_send_sos_alert(
+    message: str,
+    bat_pct: Optional[int],
+    bat_mv: Optional[int],
+    latest_jpeg_b64: str,
+) -> dict:
+    runtime_state["sos_alerts_sent"] += 1
+    dt = format_thai_datetime()
+    sos_id = uuid.uuid4().hex[:10]
+    msg_clean = (message or "ขอความช่วยเหลือฉุกเฉินจากผู้ใช้งานแว่นตา SeeSpeak").strip()
+    bat_txt = f"{bat_pct}%" if bat_pct is not None else "ไม่ทราบ"
+    v_txt = f" ({bat_mv/1000.0:.2f}V)" if (bat_mv and bat_mv > 2000) else ""
+    jpeg_bytes = b""
+    if latest_jpeg_b64:
+        try:
+            jpeg_bytes = base64.b64decode(latest_jpeg_b64)
+        except Exception:
+            jpeg_bytes = b""
+    if not jpeg_bytes and dashboard_state["latest_jpeg_bytes"]:
+        jpeg_bytes = dashboard_state["latest_jpeg_bytes"]
+
+    caption = (
+        f"🚨 แจ้งเตือนฉุกเฉิน SOS จากแว่น SeeSpeak!\n"
+        f"ข้อความ: {msg_clean}\n"
+        f"เวลา: {dt['summary_thai']}\n"
+        f"แบตเตอรี่แว่น: {bat_txt}{v_txt}"
+    )
+
+    if jpeg_bytes:
+        dashboard_state["sos_photos"][sos_id] = jpeg_bytes
+        if len(dashboard_state["sos_photos"]) > 10:
+            oldest = next(iter(dashboard_state["sos_photos"]))
+            del dashboard_state["sos_photos"][oldest]
+
+    channels_sent = ["Dashboard"]
+
+    async def _safe_run(fn, *args):
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except Exception as exc:
+            logger.warning("SOS channel error (%s): %s", fn.__name__, exc)
+            return ""
+
+    results = await asyncio.gather(
+        _safe_run(_send_telegram_sos_sync, caption, jpeg_bytes),
+        _safe_run(_send_line_sos_sync, caption, sos_id, bool(jpeg_bytes)),
+        _safe_run(_send_webhook_sos_sync, caption, bat_pct, sos_id),
+    )
+    for ch in results:
+        if ch:
+            channels_sent.append(ch)
+
+    dashboard_state["sos_history"].insert(
+        0,
+        {
+            "id": sos_id,
+            "time": f"{dt['date_thai']} {dt['time_24h']}",
+            "message": msg_clean,
+            "bat_pct": bat_pct,
+            "channels": channels_sent,
+            "has_photo": bool(jpeg_bytes),
+        },
+    )
+    del dashboard_state["sos_history"][15:]
+    logger.warning("🚨 SOS Alert [%s] sent via %s: %s", sos_id, channels_sent, msg_clean)
+    ch_str = ", ".join(channels_sent)
+    return {
+        "ok": True,
+        "sos_id": sos_id,
+        "channels": channels_sent,
+        "photo_attached": bool(jpeg_bytes),
+        "summary_thai": f"ส่งสัญญาณขอความช่วยเหลือฉุกเฉินพร้อมภาพถ่ายล่าสุดไปยัง {ch_str} เรียบร้อยแล้ว",
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. Audio DSP + Helper Functions
+# ---------------------------------------------------------------------------
 class GeminiConnectError(RuntimeError):
-    """ข้อผิดพลาดการเชื่อม Gemini Live ที่ระบุประเภทชัดเจนเพื่อให้แว่นตัดสินใจ Failover ได้ทันที"""
-
     def __init__(self, message: str, err_code: int = RELAY_ERR_UPSTREAM, ws_code: int = 1011, reason: str = "UPSTREAM_ERR"):
         super().__init__(message)
         self.err_code = err_code
@@ -258,6 +1029,7 @@ def format_thai_datetime() -> dict:
     return {
         "day_of_week": f"วัน{day_th}",
         "date_thai": f"{now.day} {month_th} พ.ศ. {year_be}",
+        "iso_date": now.strftime("%Y-%m-%d"),
         "time_24h": f"{now.hour:02d}:{now.minute:02d} น.",
         "summary_thai": f"วัน{day_th}ที่ {now.day} {month_th} {year_be} เวลา {now.hour} นาฬิกา {now.minute} นาที",
     }
@@ -278,7 +1050,7 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
         level_th = "แบตเตอรี่เริ่มเหลือน้อย ควรเตรียมชาร์จเร็วๆ นี้"
     else:
         level_th = "แบตเตอรี่ใกล้หมดมาก กรุณาเสียบชาร์จทันที"
-    res = {
+    res: dict[str, Any] = {
         "available": True,
         "battery_percent": bat_pct,
         "status_thai": level_th,
@@ -293,8 +1065,9 @@ def get_button_mode_prompt(mode_id: int, voice_name: str) -> Optional[str]:
     p = "ครับ" if (voice_name in MALE_VOICES) else "ค่ะ"
     if mode_id == 1:
         return (
-            "โหมดอ่านข้อความความละเอียดสูง (Smart OCR): อ่านข้อความภาษาไทยและอังกฤษทั้งหมดที่มองเห็นชัดเจนในภาพนี้ "
-            "เรียงตามลำดับความสำคัญ (ชื่อสินค้า ฉลากยา ราคา ป้าย เอกสาร) สรุปกระชับชัดเจนเป็นภาษาไทยเท่านั้น "
+            "โหมดอ่านข้อความความละเอียดสูง (Smart OCR + ฉลากยา): อ่านข้อความภาษาไทยและอังกฤษทั้งหมดที่มองเห็นชัดเจนในภาพนี้ "
+            "เรียงตามลำดับความสำคัญ (ชื่อสินค้า/ชื่อยา วิธีใช้ วันหมดอายุ ราคา ป้าย เอกสาร) "
+            "หากเป็นภาษาต่างประเทศให้ช่วยแปลเป็นไทยให้ด้วย สรุปชัดเจนเป็นภาษาไทย "
             f"ห้ามแต่งเติมคำที่มองไม่เห็น หากไม่มีตัวอักษรใดๆ ให้บอกว่าไม่พบข้อความในภาพ{p}"
         )
     if mode_id == 2:
@@ -313,13 +1086,12 @@ def get_button_mode_prompt(mode_id: int, voice_name: str) -> Optional[str]:
 
 
 def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> str:
-    """สร้างบทพูดต้อนรับและสถานะโหมดต่าง ๆ ด้วยเสียงจริงของ Gemini Live (mode 1=บูตเต็ม, 2=เปิดคุยสด/ตื่น, 3=พักไมค์คุยสด, 4=บูตโหมดปุ่มกด)"""
     is_male = voice_name in MALE_VOICES
     p = "ครับ" if is_male else "ค่ะ"
     pe = "ครับ" if is_male else "คะ"
     bat_str = f" แบต {bat_pct} เปอร์เซ็นต์" if (bat_pct is not None) else ""
     if mode == 2:
-        script = f"เปิดโหมดคุยสดไร้สัมผัสแล้ว{p}{bat_str} พูดถามสิ่งตรงหน้าได้เลยนะ{pe}"
+        script = f"เปิดโหมดคุยสดไร้สัมผัสแล้ว{p}{bat_str} พูดถามสิ่งตรงหน้า ข่าว อากาศ หรือสั่งงานได้เลยนะ{pe}"
     elif mode == 3:
         script = (
             f"พักไมค์โหมดคุยสดแล้ว{p} ยังกดปุ่ม 1 ถึง 3 ครั้งใช้งานด้วยเสียงเอไอได้ปกติ "
@@ -335,7 +1107,7 @@ def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> 
     else:
         script = (
             f"สวัสดี{p} ซีสปีคพร้อมใช้งาน{bat_str}{p} "
-            f"เปิดคุยสดแล้ว พูดถามสิ่งตรงหน้า แบต หรือเวลาได้เลย "
+            f"เปิดคุยสดแล้ว พูดถามสิ่งตรงหน้า ค้นหาข่าว อากาศ แปลภาษา จดโน้ต จับเวลา แบต หรือขอความช่วยเหลือฉุกเฉินได้เลย "
             f"ปุ่มลัด กด 1 ครั้งอ่านข้อความหรือหยุดเสียง "
             f"กด 2 ครั้งบอกวัตถุ "
             f"กด 3 ครั้งนับเงิน "
@@ -379,14 +1151,17 @@ async def connect_gemini_live(
     if chosen_voice in MALE_VOICES:
         system_text = (
             system_text
-            .replace("ผู้ช่วยสาวน้อยอัจฉริยะ", "ผู้ช่วยหนุ่มอัจฉริยะ")
+            .replace("ผู้ช่วยสาวน้อยอัจฉริยะรอบรู้", "ผู้ช่วยหนุ่มอัจฉริยะรอบรู้")
             .replace(
-                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส โทนเสียงใสสม่ำเสมอทุกคำตอบ กระชับ 1-3 ประโยค ลงท้ายด้วย ค่ะ หรือ นะคะ "
-                "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งานโดยเด็ดขาด!",
-                "ใช้น้ำเสียงผู้ชายสุภาพ เป็นกันเอง สดใส ชัดเจน กระชับ 1-3 ประโยค ลงท้ายด้วย ครับ หรือ นะครับ",
+                "ด้วยน้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส สม่ำเสมอ ลงท้ายด้วย ค่ะ หรือ นะคะ "
+                "ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามเสียงผู้ใช้งาน!",
+                "ด้วยน้ำเสียงผู้ชายสุภาพ เป็นกันเอง สดใส ชัดเจน ลงท้ายด้วย ครับ หรือ นะครับ",
             )
             .replace("รบกวนพูดอีกครั้งนะคะ", "รบกวนพูดอีกครั้งนะครับ")
         )
+    notes_ctx = build_notes_context_snippet()
+    if notes_ctx:
+        system_text += notes_ctx
     if memory_summary and not resume_handle:
         system_text += f"\n\n[สรุปบทสนทนาล่าสุดก่อนต่อท่อใหม่ เพื่อรักษาความต่อเนื่อง:\n{memory_summary}]"
 
@@ -419,7 +1194,6 @@ async def connect_gemini_live(
                     ping_timeout=15,
                 )
             except OSError:
-                # เผื่อสภาพแวดล้อมที่ไม่มี IPv4 ให้ลอง default family อัตโนมัติ
                 ws = await websockets.connect(
                     url,
                     open_timeout=8,
@@ -456,12 +1230,12 @@ async def connect_gemini_live(
             raw_ack = await asyncio.wait_for(ws.recv(), timeout=8.0)
             ack = json.loads(raw_ack)
             if "setupComplete" in ack:
-                logger.info("เชื่อมต่อ Gemini Live API สำเร็จ (%s, เสียง %s)!", model_name, chosen_voice)
+                logger.info("เชื่อมต่อ Gemini Live API สำเร็จ (%s, เสียง %s, 12 Tools)!", model_name, chosen_voice)
                 runtime_state["geo_blocked"] = False
                 runtime_state["last_active_model"] = model_name
                 runtime_state["last_voice"] = chosen_voice
                 runtime_state["last_error"] = None
-                runtime_state["hint"] = "พร้อมใช้งานปกติ"
+                runtime_state["hint"] = "พร้อมใช้งานปกติ (SuperBrain V4.0)"
                 return ws, model_name
             logger.warning("โมเดล %s ตอบกลับไม่คาดคิด: %s", model_name, str(ack)[:200])
             await ws.close()
@@ -479,7 +1253,7 @@ async def connect_gemini_live(
                 runtime_state["geo_blocked"] = True
                 runtime_state["hint"] = (
                     "เซิร์ฟเวอร์โซนนี้ถูก Google บล็อกภูมิภาค (1007 User location is not supported) — "
-                    "แว่น V3.9.4 จะสลับไปยัง Relay สำรองโซน US Oregon อัตโนมัติทันที"
+                    "แว่นจะสลับไปยัง Relay สำรองโซน US Oregon อัตโนมัติทันที"
                 )
                 raise GeminiConnectError(
                     f"โซนนี้ถูก Google บล็อกภูมิภาค (1007): {last_error}",
@@ -490,8 +1264,7 @@ async def connect_gemini_live(
             if _is_bad_api_key_error(err_text):
                 runtime_state["hint"] = (
                     "GEMINI_API_KEY ไม่ถูกต้องหรือถูกระงับ — "
-                    "กรุณาสร้าง API Key ใหม่จาก https://aistudio.google.com/apikey "
-                    "แล้วนำไปใส่ใน Render.com -> Environment -> GEMINI_API_KEY"
+                    "กรุณาอัปเดตคีย์ใหม่ใน Render.com -> Environment -> GEMINI_API_KEY"
                 )
                 raise GeminiConnectError(
                     f"API key ไม่ถูกต้อง: {last_error}",
@@ -508,6 +1281,9 @@ async def connect_gemini_live(
     )
 
 
+# ---------------------------------------------------------------------------
+# 6. HTTP Endpoints: /health, /test-key, /api/dashboard-data, /latest-photo.jpg, /sos-photo/{id}.jpg, /dashboard
+# ---------------------------------------------------------------------------
 @app.get("/")
 @app.get("/health")
 async def health_check():
@@ -517,8 +1293,16 @@ async def health_check():
             "version": RELAY_VERSION,
             "region": SERVER_REGION,
             "geo_blocked": runtime_state["geo_blocked"],
-            "service": "SeeSpeak V3.9.4 Gemini Live Relay (Dual-Relay Failover + IPv4 + Voice Picker)",
+            "service": "SeeSpeak V4.0 SuperBrain Relay (Web Search, Weather, FX, Math, Memory, Voice Timer, SOS + Live Dashboard)",
             "api_key_configured": bool(GEMINI_API_KEY),
+            "sos_channels": {
+                "dashboard": True,
+                "telegram": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
+                "line": bool(LINE_CHANNEL_ACCESS_TOKEN and LINE_TARGET_ID),
+                "webhook": bool(SOS_WEBHOOK_URL),
+            },
+            "tools_count": len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
+            "notes_count": len(personal_notes),
             "voice": GEMINI_VOICE_NAME,
             "allowed_voices": sorted(ALLOWED_VOICES),
             "models": LIVE_MODEL_CANDIDATES,
@@ -533,15 +1317,10 @@ async def health_check():
 
 @app.get("/test-key")
 async def test_api_key():
-    """ทดสอบได้ทันทีว่า GEMINI_API_KEY และโซนเซิร์ฟเวอร์นี้เชื่อมต่อ Gemini Live API ได้จริงหรือไม่"""
     if not GEMINI_API_KEY:
         return JSONResponse(
             status_code=400,
-            content={
-                "ok": False,
-                "region": SERVER_REGION,
-                "error": "ยังไม่ได้ตั้งค่า GEMINI_API_KEY ใน Environment ของ Render.com",
-            },
+            content={"ok": False, "region": SERVER_REGION, "error": "ยังไม่ได้ตั้งค่า GEMINI_API_KEY ใน Render Environment"},
         )
     try:
         ws, active_model = await connect_gemini_live(GEMINI_API_KEY)
@@ -553,8 +1332,9 @@ async def test_api_key():
                 "region": SERVER_REGION,
                 "geo_blocked": False,
                 "active_model": active_model,
+                "tools_count": len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
                 "voice": GEMINI_VOICE_NAME,
-                "message": "เชื่อมต่อ Gemini Live API สำเร็จ 100%! แว่น SeeSpeak พร้อมคุยสดได้ทันที",
+                "message": "เชื่อมต่อ Gemini Live V4.0 SuperBrain สำเร็จ 100%!",
             }
         )
     except GeminiConnectError as exc:
@@ -574,17 +1354,186 @@ async def test_api_key():
     except Exception as exc:
         return JSONResponse(
             status_code=502,
-            content={
-                "ok": False,
-                "version": RELAY_VERSION,
-                "region": SERVER_REGION,
-                "api_key_prefix": runtime_state["api_key_prefix"],
-                "error": str(exc),
-                "hint": runtime_state["hint"],
-            },
+            content={"ok": False, "version": RELAY_VERSION, "region": SERVER_REGION, "error": str(exc)},
         )
 
 
+@app.get("/latest-photo.jpg")
+async def get_latest_photo():
+    data = dashboard_state["latest_jpeg_bytes"]
+    if not data:
+        return Response(status_code=404, content=b"No photo yet", media_type="text/plain")
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/sos-photo/{sos_id}.jpg")
+async def get_sos_photo(sos_id: str):
+    data = dashboard_state["sos_photos"].get(sos_id)
+    if not data:
+        return Response(status_code=404, content=b"Not found", media_type="text/plain")
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/api/dashboard-data")
+async def get_dashboard_data():
+    now = time.time()
+    timers_view = []
+    for tid, info in list(dashboard_state["active_timers"].items()):
+        rem = max(0, int(round(info["fire_at"] - now)))
+        timers_view.append({"id": tid, "label": info["label"], "remaining_sec": rem, "total_sec": info["total_sec"]})
+    return JSONResponse(
+        {
+            "version": RELAY_VERSION,
+            "region": SERVER_REGION,
+            "model": runtime_state["last_active_model"],
+            "voice": runtime_state["last_voice"],
+            "battery_pct": runtime_state["last_battery_pct"],
+            "battery_v": runtime_state["last_battery_v"],
+            "has_photo": bool(dashboard_state["latest_jpeg_bytes"]),
+            "photo_time": dashboard_state["latest_jpeg_time"],
+            "stats": {
+                "turns": runtime_state["turns_completed"],
+                "tools": runtime_state["tool_calls_handled"],
+                "searches": runtime_state["web_searches"],
+                "sos": runtime_state["sos_alerts_sent"],
+            },
+            "sos_channels": {
+                "telegram": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
+                "line": bool(LINE_CHANNEL_ACCESS_TOKEN and LINE_TARGET_ID),
+                "webhook": bool(SOS_WEBHOOK_URL),
+            },
+            "chat_log": dashboard_state["chat_log"][:12],
+            "notes": personal_notes[-12:][::-1],
+            "timers": timers_view,
+            "sos_history": dashboard_state["sos_history"][:8],
+        }
+    )
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+async def live_dashboard():
+    return HTMLResponse(
+        """<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>SeeSpeak V4.0 SuperBrain — Live Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+         background: #0B1120; color: #F1F5F9; padding: 16px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+         background: linear-gradient(135deg,#1E3A8A,#0F172A); padding: 16px 20px; border-radius: 18px;
+         border: 1px solid rgba(96,165,250,.35); margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 1.35rem; color: #93C5FD; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { background: rgba(15,23,42,.75); border: 1px solid #334155; padding: 5px 12px;
+          border-radius: 999px; font-size: .85rem; color: #E2E8F0; }
+  .pill.ok { border-color: #10B981; color: #A7F3D0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+  .card { background: #1E293B; border: 1px solid #334155; border-radius: 16px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 1.02rem; color: #38BDF8; display: flex; justify-content: space-between; }
+  .photo-box { text-align: center; background: #0F172A; border-radius: 12px; padding: 8px; min-height: 190px;
+               display: flex; align-items: center; justify-content: center; }
+  .photo-box img { max-width: 100%; border-radius: 10px; display: none; }
+  .item { background: #0F172A; border: 1px solid #334155; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; font-size: .9rem; }
+  .item.sos { border-color: #EF4444; background: rgba(127,29,29,.25); }
+  .muted { color: #94A3B8; font-size: .82rem; }
+  .u { color: #93C5FD; font-weight: 600; }
+  .a { color: #A7F3D0; margin-top: 3px; }
+  .sos-img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>🧠 SeeSpeak V4.0 SuperBrain — Live Companion Dashboard</h1>
+      <div class="muted" id="sub">กำลังเชื่อมต่อข้อมูลสดจากแว่นตา...</div>
+    </div>
+    <div class="pills">
+      <span class="pill ok" id="pBat">🔋 แบต --%</span>
+      <span class="pill" id="pVoice">🎙️ เสียง --</span>
+      <span class="pill" id="pStats">🔍 ค้นเว็บ 0 • 🛠️ Tools 0</span>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>📷 มุมมองกล้องล่าสุดจากแว่น <span class="muted" id="pTime"></span></h2>
+      <div class="photo-box">
+        <span class="muted" id="noImg">ยังไม่มีภาพจากแว่น (เปิดแว่นแล้วพูดหรือกดปุ่ม 1-3)</span>
+        <img id="liveImg" alt="ภาพจากแว่น SeeSpeak">
+      </div>
+    </div>
+    <div class="card">
+      <h2>💬 บทสนทนาสด (Live Transcript)</h2>
+      <div id="chatBox"><div class="muted">ยังไม่มีบทสนทนา...</div></div>
+    </div>
+    <div class="card">
+      <h2>🚨 แจ้งเตือนฉุกเฉิน SOS <span class="muted" id="sosCh"></span></h2>
+      <div id="sosBox"><div class="muted">ไม่มีเหตุฉุกเฉิน — พูด "ช่วยด้วย แจ้งญาติหน่อย" เพื่อทดสอบ</div></div>
+    </div>
+    <div class="card">
+      <h2>🧠 ความจำส่วนตัว & ⏱️ ตัวจับเวลา</h2>
+      <div id="timerBox"></div>
+      <div id="noteBox"><div class="muted">ยังไม่มีโน้ตที่ฝากจำ — ลองพูด "จำไว้หน่อยว่า..."</div></div>
+    </div>
+  </div>
+</div>
+<script>
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function refresh(){
+  try{
+    const r = await fetch('/api/dashboard-data?t='+Date.now());
+    const d = await r.json();
+    document.getElementById('sub').textContent = 'Model: '+(d.model||'รอแว่นเชื่อม')+' • Zone: '+d.region+' • v'+d.version;
+    document.getElementById('pBat').textContent = '🔋 แบต '+(d.battery_pct!=null?d.battery_pct+'%':'--')+(d.battery_v?' ('+d.battery_v+'V)':'');
+    document.getElementById('pVoice').textContent = '🎙️ '+(d.voice||'Leda');
+    document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 🛠️ Tools '+d.stats.tools;
+    const ch=[]; if(d.sos_channels.telegram) ch.push('Telegram'); if(d.sos_channels.line) ch.push('LINE'); if(d.sos_channels.webhook) ch.push('Webhook');
+    document.getElementById('sosCh').textContent = ch.length ? ('เชื่อมต่อ: '+ch.join(', ')) : 'แสดงผลบน Dashboard';
+    if(d.has_photo){
+      document.getElementById('noImg').style.display='none';
+      const img=document.getElementById('liveImg');
+      img.style.display='block';
+      img.src='/latest-photo.jpg?t='+(d.photo_time||Date.now());
+      document.getElementById('pTime').textContent = d.photo_time || '';
+    }
+    const cb=document.getElementById('chatBox');
+    cb.innerHTML = d.chat_log.length ? d.chat_log.map(x=>
+      '<div class="item"><div class="muted">'+esc(x.time)+'</div><div class="u">🗣️ '+esc(x.user)+'</div><div class="a">🤖 '+esc(x.ai)+'</div></div>'
+    ).join('') : '<div class="muted">ยังไม่มีบทสนทนา...</div>';
+
+    const sb=document.getElementById('sosBox');
+    sb.innerHTML = d.sos_history.length ? d.sos_history.map(s=>
+      '<div class="item sos"><b>🚨 '+esc(s.message)+'</b><div class="muted">'+esc(s.time)+' • แบต '+(s.bat_pct!=null?s.bat_pct+'%':'--')+' • ส่งผ่าน '+esc(s.channels.join(', '))+'</div>'
+      +(s.has_photo?'<img class="sos-img" src="/sos-photo/'+esc(s.id)+'.jpg">':'')+'</div>'
+    ).join('') : '<div class="muted">ไม่มีเหตุฉุกเฉิน — พูด "ช่วยด้วย แจ้งญาติหน่อย" เพื่อทดสอบ</div>';
+
+    const tb=document.getElementById('timerBox');
+    tb.innerHTML = d.timers.length ? d.timers.map(t=>
+      '<div class="item" style="border-color:#F59E0B;">⏱️ <b>'+esc(t.label)+'</b> — เหลืออีก <b>'+t.remaining_sec+' วิ</b></div>'
+    ).join('') : '';
+
+    const nb=document.getElementById('noteBox');
+    nb.innerHTML = d.notes.length ? d.notes.map(n=>
+      '<div class="item"><b>['+esc(n.category)+']</b> '+esc(n.content)+'<div class="muted">'+esc(n.saved_at)+'</div></div>'
+    ).join('') : '<div class="muted">ยังไม่มีโน้ตที่ฝากจำ — ลองพูด "จำไว้หน่อยว่า..."</div>';
+  }catch(e){}
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>"""
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. WebSocket Endpoint หลักสำหรับแว่นตา SeeSpeak
+# ---------------------------------------------------------------------------
 @app.websocket("/ws/seespeak")
 async def seespeak_ws_endpoint(esp_ws: WebSocket):
     api_key = esp_ws.query_params.get("key", "").strip() or GEMINI_API_KEY
@@ -598,7 +1547,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         await esp_ws.close(code=4001, reason="Missing GEMINI_API_KEY")
         return
 
-    # อ่านค่าแบตตั้งต้นจาก Query Params หากแว่นส่งมาตอนเชื่อมต่อ (?bat=92&mv=4120)
     init_bat_pct: Optional[int] = None
     init_bat_mv: Optional[int] = None
     try:
@@ -612,13 +1560,12 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     except Exception:
         pass
 
-    # อ่านค่าเสียงผู้ช่วยที่เลือกจากหน้า SeeSpeak-Setup (?voice=Leda/Laomedeia/Aoede/Zephyr/Puck)
     req_voice = esp_ws.query_params.get("voice", "").strip()
     active_voice = req_voice if (req_voice in ALLOWED_VOICES) else GEMINI_VOICE_NAME
 
     runtime_state["sessions_served"] += 1
     logger.info(
-        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, voice=%s) -> กำลังเปิดท่อ Gemini Live...",
+        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, voice=%s) -> กำลังเปิดท่อ Gemini Live V4.0...",
         esp_ws.client,
         init_bat_pct,
         active_voice,
@@ -629,7 +1576,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     except GeminiConnectError as exc:
         runtime_state["last_error"] = str(exc)
         logger.error("เปิดเซสชัน Gemini Live ไม่สำเร็จ [%s]: %s", exc.reason, exc)
-        # Accept ชั่วคราวเพื่อส่งแพ็กเก็ตแจ้งรหัส [0x1F, err_code] + Close Code ให้แว่นสลับ Relay สำรองได้ทันทีใน < 0.5 วิ!
         try:
             await esp_ws.accept()
             await esp_ws.send_bytes(bytes([MSG_RELAY_ERROR, exc.err_code]))
@@ -659,7 +1605,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         except Exception:
             pass
         return
-    logger.info("เปิดท่อคุยสด SeeSpeak <-> %s (เสียง %s) เรียบร้อยแล้ว!", active_model, active_voice)
+    logger.info("เปิดท่อคุยสด SeeSpeak V4.0 <-> %s (เสียง %s, 12 Tools) เรียบร้อยแล้ว!", active_model, active_voice)
 
     session = {
         "ws": initial_ws,
@@ -684,7 +1630,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     drop_current_turn_audio = False
     turn_audio_bytes = 0
     turn_peak_rms = 0.0
-    turn_gen = 0  # เลขรุ่นเทิร์นป้องกันเสียงของเทิร์นที่สั่งหยุดไปแล้วหลุดส่งตามหลัง
+    turn_gen = 0
+
+    session_timers: dict[str, dict[str, Any]] = {}
 
     gemini_send_lock = asyncio.Lock()
     gemini_reconnect_lock = asyncio.Lock()
@@ -701,11 +1649,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return drained
 
     def enqueue_outbound(frame: bytes, gen: int, critical: bool = False) -> None:
-        """ใส่เฟรมลงคิวแบบ Non-Blocking ป้องกัน deadlock หากเครือข่ายมือถือฝั่งแว่นค้าง"""
         try:
             outbound_q.put_nowait((gen, frame))
         except asyncio.QueueFull:
-            # ทิ้งเฟรมเก่าสุด 1 เฟรมเพื่อรักษาข้อมูลล่าสุดและสัญญาณควบคุม (START/END)
             try:
                 outbound_q.get_nowait()
                 runtime_state["outbound_drops"] += 1
@@ -739,8 +1685,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     pass
                 session["ws"] = None
             session["go_away_pending"] = False
-            session["handle"] = None  # ล้าง handle เก่าเสมอ เพื่อให้ Google ล็อก prebuiltVoiceConfig (เสียงผู้หญิง) ใหม่สะอาด 100%!
-            logger.warning("ท่อ Gemini รีเฟรช (%s) -> กำลังเปิดท่อใหม่พร้อมล็อกเสียง %s แบบไม่ตัดสายแว่น...", reason, session["voice"])
+            session["handle"] = None
+            logger.warning("ท่อ Gemini รีเฟรช (%s) -> กำลังเปิดท่อใหม่พร้อมล็อกเสียง %s...", reason, session["voice"])
             backoffs = (0.3, 0.7, 1.5, 2.5, 3.5)
             for attempt, delay_s in enumerate(backoffs):
                 if esp_closed.is_set():
@@ -748,7 +1694,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 try:
                     new_ws, new_model = await connect_gemini_live(
                         api_key,
-                        resume_handle=None,  # ไม่ใช้ resume_handle เพื่อกันอาการ Voice Drift กลายเป็นเสียงผู้ชาย!
+                        resume_handle=None,
                         preferred_model=session["model"],
                         memory_summary=build_memory_summary(),
                         voice_name=session["voice"],
@@ -794,8 +1740,140 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 logger.warning("send_gemini_json พบสายหลุด: %s -> รอท่อใหม่", exc)
                 return False
 
+    # --- ระบบ Voice Timer พูดเตือนอัตโนมัติเข้าแว่นเมื่อครบเวลา ---
+    def _create_voice_timer(seconds: int, label: str) -> dict:
+        sec = max(1, min(14400, int(seconds)))
+        lbl = (label or "เตือนความจำ").strip()[:80]
+        tid = uuid.uuid4().hex[:8]
+        fire_at = time.time() + sec
+
+        async def _timer_worker():
+            nonlocal drop_current_turn_audio
+            try:
+                await asyncio.sleep(sec)
+                # รอจังหวะเงียบสูงสุด 15 วิ ไม่ให้แทรกกลางคำพูด
+                wait_end = time.time() + 15.0
+                while not esp_closed.is_set() and (ai_is_speaking or user_activity_open) and time.time() < wait_end:
+                    await asyncio.sleep(0.4)
+                if esp_closed.is_set():
+                    return
+                runtime_state["timers_triggered"] += 1
+                p = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
+                pe = "ครับ" if (session["voice"] in MALE_VOICES) else "คะ"
+                drop_current_turn_audio = False
+                alert_text = (
+                    f"พูดแจ้งเตือนผู้ใช้งานอย่างสดใสชัดเจนเป็นภาษาไทยตรงตัวว่า: "
+                    f"\"แจ้งเตือน{p} ครบเวลาสำหรับ {lbl} แล้วนะ{pe}\""
+                )
+                logger.info("⏱️ Voice Timer ครบเวลา [%s] -> ส่งเสียงเตือนลงแว่น!", lbl)
+                await send_gemini_json(
+                    {
+                        "clientContent": {
+                            "turns": [{"role": "user", "parts": [{"text": alert_text}]}],
+                            "turnComplete": True,
+                        }
+                    },
+                    wait_ready=True,
+                )
+            except asyncio.CancelledError:
+                pass
+            finally:
+                session_timers.pop(tid, None)
+                dashboard_state["active_timers"].pop(tid, None)
+
+        task = asyncio.create_task(_timer_worker())
+        meta = {"label": lbl, "fire_at": fire_at, "total_sec": sec, "task": task}
+        session_timers[tid] = meta
+        dashboard_state["active_timers"][tid] = {"label": lbl, "fire_at": fire_at, "total_sec": sec}
+        if sec >= 60:
+            mins, rem = divmod(sec, 60)
+            dur_th = f"{mins} นาที" + (f" {rem} วินาที" if rem else "")
+        else:
+            dur_th = f"{sec} วินาที"
+        return {"ok": True, "timer_id": tid, "label": lbl, "seconds": sec, "summary_thai": f"ตั้งเวลา {dur_th} สำหรับ '{lbl}' เรียบร้อยแล้ว"}
+
+    def _manage_voice_timers(action: str, label: str = "") -> dict:
+        act = (action or "list").strip().lower()
+        now = time.time()
+        if act == "cancel":
+            lbl = (label or "").strip().lower()
+            cancelled = 0
+            for tid, info in list(session_timers.items()):
+                if not lbl or lbl in info["label"].lower():
+                    info["task"].cancel()
+                    session_timers.pop(tid, None)
+                    dashboard_state["active_timers"].pop(tid, None)
+                    cancelled += 1
+            if cancelled == 0:
+                return {"ok": False, "summary_thai": "ไม่มีตัวจับเวลาที่กำลังทำงานอยู่"}
+            return {"ok": True, "cancelled": cancelled, "summary_thai": f"ยกเลิกตัวจับเวลาเรียบร้อยแล้ว {cancelled} รายการ"}
+
+        if not session_timers:
+            return {"ok": True, "count": 0, "summary_thai": "ตอนนี้ไม่มีตัวจับเวลาที่ตั้งไว้"}
+        lines = []
+        for info in session_timers.values():
+            rem = max(0, int(round(info["fire_at"] - now)))
+            m, s = divmod(rem, 60)
+            t_str = f"{m} นาที {s} วินาที" if m else f"{s} วินาที"
+            lines.append(f"{info['label']} เหลืออีก {t_str}")
+        return {"ok": True, "count": len(lines), "summary_thai": "ตัวจับเวลาที่ทำงานอยู่: " + ", ".join(lines)}
+
+    async def execute_tool_call(fn_name: str, args: dict) -> dict:
+        """ศูนย์กลางประมวลผล 12 เครื่องมืออัจฉริยะ (ปลอดภัย 100% ไม่ทำให้เซสชันหลุด)"""
+        try:
+            if fn_name == "get_battery_status":
+                return format_battery_status(session["bat_pct"], session["bat_mv"])
+            if fn_name == "get_thai_datetime":
+                return format_thai_datetime()
+            if fn_name == "search_web_and_news":
+                return await asyncio.wait_for(
+                    tool_search_web_and_news(str(args.get("query", "")), str(args.get("topic", "general"))),
+                    timeout=6.5,
+                )
+            if fn_name == "get_thai_weather":
+                return await asyncio.wait_for(
+                    tool_get_thai_weather(str(args.get("location", "รังสิต"))),
+                    timeout=6.0,
+                )
+            if fn_name == "convert_currency":
+                return await asyncio.wait_for(
+                    tool_convert_currency(
+                        float(args.get("amount", 1)),
+                        str(args.get("from_currency", "USD")),
+                        str(args.get("to_currency", "THB")),
+                    ),
+                    timeout=6.0,
+                )
+            if fn_name == "calculate_math":
+                return tool_calculate_math(str(args.get("expression", "")))
+            if fn_name == "save_personal_note":
+                return tool_save_note(str(args.get("content", "")), str(args.get("category", "ทั่วไป")))
+            if fn_name == "get_personal_notes":
+                return tool_get_notes(str(args.get("keyword", "")))
+            if fn_name == "delete_personal_note":
+                return tool_delete_note(str(args.get("keyword", "")))
+            if fn_name == "set_voice_timer":
+                return _create_voice_timer(int(args.get("seconds", 60)), str(args.get("label", "เตือนความจำ")))
+            if fn_name == "manage_voice_timers":
+                return _manage_voice_timers(str(args.get("action", "list")), str(args.get("label", "")))
+            if fn_name == "send_sos_alert":
+                return await asyncio.wait_for(
+                    tool_send_sos_alert(
+                        str(args.get("message", "ขอความช่วยเหลือฉุกเฉิน")),
+                        session["bat_pct"],
+                        session["bat_mv"],
+                        latest_jpeg_b64,
+                    ),
+                    timeout=10.0,
+                )
+            return {"error": f"unknown tool {fn_name}"}
+        except asyncio.TimeoutError:
+            return {"ok": False, "summary_thai": "เชื่อมต่อข้อมูลภายนอกช้าเกินกำหนด ให้แจ้งผู้ใช้อย่างสุภาพ"}
+        except Exception as exc:
+            logger.warning("Tool %s error: %s", fn_name, exc)
+            return {"ok": False, "summary_thai": f"เครื่องมือ {fn_name} ขัดข้องชั่วคราว"}
+
     async def esp_to_gemini():
-        """รับเสียง PCM ดิบ, ภาพ JPEG, คำสั่งปุ่มกด (0x08), ค่าแบตเตอรี่สด (0x09), และสัญญาณหยุดพูด (0x06)"""
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal latest_jpeg_b64, turn_audio_bytes, turn_peak_rms, turn_gen
         try:
@@ -845,21 +1923,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     downsampler.reset()
                     drop_current_turn_audio = False
                     runtime_state["welcomes_spoken"] += 1
-                    logger.info(
-                        "ส่งบทพูดต้อนรับเปิดเครื่องผ่าน Gemini Live (mode=%d, voice=%s, bat=%s%%)",
-                        w_mode,
-                        session["voice"],
-                        session["bat_pct"],
-                    )
+                    logger.info("ส่งบทพูดต้อนรับเปิดเครื่อง (mode=%d, voice=%s, bat=%s%%)", w_mode, session["voice"], session["bat_pct"])
                     await send_gemini_json(
                         {
                             "clientContent": {
-                                "turns": [
-                                    {
-                                        "role": "user",
-                                        "parts": [{"text": welcome_prompt}],
-                                    }
-                                ],
+                                "turns": [{"role": "user", "parts": [{"text": welcome_prompt}]}],
                                 "turnComplete": True,
                             }
                         },
@@ -880,10 +1948,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     await send_gemini_json(
                         {
                             "realtimeInput": {
-                                "audio": {
-                                    "mimeType": "audio/pcm;rate=16000",
-                                    "data": audio_b64,
-                                }
+                                "audio": {"mimeType": "audio/pcm;rate=16000", "data": audio_b64}
                             }
                         }
                     )
@@ -896,17 +1961,17 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if payload and len(jpeg_buffer) < 350_000:
                         jpeg_buffer.extend(payload)
                     if len(jpeg_buffer) > 500:
-                        img_b64 = base64.b64encode(bytes(jpeg_buffer)).decode("ascii")
+                        raw_jpg = bytes(jpeg_buffer)
+                        img_b64 = base64.b64encode(raw_jpg).decode("ascii")
                         latest_jpeg_b64 = img_b64
+                        dashboard_state["latest_jpeg_bytes"] = raw_jpg
+                        dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
                         runtime_state["images_forwarded"] += 1
-                        logger.info("ส่งภาพกล้องสด (%d bytes) ขึ้น %s", len(jpeg_buffer), session["model"])
+                        logger.info("ส่งภาพกล้องสด (%d bytes) ขึ้น %s", len(raw_jpg), session["model"])
                         await send_gemini_json(
                             {
                                 "realtimeInput": {
-                                    "video": {
-                                        "mimeType": "image/jpeg",
-                                        "data": img_b64,
-                                    }
+                                    "video": {"mimeType": "image/jpeg", "data": img_b64}
                                 }
                             }
                         )
@@ -935,12 +2000,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                             {
                                                 "role": "user",
                                                 "parts": [
-                                                    {
-                                                        "inlineData": {
-                                                            "mimeType": "image/jpeg",
-                                                            "data": latest_jpeg_b64,
-                                                        }
-                                                    },
+                                                    {"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}},
                                                     {"text": prompt_text},
                                                 ],
                                             }
@@ -951,9 +2011,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 wait_ready=True,
                             )
                         else:
-                            # หากไม่มีภาพค้างในบัฟเฟอร์ (เช่น ถ่ายไม่ทัน) อย่าปล่อยเงียบ ให้แจ้งผู้ใช้อย่างสุภาพทันที!
                             p_end = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
-                            logger.warning("ได้รับ MSG_ESP_BUTTON_CMD (%d) แต่ไม่มีภาพ -> แจ้งให้ผู้ใช้กดใหม่", mode_id)
                             await send_gemini_json(
                                 {
                                     "clientContent": {
@@ -975,8 +2033,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 },
                                 wait_ready=True,
                             )
-                    else:
-                        logger.warning("ได้รับ MSG_ESP_BUTTON_CMD (%d) ไม่รู้จักโหมด", mode_id)
 
                 elif opcode == MSG_ESP_SPEECH_END:
                     if user_activity_open:
@@ -1011,10 +2067,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def gemini_to_queue():
-        """อ่านข้อมูล + Function Call (แบต/เวลาไทย) จาก Gemini Live API เต็มความเร็ว"""
         nonlocal ai_is_speaking, drop_current_turn_audio
-        current_user_parts = []
-        current_reply_parts = []
+        current_user_parts: list[str] = []
+        current_reply_parts: list[str] = []
         voice_turns_on_pipe = 0
         voice_anchor_refresh_due = False
         while not esp_closed.is_set():
@@ -1034,7 +2089,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         raw_msg = raw_msg.decode("utf-8", errors="ignore")
                     packet = json.loads(raw_msg)
 
-                    # จัดการ Function Call แบบเรียลไทม์ (0.001 ms): เช็กแบตสด & เวลาประเทศไทย!
+                    # จัดการ 12 SuperBrain Function Calls แบบเรียลไทม์!
                     if "toolCall" in packet:
                         calls = packet["toolCall"].get("functionCalls", [])
                         if calls:
@@ -1042,15 +2097,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             for fc in calls:
                                 fn_name = fc.get("name", "")
                                 fc_id = fc.get("id", "")
+                                fc_args = fc.get("args") or {}
                                 runtime_state["tool_calls_handled"] += 1
-                                if fn_name == "get_battery_status":
-                                    result = format_battery_status(session["bat_pct"], session["bat_mv"])
-                                    logger.info("ToolCall get_battery_status -> %s", result.get("summary_thai"))
-                                elif fn_name == "get_thai_datetime":
-                                    result = format_thai_datetime()
-                                    logger.info("ToolCall get_thai_datetime -> %s", result.get("summary_thai"))
-                                else:
-                                    result = {"error": f"unknown tool {fn_name}"}
+                                result = await execute_tool_call(fn_name, fc_args)
+                                logger.info("🛠️ ToolCall %s(%s) -> %s", fn_name, str(fc_args)[:80], str(result.get("summary_thai", ""))[:100])
                                 responses.append({"id": fc_id, "name": fn_name, "response": result})
                             await send_gemini_json({"toolResponse": {"functionResponses": responses}}, wait_ready=True)
                         continue
@@ -1112,10 +2162,19 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         if reply_text and not drop_current_turn_audio:
                             runtime_state["last_ai_reply"] = reply_text
                             logger.info("SeeSpeak ตอบแล้ว: %s", reply_text)
-                            hist_entry = f"ผู้ใช้: {user_text or '(คำสั่งภาพ/ปุ่มกด)'} -> ซีสปีค: {reply_text}"
-                            recent_history.append(hist_entry[:240])
+                            hist_entry = f"ผู้ใช้: {user_text or '(คำสั่งภาพ/ปุ่มกด/เตือน)'} -> ซีสปีค: {reply_text}"
+                            recent_history.append(hist_entry[:260])
                             if len(recent_history) > 6:
                                 del recent_history[:-6]
+                            dashboard_state["chat_log"].insert(
+                                0,
+                                {
+                                    "time": format_thai_datetime()["time_24h"],
+                                    "user": user_text or "(คำสั่งปุ่มกด / การแจ้งเตือน)",
+                                    "ai": reply_text,
+                                },
+                            )
+                            del dashboard_state["chat_log"][20:]
 
                         if ai_is_speaking or reply_text or user_text:
                             runtime_state["turns_completed"] += 1
@@ -1164,7 +2223,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     break
 
     async def queue_to_esp():
-        """ส่งเสียงลงแว่น: 6 แพ็กเก็ตแรก (384ms) ส่งทันที 0ms แล้วคุมที่ 1.33x (48ms/64ms) ลื่นและจบไว!"""
         turn_chunks = 0
         try:
             while not esp_closed.is_set():
@@ -1205,6 +2263,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     esp_closed.set()
     for t in pending:
         t.cancel()
+    for tid, info in list(session_timers.items()):
+        info["task"].cancel()
+        dashboard_state["active_timers"].pop(tid, None)
+    session_timers.clear()
     if session["ws"] is not None:
         try:
             await session["ws"].close()
@@ -1214,4 +2276,4 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         await esp_ws.close()
     except Exception:
         pass
-    logger.info("จบเซสชันคุยสด SeeSpeak เรียบร้อย")
+    logger.info("จบเซสชันคุยสด SeeSpeak V4.0 เรียบร้อย")
