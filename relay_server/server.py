@@ -132,6 +132,7 @@ MSG_ESP_KEEPALIVE    = 0x0B  # ESP32 -> Relay: 1-byte keepalive ping (ป้อ�
 MSG_AI_AUDIO_PCM     = 0x10  # Relay -> ESP32: 16kHz 16-bit mono PCM audio
 MSG_AI_SPEAK_START   = 0x11  # Relay -> ESP32: AI starts speaking
 MSG_AI_SPEAK_END     = 0x12  # Relay -> ESP32: AI finished or cancelled speaking
+MSG_RELAY_READY      = 0x1E  # Relay -> ESP32: Gemini Live upstream connected & ready (zero false connects!)
 MSG_RELAY_ERROR      = 0x1F  # Relay -> ESP32: Structured error [0x1F, err_code] (1=GEO_BLOCKED, 2=API_KEY_INVALID, 3=UPSTREAM_ERR)
 
 RELAY_ERR_GEO_BLOCKED = 1
@@ -650,6 +651,14 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return
 
     await esp_ws.accept()
+    try:
+        await esp_ws.send_bytes(bytes([MSG_RELAY_READY]))
+    except Exception:
+        try:
+            await initial_ws.close()
+        except Exception:
+            pass
+        return
     logger.info("เปิดท่อคุยสด SeeSpeak <-> %s (เสียง %s) เรียบร้อยแล้ว!", active_model, active_voice)
 
     session = {
