@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.2.0"
+RELAY_VERSION = "4.3.0"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -59,7 +59,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.2 Nong See SuperBrain Relay", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.3 Nong See Auto-Flash & SOS Relay", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -203,6 +203,7 @@ SEESPEAK_SYSTEM_PROMPT = (
     "   - ผู้ใช้สั่งให้จำของ/จดโน้ต/นัดหมาย (เช่น 'จำไว้ว่าวางกุญแจไว้บนโต๊ะ') -> เรียก save_personal_note เสมอ! และเมื่อถามสิ่งที่ฝากจำ -> เรียก get_personal_notes หรือ delete_personal_note!\n"
     "   - ผู้ใช้สั่งจับเวลา/ตั้งเตือน (เช่น 'จับเวลา 3 นาที', 'เตือนกินยาอีก 10 วินาที') -> แปลงเป็นวินาทีแล้วเรียก set_voice_timer ทันที! (เช็ก/ยกเลิกด้วย manage_voice_timers)\n"
     "   - ผู้ใช้พูดขอความช่วยเหลือฉุกเฉิน เช่น 'ช่วยด้วย', 'ส่ง SOS', 'แจ้งญาติหน่อย', 'ฉันหลงทาง' -> เรียก send_sos_alert ทันที แล้วปลอบใจผู้ใช้อย่างสงบและยืนยันว่าส่งภาพและข้อความขอความช่วยเหลือไปแล้ว!\n"
+    "   - [เปิดแฟลชถ่ายภาพคมชัดด้วยเสียง!] หากผู้ใช้สั่งให้เปิดแฟลชถ่ายดูชัดๆ (เช่น 'เปิดแฟลชดูหน่อย', 'ถ่ายรูปเปิดแฟลช') หรือน้องซีเห็นว่าภาพปัจจุบันมืดมากจนมองไม่ชัดและผู้ใช้ถามว่าเห็นอะไร/ให้อ่านป้าย -> เรียก take_flash_photo ทันที แว่นจะยิงแฟลชถ่ายภาพ XGA ส่งมาให้ใหม่แล้วให้น้องซีอธิบายภาพสว่างใหม่ทันที!\n"
     "5. [ผู้ช่วยอ่านฉลากยาและวันหมดอายุอัจฉริยะ] เมื่อมองเห็นซองยา ขวดยา หรือฉลากอาหาร ให้ช่วยอ่าน ชื่อยา/สินค้า, วิธีรับประทาน (ก่อนหรือหลังอาหาร ครั้งละกี่เม็ด), คำเตือนสำคัญ "
     "และสังเกตวันหมดอายุ (EXP/BBF) โดยเรียก get_thai_datetime เพื่อเทียบกับวันปัจจุบันและเตือนทันทีหากหมดอายุหรือใกล้หมดอายุ!\n"
     "6. [โหมดล่ามแปลภาษาเรียลไทม์] หากผู้ใช้ให้แปลป้าย เมนู เอกสาร หรือคำพูดภาษาต่างประเทศ ให้แปลเป็นภาษาไทยที่เข้าใจง่ายทันที "
@@ -343,11 +344,21 @@ LIVE_TOOLS_DECLARATION = [
             },
             {
                 "name": "send_sos_alert",
-                "description": "ส่งสัญญาณขอความช่วยเหลือฉุกเฉิน SOS พร้อมภาพถ่ายล่าสุดจากกล้องแว่น เวลา และเปอร์เซ็นต์แบต ไปยังญาติ/ผู้ดูแลผ่าน Telegram/LINE/Dashboard ทันที",
+                "description": "ส่งสัญญาณขอความช่วยเหลือฉุกเฉิน SOS พร้อมภาพถ่ายล่าสุดจากกล้องแว่น เวลา และเปอร์เซ็นต์แบต ไปยังญาติ/ผู้ดูแลผ่าน ntfy/Telegram/LINE/Dashboard ทันที",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
                         "message": {"type": "STRING", "description": "ข้อความแจ้งเหตุฉุกเฉิน เช่น 'หลงทางต้องการความช่วยเหลือ', 'หกล้มขอคนช่วย'"},
+                    },
+                },
+            },
+            {
+                "name": "take_flash_photo",
+                "description": "สั่งให้แว่นตาเปิดไฟแฟลช LED และถ่ายภาพความละเอียดสูง (XGA) ส่งขึ้นมาใหม่ทันที ใช้เมื่อภาพปัจจุบันมืดเกินไปหรือผู้ใช้สั่งให้เปิดแฟลชถ่ายดูชัดๆ",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "reason": {"type": "STRING", "description": "เหตุผล เช่น 'ห้องมืดมาก', 'ผู้ใช้ขอให้เปิดแฟลชอ่านป้าย'"},
                     },
                 },
             },
@@ -370,6 +381,7 @@ MSG_ESP_SOS_CONFIG   = 0x0C  # ESP32 -> Relay: Caregiver & SOS config JSON from 
 MSG_AI_AUDIO_PCM     = 0x10
 MSG_AI_SPEAK_START   = 0x11
 MSG_AI_SPEAK_END     = 0x12
+MSG_AI_CAPTURE_FLASH = 0x13  # Relay -> ESP32: AI สั่งให้แว่นเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
 MSG_RELAY_READY      = 0x1E
 MSG_RELAY_ERROR      = 0x1F
 
@@ -407,6 +419,8 @@ runtime_state: dict[str, Any] = {
     "tool_calls_handled": 0,
     "web_searches": 0,
     "sos_alerts_sent": 0,
+    "last_sos_error": None,
+    "flash_photos_triggered": 0,
     "timers_triggered": 0,
     "turns_completed": 0,
     "noise_turns_dropped": 0,
@@ -459,6 +473,8 @@ def get_cue_script(cue_key: str, voice_name: str) -> str:
         return f"น้องซีกำลังเช็กสภาพอากาศให้สักครู่นะ{pe}"
     if cue_key == "sos":
         return f"รับทราบ{p} น้องซีกำลังส่งสัญญาณฉุกเฉินพร้อมภาพให้ทันทีนะ{pe}"
+    if cue_key == "flash":
+        return f"น้องซีกำลังเปิดแฟลชถ่ายภาพให้ชัดๆ สักครู่นะ{pe}"
     return f"น้องซีกำลังค้นหาข้อมูลให้สักครู่นะ{pe}"
 
 
@@ -571,7 +587,7 @@ async def warm_voice_cues_bg(api_key: str, voice_name: str) -> None:
         return
     _voice_cue_warming.add(voice_name)
     try:
-        for cue_key in ("search", "weather", "sos"):
+        for cue_key in ("search", "weather", "sos", "flash"):
             await _synth_single_voice_cue(api_key, voice_name, cue_key)
     finally:
         _voice_cue_warming.discard(voice_name)
@@ -977,10 +993,10 @@ def _send_ntfy_sos_sync(
         return ""
     actions: list[dict[str, str]] = []
     if base_url:
-        actions.append({"action": "view", "label": "เปิดดูภาพ & แดชบอร์ด", "url": f"{base_url}/dashboard"})
+        actions.append({"action": "view", "label": "เปิดดูภาพและแดชบอร์ด", "url": f"{base_url}/dashboard"})
     clean_phone = re.sub(r"[^0-9+]", "", phone or "")
     if len(clean_phone) >= 8:
-        actions.append({"action": "view", "label": f"โทร {phone}", "url": f"tel:{clean_phone}"})
+        actions.append({"action": "view", "label": f"โทร {clean_phone}", "url": f"tel:{clean_phone}"})
     payload: dict[str, Any] = {
         "topic": clean_topic,
         "title": "🚨 SeeSpeak SOS แจ้งเหตุฉุกเฉิน!",
@@ -994,15 +1010,43 @@ def _send_ntfy_sos_sync(
             payload["attach"] = f"{base_url}/sos-photo/{sos_id}.jpg"
     if actions:
         payload["actions"] = actions
-    req = urllib.request.Request(
-        "https://ntfy.sh",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
-        if 200 <= r.status < 300:
-            return f"ntfy({clean_topic})"
+
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "SeeSpeak/4.3 (+https://seespeak-relay.onrender.com)",
+    }
+    try:
+        req = urllib.request.Request(
+            "https://ntfy.sh",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10.0) as r:
+            body = r.read().decode("utf-8", errors="ignore")
+            logger.info("🔔 ntfy.sh HTTP %d topic=%s resp=%s", r.status, clean_topic, body[:120])
+            if 200 <= r.status < 300:
+                return f"ntfy({clean_topic})"
+    except Exception as first_exc:
+        logger.warning("ntfy full payload failed (%s) -> retrying minimal JSON", first_exc)
+        # Fallback payload แบบเรียบง่ายที่สุด (กันพลาด 100%)
+        min_payload = {
+            "topic": clean_topic,
+            "title": "SeeSpeak SOS!",
+            "message": caption,
+            "priority": 5,
+        }
+        if base_url:
+            min_payload["click"] = f"{base_url}/dashboard"
+        req2 = urllib.request.Request(
+            "https://ntfy.sh",
+            data=json.dumps(min_payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req2, timeout=10.0) as r2:
+            if 200 <= r2.status < 300:
+                return f"ntfy({clean_topic})"
     return ""
 
 
@@ -1097,11 +1141,12 @@ async def tool_send_sos_alert(
     dt = format_thai_datetime()
     sos_id = uuid.uuid4().hex[:10]
     cfg = sos_cfg or {}
-    care_name = (cfg.get("name") or "").strip()
-    care_phone = (cfg.get("phone") or "").strip()
-    ntfy_topic = (cfg.get("ntfy") or "").strip() or NTFY_DEFAULT_TOPIC
-    extra_ch = (cfg.get("extra") or "").strip()
-    base_url = (public_base_url or PUBLIC_BASE_URL).strip().rstrip("/")
+    saved_cg = dashboard_state.get("caregiver") or {}
+    care_name = (cfg.get("name") or saved_cg.get("name") or "").strip()
+    care_phone = (cfg.get("phone") or saved_cg.get("phone") or "").strip()
+    ntfy_topic = (cfg.get("ntfy") or saved_cg.get("ntfy") or "").strip() or NTFY_DEFAULT_TOPIC
+    extra_ch = (cfg.get("extra") or saved_cg.get("extra") or "").strip()
+    base_url = (public_base_url or PUBLIC_BASE_URL or "https://seespeak-relay.onrender.com").strip().rstrip("/")
 
     msg_clean = (message or "ขอความช่วยเหลือฉุกเฉินจากผู้ใช้งานแว่นตา SeeSpeak").strip()
     bat_txt = f"{bat_pct}%" if bat_pct is not None else "ไม่ทราบ"
@@ -1134,12 +1179,15 @@ async def tool_send_sos_alert(
             del dashboard_state["sos_photos"][oldest]
 
     channels_sent = ["Dashboard"]
+    sos_errors: list[str] = []
 
     async def _safe_run(fn, *args):
         try:
             return await asyncio.to_thread(fn, *args)
         except Exception as exc:
-            logger.warning("SOS channel error (%s): %s", fn.__name__, exc)
+            err_msg = f"{fn.__name__}: {exc}"
+            sos_errors.append(err_msg)
+            logger.warning("SOS channel error (%s)", err_msg)
             return ""
 
     # แยกช่องทางเสริมที่ผู้ใช้กรอกจากหน้า SeeSpeak-Setup (รองรับ Webhook URL, Telegram BOT_TOKEN:CHAT_ID, หรือ Chat ID เดี่ยว)
@@ -1171,6 +1219,7 @@ async def tool_send_sos_alert(
     for ch in results:
         if ch and ch not in channels_sent:
             channels_sent.append(ch)
+    runtime_state["last_sos_error"] = "; ".join(sos_errors) if sos_errors else None
 
     dashboard_state["sos_history"].insert(
         0,
@@ -1661,6 +1710,21 @@ async def get_dashboard_data():
     )
 
 
+@app.post("/api/test-sos")
+async def api_test_sos():
+    """ทดสอบส่ง SOS เข้าแอป ntfy / ช่องทางผู้ดูแลที่ตั้งไว้จากหน้า Dashboard ได้ทันที 1 แตะ"""
+    res = await tool_send_sos_alert(
+        "ทดสอบส่งสัญญาณแจ้งเตือน SOS จากแว่น SeeSpeak",
+        runtime_state.get("last_battery_pct"),
+        None,
+        "",
+        sos_cfg=dashboard_state.get("caregiver"),
+        public_base_url=PUBLIC_BASE_URL or "https://seespeak-relay.onrender.com",
+    )
+    res["last_sos_error"] = runtime_state.get("last_sos_error")
+    return JSONResponse(res)
+
+
 @app.get("/dashboard", response_class=HTMLResponse)
 async def live_dashboard():
     return HTMLResponse(
@@ -1724,6 +1788,10 @@ async def live_dashboard():
     </div>
     <div class="card">
       <h2>🚨 แจ้งเตือนฉุกเฉิน SOS <span class="muted" id="sosCh"></span></h2>
+      <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center;">
+        <button onclick="testSosNow(this)" style="padding:6px 12px;border-radius:8px;border:1px solid #F87171;background:rgba(220,38,38,.25);color:#FECACA;font-weight:700;cursor:pointer;">🧪 ทดสอบส่ง SOS เข้ามือถือตอนนี้</button>
+        <span class="muted" id="sosTestMsg"></span>
+      </div>
       <div id="sosBox"><div class="muted">ไม่มีเหตุฉุกเฉิน — พูด "ช่วยด้วย แจ้งญาติหน่อย" เพื่อทดสอบ</div></div>
     </div>
     <div class="card">
@@ -1735,6 +1803,17 @@ async def live_dashboard():
 </div>
 <script>
 function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function testSosNow(btn){
+  btn.disabled=true; btn.textContent='⏳ กำลังส่ง...';
+  const msg=document.getElementById('sosTestMsg');
+  try{
+    const r=await fetch('/api/test-sos',{method:'POST'});
+    const d=await r.json();
+    msg.textContent = 'ส่งแล้ว: '+(d.channels||[]).join(', ')+(d.last_sos_error?(' | Err: '+d.last_sos_error):'');
+    refresh();
+  }catch(e){ msg.textContent='ส่งไม่สำเร็จ'; }
+  btn.disabled=false; btn.textContent='🧪 ทดสอบส่ง SOS เข้ามือถือตอนนี้';
+}
 async function refresh(){
   try{
     const r = await fetch('/api/dashboard-data?t='+Date.now());
@@ -1877,6 +1956,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     esp_closed = asyncio.Event()
     upstream_ready = asyncio.Event()
     upstream_ready.set()
+    flash_photo_event = asyncio.Event()
 
     jpeg_buffer = bytearray()
     latest_jpeg_b64: str = ""
@@ -2114,6 +2194,20 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 return _create_voice_timer(int(args.get("seconds", 60)), str(args.get("label", "เตือนความจำ")))
             if fn_name == "manage_voice_timers":
                 return _manage_voice_timers(str(args.get("action", "list")), str(args.get("label", "")))
+            if fn_name == "take_flash_photo":
+                runtime_state["flash_photos_triggered"] += 1
+                logger.info("🔦 AI เรียก take_flash_photo (%s) -> รอรับภาพ XGA+แฟลชจากแว่น...", args.get("reason", ""))
+                try:
+                    await asyncio.wait_for(flash_photo_event.wait(), timeout=6.0)
+                    return {
+                        "ok": True,
+                        "summary_thai": "เปิดแฟลชถ่ายภาพความละเอียดสูง (XGA) ส่งเข้ามาใหม่เรียบร้อยแล้ว ให้อธิบายจากภาพสว่างใหม่ล่าสุดนี้เป็นภาษาไทยทันที",
+                    }
+                except asyncio.TimeoutError:
+                    return {
+                        "ok": False,
+                        "summary_thai": "แว่นยังไม่รองรับคำสั่งเปิดแฟลชระยะไกลหรือส่งภาพไม่ทัน ให้ตอบจากภาพที่มีอยู่และแนะนำให้กดปุ่ม 1 หรือ 2 ครั้งเพื่อเปิดแฟลช",
+                    }
             if fn_name == "send_sos_alert":
                 res = await asyncio.wait_for(
                     tool_send_sos_alert(
@@ -2191,6 +2285,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 "name": session["sos_cfg"]["name"],
                                 "phone": session["sos_cfg"]["phone"],
                                 "ntfy": session["sos_cfg"]["ntfy"] or NTFY_DEFAULT_TOPIC,
+                                "extra": session["sos_cfg"]["extra"],
                                 "has_extra": bool(session["sos_cfg"]["extra"]),
                             }
                             logger.info(
@@ -2262,6 +2357,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 }
                             }
                         )
+                        flash_photo_event.set()
                     jpeg_buffer.clear()
 
                 elif opcode == MSG_ESP_BUTTON_CMD and payload:
@@ -2386,6 +2482,12 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 fn = fc.get("name", "")
                                 if fn == "send_sos_alert":
                                     cue_to_play = "sos"
+                                    break
+                                if fn == "take_flash_photo":
+                                    # ส่งคำสั่งเปิดแฟลช (0x13) นำหน้าเสียงคั่นที่ 0ms เพื่อให้แว่นยิงแฟลชคู่ขนานกับเสียงพูดทันที!
+                                    flash_photo_event.clear()
+                                    enqueue_outbound(bytes([MSG_AI_CAPTURE_FLASH]), turn_gen, critical=True)
+                                    cue_to_play = "flash"
                                     break
                                 if fn == "get_thai_weather" and cue_to_play is None:
                                     cue_to_play = "weather"
@@ -2550,6 +2652,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if op == MSG_RELAY_ERROR:
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     break
+                if op == MSG_AI_CAPTURE_FLASH:
+                    await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
+                    continue
                 if op == MSG_AI_SPEAK_START:
                     if gen != turn_gen:
                         continue
