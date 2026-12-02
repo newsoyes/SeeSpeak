@@ -543,7 +543,7 @@ def _fetch_google_news_th(query: str, top_news: bool = False) -> list[str]:
         else:
             q = urllib.parse.quote(query.strip())
             url = f"https://news.google.com/rss/search?q={q}&hl=th&gl=TH&ceid=TH:th"
-        raw = _http_get_bytes(url, timeout=4.5)
+        raw = _http_get_bytes(url, timeout=6.0)
         root = ET.fromstring(raw)
         out = []
         for it in root.findall(".//item")[:5]:
@@ -614,19 +614,22 @@ async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
             "summary_thai": "ข่าวเด่นประเทศไทยวันนี้:\n- " + "\n- ".join(headlines) if headlines else "ไม่สามารถดึงข่าวล่าสุดได้ชั่วคราว",
         }
 
-    # ยิงค้นหาขนาน 3 แหล่ง (Google News TH + Wikipedia TH + Bing Web RSS)
+    # แยกคำถามข่าว/ราคาเรียลไทม์ (ไม่ต้องดึงวิกิพีเดียมาปน) กับคำถามความรู้ทั่วไป/ยา/ประวัติศาสตร์
+    is_realtime_q = any(w in q for w in ("วันนี้", "ล่าสุด", "ราคา", "ข่าว", "ผลบอล", "หวย", "สลาก", "พยากรณ์", "หุ้น", "น้ำมัน"))
     news_task = asyncio.to_thread(_fetch_google_news_th, q, False)
-    wiki_task = asyncio.to_thread(_fetch_wikipedia_summary, q, "th")
     bing_task = asyncio.to_thread(_fetch_bing_rss, q)
-    news_hits, wiki_hit, bing_hits = await asyncio.gather(news_task, wiki_task, bing_task)
-
-    # ถ้าวิกิพีเดียไทยไม่เจอ ลองวิกิพีเดียอังกฤษเสริมสั้นๆ
-    if not wiki_hit and not news_hits:
-        wiki_hit = await asyncio.to_thread(_fetch_wikipedia_summary, q, "en")
+    if is_realtime_q:
+        news_hits, bing_hits = await asyncio.gather(news_task, bing_task)
+        wiki_hit = ""
+    else:
+        wiki_task = asyncio.to_thread(_fetch_wikipedia_summary, q, "th")
+        news_hits, wiki_hit, bing_hits = await asyncio.gather(news_task, wiki_task, bing_task)
+        if not wiki_hit and not news_hits:
+            wiki_hit = await asyncio.to_thread(_fetch_wikipedia_summary, q, "en")
 
     parts = []
     if news_hits:
-        parts.append("ข่าว/ข้อมูลอัปเดตล่าสุดจาก Google News:\n- " + "\n- ".join(news_hits[:4]))
+        parts.append("ข่าว/ข้อมูลอัปเดตล่าสุดจาก Google News:\n- " + "\n- ".join(news_hits[:5]))
     if wiki_hit:
         parts.append(wiki_hit)
     if bing_hits:
@@ -1828,7 +1831,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             if fn_name == "search_web_and_news":
                 return await asyncio.wait_for(
                     tool_search_web_and_news(str(args.get("query", "")), str(args.get("topic", "general"))),
-                    timeout=6.5,
+                    timeout=8.5,
                 )
             if fn_name == "get_thai_weather":
                 return await asyncio.wait_for(
