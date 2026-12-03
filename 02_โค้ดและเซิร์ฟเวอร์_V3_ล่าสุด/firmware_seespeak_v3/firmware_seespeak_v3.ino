@@ -65,7 +65,7 @@
 // ----------------------------------------------------------------------------
 const char* DEFAULT_WIFI_SSID_1      = "SeeSpeak_Hotspot";
 const char* DEFAULT_WIFI_PASS_1      = "YOUR_WIFI_PASSWORD";
-const char* DEFAULT_GEMINI_API_KEY   = "YOUR_GEMINI_API_KEY"; // ใส่ Gemini API Key หรือตั้งผ่านหน้าเว็บ SeeSpeak-Setup
+const char* DEFAULT_GEMINI_API_KEY   = "YOUR_GEMINI_API_KEY"; // คีย์ใช้งานบนเครื่อง (ก่อนอัปขึ้น GitHub Public แนะนำเปลี่ยนเป็น YOUR_GEMINI_API_KEY)
 const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak";    // โซน US Oregon (เสถียร 100% ไม่ติด Geo-Block!)
 const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
@@ -157,9 +157,9 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define LIVE_MIN_VOICE_HITS        5     // ต้องมีเสียงพูดต่อเนื่อง >= 5 บล็อก (160 ms) -> ตัดเสียงคลิกปุ่ม/กระแทกสั้น 100%!
 #define LIVE_SILENCE_END_MS        450   // เงียบครบ 0.45 วิ หลังพูด -> ส่งสัญญาณให้ AI ตอบทันที (ไม่ตัดกลางประโยค!)
 #define LIVE_MAX_SPEECH_BLOCKS     375   // จำกัดความยาวพูดต่อคำถามไม่เกิน 12 วินาที
-#define LIVE_ECHO_COOLDOWN_MS      240   // พักไมค์ 240 ms หลังลำโพงหยุด -> กันเสียงสะท้อนและยังถามต่อได้ทันที!
-#define LIVE_JITTER_PRIME_BYTES    4096  // เก็บ Jitter Buffer 128 ms (2 แพ็กเก็ต) -> เสียงออกไวและไม่กระตุก!
-#define LIVE_JITTER_REPRIME_BYTES  4096  // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 128 ms ลื่นไม่กระตุก!
+#define LIVE_ECHO_COOLDOWN_MS      420   // พักไมค์ 420 ms หลังลำโพงหยุด -> ตัดหางเสียง DMA 160ms + เสียงสะท้อนห้อง กันหลอน Hallo/¿Qué?!
+#define LIVE_JITTER_PRIME_BYTES    10240 // เก็บ Jitter Buffer 320 ms ก่อนเริ่มเล่น -> ซับแรงสั่นเน็ต 4G ข้ามไป US Oregon ลื่นไม่กระตุก!
+#define LIVE_JITTER_REPRIME_BYTES  12288 // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 384 ms ลื่นไหลไม่กระตุกถี่!
 
 // ----------------------------------------------------------------------------
 // 3. ตัวแปรระบบ, Multi-WiFi (3 ชื่อ), แบตเตอรี่ 600mAh และความจำบทสนทนา
@@ -458,19 +458,21 @@ void liveSpeakerTask(void* param) {
                 scaledBuf[i] = (int16_t)v;
             }
             size_t written = 0;
-            i2s_channel_write(liveTxHandle, scaledBuf, n, &written, pdMS_TO_TICKS(100));
+            i2s_channel_write(liveTxHandle, scaledBuf, n, &written, pdMS_TO_TICKS(200));
             liveAiSpeaking   = true;
             liveAiEndMs      = millis();
             lastActivityTime = millis();
         } else {
             if (liveAiStreamOpen) {
-                // หากเน็ตมือถือสะดุดชั่วคราวกลางประโยค -> พักเติมเสียง 200ms แทนการกระตุกถี่ๆ
+                // หากเน็ตมือถือสะดุดชั่วคราวกลางประโยค -> เติมความเงียบสะอาดและรอสะสม Jitter Buffer 384ms แทนการกระตุกถี่ๆ
+                Serial.printf("[Live Speaker] เน็ตสะดุดชั่วคราว (rb=%u) -> พักเติมบัฟเฟอร์ %u bytes\n",
+                              (unsigned)liveRbCount, (unsigned)LIVE_JITTER_REPRIME_BYTES);
                 if (liveTxHandle != nullptr) {
                     size_t written = 0;
-                    i2s_channel_write(liveTxHandle, silenceBuf, sizeof(silenceBuf), &written, pdMS_TO_TICKS(40));
+                    i2s_channel_write(liveTxHandle, silenceBuf, sizeof(silenceBuf), &written, pdMS_TO_TICKS(60));
                 }
                 unsigned long waitStart = millis();
-                while (liveSpeakerTaskRun && liveAiStreamOpen && liveRbCount < LIVE_JITTER_REPRIME_BYTES && (millis() - waitStart < 450)) {
+                while (liveSpeakerTaskRun && liveAiStreamOpen && liveRbCount < LIVE_JITTER_REPRIME_BYTES && (millis() - waitStart < 600)) {
                     vTaskDelay(pdMS_TO_TICKS(5));
                 }
             } else {
@@ -545,8 +547,8 @@ bool startLiveSpeakerI2S() {
     if (liveTxHandle != nullptr && liveSpeakerTaskHdl != nullptr) return true;
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, I2S_ROLE_MASTER);
-    chan_cfg.dma_desc_num        = 8;
-    chan_cfg.dma_frame_num       = 256; // ลดหางเสียง DMA เหลือ 128ms -> เปิดไมค์รับคำถามต่อได้ทันทีหลัง AI พูดจบ!
+    chan_cfg.dma_desc_num        = 10;
+    chan_cfg.dma_frame_num       = 256; // บัฟเฟอร์ DMA ฮาร์ดแวร์ 160ms -> เสียงลื่นไหลไร้รอยต่อ!
     chan_cfg.auto_clear_after_cb = true; // สำคัญมาก! เคลียร์ DMA เป็นศูนย์อัตโนมัติ กันเสียงค้างรัวๆ 100%
     if (i2s_new_channel(&chan_cfg, &liveTxHandle, nullptr) != ESP_OK) {
         Serial.println("[Live Speaker] สร้าง I2S_NUM_1 TX ไม่สำเร็จ");
@@ -586,14 +588,61 @@ bool startLiveSpeakerI2S() {
 }
 
 // ----------------------------------------------------------------------------
-// 5. มอเตอร์สั่น (Haptic) และความจำบทสนทนา (Conversation Memory)
+// 5. มอเตอร์สั่น (Haptic แบบ Blocking & Non-Blocking ไม่ค้างท่อเสียง!) และความจำบทสนทนา
 // ----------------------------------------------------------------------------
+int           hapticPulsesLeft = 0;
+bool          hapticPinHigh    = false;
+int           hapticOnMs       = 70;
+int           hapticOffMs      = 70;
+unsigned long hapticNextMs     = 0;
+
+void startVibrateAsync(int count, int durationMs = 70, int pauseMs = 70) {
+    if (count <= 0) return;
+    hapticPulsesLeft = count;
+    hapticOnMs       = durationMs;
+    hapticOffMs      = pauseMs;
+    hapticPinHigh    = true;
+    digitalWrite(PIN_VIB_MOTOR, HIGH);
+    hapticNextMs     = millis() + (unsigned long)durationMs;
+}
+
+void serviceHapticAsync() {
+    if (hapticPulsesLeft <= 0 && !hapticPinHigh) return;
+    unsigned long now = millis();
+    if ((long)(now - hapticNextMs) < 0) return;
+    if (hapticPinHigh) {
+        digitalWrite(PIN_VIB_MOTOR, LOW);
+        hapticPinHigh = false;
+        hapticPulsesLeft--;
+        if (hapticPulsesLeft > 0) {
+            hapticNextMs = now + (unsigned long)hapticOffMs;
+        }
+    } else if (hapticPulsesLeft > 0) {
+        digitalWrite(PIN_VIB_MOTOR, HIGH);
+        hapticPinHigh = true;
+        hapticNextMs  = now + (unsigned long)hapticOnMs;
+    }
+}
+
 void vibrate(int count, int durationMs = 120, int pauseMs = 100) {
+    // หยุดคิวสั่นแบบ Async เดิมก่อน แล้วปั๊ม WebSocket ระหว่างรอเพื่อไม่ให้เสียงกระตุก!
+    hapticPulsesLeft = 0;
+    hapticPinHigh    = false;
     for (int i = 0; i < count; i++) {
         digitalWrite(PIN_VIB_MOTOR, HIGH);
-        delay(durationMs);
+        unsigned long endOn = millis() + (unsigned long)durationMs;
+        while ((long)(millis() - endOn) < 0) {
+            if (liveWsInitialized && WiFi.status() == WL_CONNECTED) liveWS.loop();
+            delay(4);
+        }
         digitalWrite(PIN_VIB_MOTOR, LOW);
-        if (i < count - 1) delay(pauseMs);
+        if (i < count - 1) {
+            unsigned long endOff = millis() + (unsigned long)pauseMs;
+            while ((long)(millis() - endOff) < 0) {
+                if (liveWsInitialized && WiFi.status() == WL_CONNECTED) liveWS.loop();
+                delay(4);
+            }
+        }
     }
 }
 
@@ -2295,6 +2344,7 @@ void cancelLiveAiSpeech(const char* reason) {
 
 void sendLiveBatteryStatus(bool force = false) {
     if (!liveWsConnected) return;
+    if (!force && (liveAiSpeaking || liveAiStreamOpen)) return; // ไม่แย่งแบนด์วิดท์ขณะกำลังรับสตรีมเสียง AI!
     unsigned long now = millis();
     int pct = getBatteryPercent();
     if (!force && (now - lastBatTelemetryMs < 45000) && (abs(pct - lastSentBatPct) < 2)) return;
@@ -2396,13 +2446,13 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.5 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.6 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
     if (!liveAnnouncedConnect) {
         liveAnnouncedConnect = true;
-        vibrate(2, 45, 55); // สั่นสั้น 2 ที บอกว่าท่อ Gemini Live พร้อมใช้งานจริง 100%!
+        startVibrateAsync(2, 45, 55); // สั่นสั้น 2 ทีแบบไม่บล็อกท่อเสียง!
     }
     sendLiveBatteryStatus(true); // 1. อัปเดตแบตจริงขึ้น Relay ทันที
     sendLiveSosConfig();         // 2. ซิงค์ข้อมูลผู้ดูแล & ช่องทาง SOS จากหน้าตั้งค่าขึ้น Relay ทันที
@@ -2766,8 +2816,8 @@ void serviceLiveHandsFreeLoop() {
     // ปั๊มท่อ Gemini Live ตลอดเวลาแม้จะพักไมค์คุยสดอยู่ -> ปุ่ม 1/2/3 ยังรับเสียงสด Gemini Live ได้ลื่น 100%!
     if (!hasAnyRelayConfigured() || !liveWsInitialized || WiFi.status() != WL_CONNECTED) return;
 
-    // ปั๊ม WebSocket หลายรอบเมื่อ AI กำลังพูดเพื่อดูดแพ็กเก็ตเสียงลง PSRAM Ring Buffer ทันที (แก้เสียงกระตุก!)
-    int wsPump = (liveAiSpeaking || liveAiStreamOpen) ? 6 : 2;
+    // ปั๊ม WebSocket เต็มกำลังเมื่อ AI กำลังพูดเพื่อดูดแพ็กเก็ตเสียง 4KB ลง PSRAM Ring Buffer ทันที (แก้เสียงกระตุก 100%!)
+    int wsPump = (liveAiSpeaking || liveAiStreamOpen) ? 12 : 2;
     for (int i = 0; i < wsPump; i++) {
         liveWS.loop();
     }
@@ -2808,6 +2858,12 @@ void serviceLiveHandsFreeLoop() {
         return;
     }
 
+    // หากกำลังรับสตรีมเสียง AI และบัฟเฟอร์เสียงยังไม่เต็ม 512ms (16KB) -> ให้ Core 1 โฟกัสดูดเสียงลง PSRAM เต็มที่ก่อน ไม่อ่านไมค์มาบล็อก!
+    if (liveAiStreamOpen && liveRbCount < 16384) {
+        for (int i = 0; i < 6; i++) liveWS.loop();
+        return;
+    }
+
     // 1. อ่านเสียงจากไมค์ PDM: ขณะ AI พูดอ่านทีละ 512 bytes (16ms) เพื่อไม่บล็อก Core 1 นานจนรับแพ็กเก็ตเสียงไม่ทัน!
     static uint8_t audioPacket[1025];
     int16_t* samples = (int16_t*)(audioPacket + 1);
@@ -2817,7 +2873,7 @@ void serviceLiveHandsFreeLoop() {
 
     // ปั๊ม WebSocket อีกรอบทันทีหลังอ่านไมค์จบ
     if (liveAiSpeaking || liveAiStreamOpen) {
-        for (int i = 0; i < 4; i++) liveWS.loop();
+        for (int i = 0; i < 8; i++) liveWS.loop();
     } else {
         liveWS.loop();
     }
@@ -3364,6 +3420,7 @@ void loop() {
         return;
     }
 
+    serviceHapticAsync(); // ขับมอเตอร์สั่นแบบ Non-Blocking (ไม่หน่วงท่อเสียง!)
     if (audio != nullptr) audio->loop();
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
@@ -3372,7 +3429,7 @@ void loop() {
     if (pendingAiFlashCapture) {
         pendingAiFlashCapture = false;
         if (liveWsConnected) {
-            vibrate(1, 45, 0);
+            startVibrateAsync(1, 45, 0);
             sendLiveJpegFrame(true, false);
         }
     }
@@ -3385,14 +3442,14 @@ void loop() {
         if (liveWsConnected) liveWS.loop();
     }
 
-    // 0.6 Special Haptic Alerts (0x15): สั่นเตือนแพ้ยาอันตราย (3 จังหวะ) หรือข้อความเสียงจากญาติ (2 จังหวะ)!
+    // 0.6 Special Haptic Alerts (0x15): สั่นเตือนแบบ Non-Blocking 100% ไม่ค้างท่อเสียง!
     if (pendingVibAlertPattern != 0) {
         uint8_t pat = pendingVibAlertPattern;
         pendingVibAlertPattern = 0;
         if (pat == 1) {
-            vibrate(3, 180, 90); // เตือนแพ้ยา/อันตรายฉุกเฉิน: สั่นแรง 3 จังหวะ!
+            startVibrateAsync(3, 180, 90); // เตือนแพ้ยา/อันตรายฉุกเฉิน: สั่นแรง 3 จังหวะ (ไม่บล็อกเสียงพูด!)
         } else {
-            vibrate(2, 70, 70);  // ข้อความเสียงจากญาติ/ผู้ดูแล: สั่นนุ่มนวล 2 จังหวะ!
+            startVibrateAsync(2, 70, 70);  // ข้อความเสียงจากญาติ/ผู้ดูแล: สั่นนุ่มนวล 2 จังหวะ (ไม่บล็อกเสียงพูด!)
         }
     }
 

@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.0"
+RELAY_VERSION = "4.4.1"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -434,9 +434,10 @@ RELAY_ERR_BAD_API_KEY = 2
 RELAY_ERR_UPSTREAM    = 3
 
 MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
-OUTBOUND_PCM_CHUNK_BYTES = 2048
-BURST_CHUNKS_ZERO_DELAY  = 6
-STEADY_PACING_SEC        = 0.048
+OUTBOUND_PCM_CHUNK_BYTES = 4096      # 128 ms/แพ็กเก็ต (ลดภาระ TLS/WS บน ESP32 ลง ~70% + รวมเศษแพ็กเก็ตไม่ให้สลีปซ้ำ!)
+BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.53 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
+STEADY_PACING_BYTES_PER_SEC = 115000.0  # ป้อนเสียงไวกว่าเรียลไทม์ ~3.6 เท่า (32KB/s) ตามขนาดไบต์จริง ไม่มีวันกระตุก!
+STEADY_PACING_MAX_SEC    = 0.032
 # V4.2: ต้องมีเสียงรวม Pre-Roll >= 14,336 bytes (~448 ms) และ Peak >= 420 RMS ถึงจะนับเป็นคำพูดจริง (ตัดเสียงคลิกปุ่ม/หลอน ¿Qué?/tá 100%!)
 MIN_TURN_AUDIO_BYTES     = 14336
 MIN_TURN_PEAK_RMS        = 420.0
@@ -2584,6 +2585,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     flash_photo_event = asyncio.Event()
 
     jpeg_buffer = bytearray()
+    pcm_tx_accum = bytearray()
     latest_jpeg_b64: str = ""
     recent_history: list[str] = []
     downsampler = StatefulDownsampler24to16()
@@ -2599,9 +2601,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     gemini_send_lock = asyncio.Lock()
     gemini_reconnect_lock = asyncio.Lock()
+    caregiver_deliver_lock = asyncio.Lock()
     outbound_q: asyncio.Queue[tuple[int, bytes]] = asyncio.Queue(maxsize=2500)
 
     def drain_outbound_queue() -> int:
+        pcm_tx_accum.clear()
         drained = 0
         while not outbound_q.empty():
             try:
@@ -2610,6 +2614,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             except asyncio.QueueEmpty:
                 break
         return drained
+
+    def flush_pcm_accum(gen: int) -> None:
+        if len(pcm_tx_accum) >= 2 and not drop_current_turn_audio and gen == turn_gen:
+            usable = len(pcm_tx_accum) - (len(pcm_tx_accum) % 2)
+            if usable >= 2:
+                enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + bytes(pcm_tx_accum[:usable]), gen)
+        pcm_tx_accum.clear()
 
     def enqueue_outbound(frame: bytes, gen: int, critical: bool = False) -> None:
         try:
@@ -2944,13 +2955,18 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             }
                             esp_allergies = str(cfg.get("allergies", "")).strip()[:240]
                             esp_conds = str(cfg.get("conditions", "")).strip()[:240]
-                            if (esp_allergies or esp_conds) and dashboard_state["health_profile"].get("source") != "dashboard":
-                                tool_manage_health_profile(
-                                    action="add",
-                                    drug_allergies=esp_allergies,
-                                    conditions=esp_conds,
-                                    source="glasses",
-                                )
+                            hp_cur = dashboard_state["health_profile"]
+                            if (esp_allergies or esp_conds) and hp_cur.get("source") != "dashboard":
+                                merged_existing = (hp_cur.get("drug_allergies", "") + " " + hp_cur.get("food_allergies", "")).lower()
+                                add_al = esp_allergies if (esp_allergies and esp_allergies.lower() not in merged_existing) else ""
+                                add_cd = esp_conds if (esp_conds and esp_conds.lower() not in hp_cur.get("conditions", "").lower()) else ""
+                                if add_al or add_cd:
+                                    tool_manage_health_profile(
+                                        action="add",
+                                        drug_allergies=add_al,
+                                        conditions=add_cd,
+                                        source="glasses",
+                                    )
                             logger.info(
                                 "อัปเดตข้อมูลผู้ดูแล SOS & สุขภาพจากแว่น: name=%s, ntfy=%s, allergies=%s",
                                 session["sos_cfg"]["name"],
@@ -3224,15 +3240,23 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 if not ai_is_speaking:
                                     ai_is_speaking = True
                                     downsampler.reset()
+                                    pcm_tx_accum.clear()
                                     enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
 
-                                pcm24k = base64.b64decode(inline_data["data"])
-                                pcm16k = downsampler.process(pcm24k)
-                                for offset in range(0, len(pcm16k), OUTBOUND_PCM_CHUNK_BYTES):
-                                    if drop_current_turn_audio or cur_gen != turn_gen:
-                                        break
-                                    chunk = pcm16k[offset : offset + OUTBOUND_PCM_CHUNK_BYTES]
-                                    enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + chunk, cur_gen)
+                                raw_pcm = base64.b64decode(inline_data["data"])
+                                if "rate=16000" in mime.replace(" ", "").lower():
+                                    pcm16k = raw_pcm
+                                else:
+                                    pcm16k = downsampler.process(raw_pcm)
+                                if pcm16k:
+                                    pcm_tx_accum.extend(pcm16k)
+                                    while len(pcm_tx_accum) >= OUTBOUND_PCM_CHUNK_BYTES:
+                                        if drop_current_turn_audio or cur_gen != turn_gen:
+                                            pcm_tx_accum.clear()
+                                            break
+                                        chunk = bytes(pcm_tx_accum[:OUTBOUND_PCM_CHUNK_BYTES])
+                                        del pcm_tx_accum[:OUTBOUND_PCM_CHUNK_BYTES]
+                                        enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + chunk, cur_gen)
 
                     if server_content.get("turnComplete") or server_content.get("interrupted"):
                         user_text = "".join(current_user_parts).strip()
@@ -3269,6 +3293,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 if voice_turns_on_pipe >= MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH:
                                     voice_anchor_refresh_due = True
                         was_dropped = drop_current_turn_audio
+                        if ai_is_speaking and not was_dropped:
+                            flush_pcm_accum(turn_gen)
+                        else:
+                            pcm_tx_accum.clear()
                         drop_current_turn_audio = False
                         downsampler.reset()
                         if ai_is_speaking and not was_dropped:
@@ -3282,8 +3310,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                 if not esp_closed.is_set():
                     if ai_is_speaking:
+                        flush_pcm_accum(turn_gen)
                         ai_is_speaking = False
                         enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
+                    else:
+                        pcm_tx_accum.clear()
                     if voice_anchor_refresh_due:
                         reason = f"proactive voice-anchor refresh after {voice_turns_on_pipe} voice turns"
                     elif session["go_away_pending"]:
@@ -3299,6 +3330,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if esp_closed.is_set():
                     break
                 runtime_state["last_error"] = f"gemini_auto_resume: {exc}"
+                pcm_tx_accum.clear()
                 if ai_is_speaking:
                     ai_is_speaking = False
                     enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
@@ -3337,7 +3369,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     runtime_state["audio_chunks_sent_to_esp"] += 1
                     turn_chunks += 1
                     if turn_chunks > BURST_CHUNKS_ZERO_DELAY:
-                        await asyncio.sleep(STEADY_PACING_SEC)
+                        pace_s = min(STEADY_PACING_MAX_SEC, max(0.0, (len(frame) - 1) / STEADY_PACING_BYTES_PER_SEC))
+                        if pace_s >= 0.004:
+                            await asyncio.sleep(pace_s)
         except Exception as exc:
             logger.warning("queue_to_esp หยุดทำงาน: %s", exc)
         finally:
@@ -3345,42 +3379,44 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     async def deliver_caregiver_msg(sender: str, message: str) -> None:
         nonlocal drop_current_turn_audio
-        if esp_closed.is_set():
-            return
-        # รอจังหวะเงียบสูงสุด 12 วิ เพื่อไม่ให้แทรกกลางคำพูดของผู้ใช้หรือ AI
-        wait_end = time.time() + 12.0
-        while not esp_closed.is_set() and (ai_is_speaking or user_activity_open) and time.time() < wait_end:
-            await asyncio.sleep(0.35)
-        if esp_closed.is_set():
-            return
-        p = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
-        pe = "ครับ" if (session["voice"] in MALE_VOICES) else "คะ"
-        s_clean = (sender or "").strip()
-        if not s_clean:
-            who = "ผู้ดูแล"
-        elif s_clean.startswith(("คุณ", "พี่", "แม่", "พ่อ", "น้อง", "หมอ", "ครู")):
-            who = s_clean
-        else:
-            who = f"คุณ{s_clean}"
-        speak_txt = f"มีข้อความเสียงจาก{who}ฝากมาบอกนะ{pe} บอกว่า {message} {p}"
-        prompt = (
-            "อ่านออกเสียงข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวด้วยน้ำเสียงอบอุ่น ชัดเจน เป็นภาษาไทยเท่านั้น "
-            f"ห้ามพูดเพิ่ม ห้ามแปลเป็นภาษาอื่น และห้ามตัดทอนข้อความ:\n\"{speak_txt}\""
-        )
-        drop_current_turn_audio = False
-        session["pending_chat_label"] = f"📢 ข้อความเสียงจาก{who}: {message}"
-        # สั่นเตือนนุ่มนวล 2 จังหวะ (0x15, pattern=2) แล้วส่งเสียงพูดเข้าหูแว่นทันที!
-        enqueue_outbound(bytes([MSG_AI_VIBRATE_ALERT, 2]), turn_gen, critical=True)
-        logger.info("📢 พูดข้อความจากญาติ (%s) เข้าหูแว่น SeeSpeak: %s", who, message)
-        await send_gemini_json(
-            {
-                "clientContent": {
-                    "turns": [{"role": "user", "parts": [{"text": prompt}]}],
-                    "turnComplete": True,
-                }
-            },
-            wait_ready=True,
-        )
+        async with caregiver_deliver_lock:
+            if esp_closed.is_set():
+                return
+            # รอจังหวะเงียบสูงสุด 12 วิ เพื่อไม่ให้แทรกกลางคำพูดของผู้ใช้หรือ AI
+            wait_end = time.time() + 12.0
+            while not esp_closed.is_set() and (ai_is_speaking or user_activity_open) and time.time() < wait_end:
+                await asyncio.sleep(0.35)
+            if esp_closed.is_set():
+                return
+            p = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
+            pe = "ครับ" if (session["voice"] in MALE_VOICES) else "คะ"
+            s_clean = (sender or "").strip()
+            if not s_clean:
+                who = "ผู้ดูแล"
+            elif s_clean.startswith(("คุณ", "พี่", "แม่", "พ่อ", "น้อง", "หมอ", "ครู")):
+                who = s_clean
+            else:
+                who = f"คุณ{s_clean}"
+            speak_txt = f"มีข้อความเสียงจาก{who}ฝากมาบอกนะ{pe} บอกว่า {message} {p}"
+            prompt = (
+                "อ่านออกเสียงข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวด้วยน้ำเสียงอบอุ่น ชัดเจน เป็นภาษาไทยเท่านั้น "
+                f"ห้ามพูดเพิ่ม ห้ามแปลเป็นภาษาอื่น และห้ามตัดทอนข้อความ:\n\"{speak_txt}\""
+            )
+            drop_current_turn_audio = False
+            session["pending_chat_label"] = f"📢 ข้อความเสียงจาก{who}: {message}"
+            # สั่นเตือนนุ่มนวล 2 จังหวะ (0x15, pattern=2) แล้วส่งเสียงพูดเข้าหูแว่นทันที!
+            enqueue_outbound(bytes([MSG_AI_VIBRATE_ALERT, 2]), turn_gen, critical=True)
+            logger.info("📢 พูดข้อความจากญาติ (%s) เข้าหูแว่น SeeSpeak: %s", who, message)
+            await send_gemini_json(
+                {
+                    "clientContent": {
+                        "turns": [{"role": "user", "parts": [{"text": prompt}]}],
+                        "turnComplete": True,
+                    }
+                },
+                wait_ready=True,
+            )
+            await asyncio.sleep(1.2)
 
     async def _flush_pending_caregiver_msgs() -> None:
         await asyncio.sleep(6.0)
