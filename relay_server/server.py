@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.3"
+RELAY_VERSION = "4.4.4"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -438,9 +438,9 @@ OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ต (รว�
 BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.44 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
 STEADY_PACING_BYTES_PER_SEC = 115000.0  # ป้อนเสียงไวกว่าเรียลไทม์ ~3.6 เท่า (32KB/s) ตามขนาดไบต์จริง ไม่มีวันกระตุก!
 STEADY_PACING_MAX_SEC    = 0.032
-# V4.4.3: รับเสียงพูดไทยชัดเจนแม้คำสั้น/เสียงเบา (≥ 300ms / 9,600B และ Peak ≥ 260 RMS) ขณะที่ยังกรองเสียงรบกวนสั้นออกได้
-MIN_TURN_AUDIO_BYTES     = 9600
-MIN_TURN_PEAK_RMS        = 260.0
+# V4.4.4: เกณฑ์สมดุลใกล้เคียง v4.4.0 (≥ 400ms / 12,800B และ Peak ≥ 360 RMS) ตัดเสียงฮัม/หลอน ¿Qué? แต่รับคำพูดไทยสั้นชัด!
+MIN_TURN_AUDIO_BYTES     = 12800
+MIN_TURN_PEAK_RMS        = 360.0
 ESP_RECV_IDLE_TIMEOUT_SEC = 90.0
 ESP_SEND_TIMEOUT_SEC      = 10.0
 
@@ -477,6 +477,7 @@ runtime_state: dict[str, Any] = {
     "go_aways_handled": 0,
     "audio_chunks_sent_to_esp": 0,
     "outbound_drops": 0,
+    "recent_mic_turns": [],
 }
 
 # ข้อมูลสดสำหรับ Live Dashboard (/dashboard)
@@ -1728,6 +1729,19 @@ def calc_pcm16_rms(pcm_bytes: bytes) -> float:
     return float(np.sqrt(np.mean(arr * arr)))
 
 
+def calc_pcm16_stats(pcm_bytes: bytes) -> tuple[float, int, int]:
+    """คืนค่า (rms, clipped_samples, total_samples) เพื่อใช้วิเคราะห์คุณภาพไมค์สดใน /health"""
+    if len(pcm_bytes) < 2:
+        return 0.0, 0, 0
+    usable = len(pcm_bytes) - (len(pcm_bytes) % 2)
+    arr = np.frombuffer(pcm_bytes[:usable], dtype=np.int16).astype(np.float32)
+    if arr.size == 0:
+        return 0.0, 0, 0
+    rms = float(np.sqrt(np.mean(arr * arr)))
+    clipped = int(np.sum(np.abs(arr) >= 30000.0))
+    return rms, clipped, int(arr.size)
+
+
 def format_thai_datetime() -> dict:
     tz_th = datetime.timezone(datetime.timedelta(hours=7))
     now = datetime.datetime.now(tz_th)
@@ -2595,6 +2609,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     drop_current_turn_audio = False
     turn_audio_bytes = 0
     turn_peak_rms = 0.0
+    turn_rms_sum = 0.0
+    turn_rms_blocks = 0
+    turn_clipped_samples = 0
+    turn_total_samples = 0
     turn_gen = 0
 
     session_timers: dict[str, dict[str, Any]] = {}
@@ -2647,6 +2665,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     async def reconnect_upstream(reason: str) -> bool:
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal turn_audio_bytes, turn_peak_rms
+        nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         async with gemini_reconnect_lock:
             if esp_closed.is_set():
                 return False
@@ -2680,6 +2699,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     drop_current_turn_audio = False
                     turn_audio_bytes = 0
                     turn_peak_rms = 0.0
+                    turn_rms_sum = 0.0
+                    turn_rms_blocks = 0
+                    turn_clipped_samples = 0
+                    turn_total_samples = 0
                     downsampler.reset()
                     upstream_ready.set()
                     runtime_state["upstream_resumes"] += 1
@@ -2897,6 +2920,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     async def esp_to_gemini():
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal latest_jpeg_b64, turn_audio_bytes, turn_peak_rms, turn_gen
+        nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         try:
             while not esp_closed.is_set():
                 try:
@@ -2996,9 +3020,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     )
 
                 elif opcode == MSG_ESP_AUDIO_PCM and payload:
-                    blk_rms = calc_pcm16_rms(payload)
+                    blk_rms, blk_clip, blk_n = calc_pcm16_stats(payload)
                     if blk_rms > turn_peak_rms:
                         turn_peak_rms = blk_rms
+                    turn_rms_sum += blk_rms
+                    turn_rms_blocks += 1
+                    turn_clipped_samples += blk_clip
+                    turn_total_samples += blk_n
                     turn_audio_bytes += len(payload)
 
                     if not user_activity_open:
@@ -3050,6 +3078,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             user_activity_open = False
                             turn_audio_bytes = 0
                             turn_peak_rms = 0.0
+                            turn_rms_sum = 0.0
+                            turn_rms_blocks = 0
+                            turn_clipped_samples = 0
+                            turn_total_samples = 0
                             await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                         drop_current_turn_audio = False
                         runtime_state["button_cmds_handled"] += 1
@@ -3103,14 +3135,35 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             turn_audio_bytes >= MIN_TURN_AUDIO_BYTES
                             and turn_peak_rms >= MIN_TURN_PEAK_RMS
                         )
+                        avg_rms = (turn_rms_sum / turn_rms_blocks) if turn_rms_blocks > 0 else 0.0
+                        clip_pct = round((turn_clipped_samples * 100.0) / max(1, turn_total_samples), 2)
+                        runtime_state["recent_mic_turns"].insert(
+                            0,
+                            {
+                                "time": format_thai_datetime()["time_24h"],
+                                "bytes": turn_audio_bytes,
+                                "dur_ms": int(round(turn_audio_bytes / 32.0)),
+                                "peak_rms": round(turn_peak_rms, 1),
+                                "avg_rms": round(avg_rms, 1),
+                                "clip_pct": clip_pct,
+                                "valid": is_real_speech,
+                            },
+                        )
+                        del runtime_state["recent_mic_turns"][10:]
                         logger.info(
-                            "ผู้ใช้พูดจบ (bytes=%d, peak_rms=%.0f, valid=%s)",
+                            "ผู้ใช้พูดจบ (bytes=%d, peak_rms=%.0f, avg_rms=%.0f, clip=%.1f%%, valid=%s)",
                             turn_audio_bytes,
                             turn_peak_rms,
+                            avg_rms,
+                            clip_pct,
                             is_real_speech,
                         )
                         turn_audio_bytes = 0
                         turn_peak_rms = 0.0
+                        turn_rms_sum = 0.0
+                        turn_rms_blocks = 0
+                        turn_clipped_samples = 0
+                        turn_total_samples = 0
                         if is_real_speech:
                             drop_current_turn_audio = False
                             await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
@@ -3266,6 +3319,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                         if user_text:
                             runtime_state["last_user_transcript"] = user_text
+                            if runtime_state["recent_mic_turns"] and "transcript" not in runtime_state["recent_mic_turns"][0]:
+                                runtime_state["recent_mic_turns"][0]["transcript"] = user_text[:120]
                             logger.info("ผู้ใช้พูดว่า: %s", user_text)
                         if reply_text and not drop_current_turn_audio:
                             runtime_state["last_ai_reply"] = reply_text
