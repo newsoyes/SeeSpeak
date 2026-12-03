@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.2"
+RELAY_VERSION = "4.4.3"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -438,9 +438,9 @@ OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ต (รว�
 BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.44 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
 STEADY_PACING_BYTES_PER_SEC = 115000.0  # ป้อนเสียงไวกว่าเรียลไทม์ ~3.6 เท่า (32KB/s) ตามขนาดไบต์จริง ไม่มีวันกระตุก!
 STEADY_PACING_MAX_SEC    = 0.032
-# V4.2: ต้องมีเสียงรวม Pre-Roll >= 14,336 bytes (~448 ms) และ Peak >= 420 RMS ถึงจะนับเป็นคำพูดจริง (ตัดเสียงคลิกปุ่ม/หลอน ¿Qué?/tá 100%!)
-MIN_TURN_AUDIO_BYTES     = 14336
-MIN_TURN_PEAK_RMS        = 420.0
+# V4.4.3: รับเสียงพูดไทยชัดเจนแม้คำสั้น/เสียงเบา (≥ 300ms / 9,600B และ Peak ≥ 260 RMS) ขณะที่ยังกรองเสียงรบกวนสั้นออกได้
+MIN_TURN_AUDIO_BYTES     = 9600
+MIN_TURN_PEAK_RMS        = 260.0
 ESP_RECV_IDLE_TIMEOUT_SEC = 90.0
 ESP_SEND_TIMEOUT_SEC      = 10.0
 
