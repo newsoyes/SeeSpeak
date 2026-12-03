@@ -127,7 +127,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define CAMERA_VFLIP    0
 #define CAMERA_HMIRROR  1
 
-// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v4.3.1)
+// Binary Protocol Opcodes สำหรับ Architecture 2B Pro (ต้องตรงกับ relay_server/server.py v4.4.0)
 #define MSG_ESP_AUDIO_PCM    0x01
 #define MSG_ESP_JPEG_CHUNK   0x02
 #define MSG_ESP_JPEG_END     0x04
@@ -137,13 +137,14 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_ESP_BATTERY_INFO 0x09  // ส่งค่า % และแรงดันแบตเตอรี่จริงจากขา D3 ขึ้น Relay เพื่อให้ถามแบตด้วยเสียงสดได้!
 #define MSG_ESP_WELCOME      0x0A  // สั่งพูดบทต้อนรับเปิดเครื่องครบทุกฟังก์ชันด้วยเสียงจริง Gemini Live (ไม่ซ้ำตอนเน็ตหลุดแล้วต่อใหม่!)
 #define MSG_ESP_KEEPALIVE    0x0B  // ส่ง Keepalive 1 ไบต์ทุก 18 วิ กัน 4G ฮอตสปอตและ Render Proxy ตัดสายตอนเงียบ!
-#define MSG_ESP_SOS_CONFIG   0x0C  // ส่งข้อมูลผู้ดูแล & ช่องทางแจ้งเตือน SOS (ntfy/ชื่อ/เบอร์/Webhook) จากหน้าตั้งค่าขึ้น Relay อัตโนมัติ!
+#define MSG_ESP_SOS_CONFIG   0x0C  // ส่งข้อมูลผู้ดูแล SOS & โปรไฟล์สุขภาพ/แพ้ยา จากหน้าตั้งค่าขึ้น Relay อัตโนมัติ!
 
 #define MSG_AI_AUDIO_PCM     0x10
 #define MSG_AI_SPEAK_START   0x11
 #define MSG_AI_SPEAK_END     0x12
 #define MSG_AI_CAPTURE_FLASH 0x13  // Relay -> ESP32: AI สั่งเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
 #define MSG_AI_SEND_NTFY     0x14  // Relay -> ESP32: ส่งต่อ SOS JSON ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (แก้ Render 429 100%!)
+#define MSG_AI_VIBRATE_ALERT 0x15  // Relay -> ESP32: สั่งสั่นเตือนพิเศษ [0x15, pattern] (1=เตือนแพ้ยา 3 จังหวะ, 2=เสียงจากญาติ 2 จังหวะ)
 #define MSG_RELAY_READY      0x1E  // Relay แจ้งว่าท่อ Gemini Live เชื่อมสำเร็จ 100% (กันเชื่อมหลอกกรณีโซนถูกบล็อก!)
 #define MSG_RELAY_ERROR      0x1F  // Relay แจ้งรหัสขัดข้อง [0x1F, err_code] เพื่อให้แว่นสลับ Relay สำรองใน < 0.5 วิ!
 
@@ -188,6 +189,8 @@ String savedCareName    = "";    // ชื่อผู้ดูแล/ผู้�
 String savedCarePhone   = "";    // เบอร์โทรผู้ดูแลสำหรับแสดงปุ่มโทรกลับตอนเกิด SOS
 String savedSosNtfy     = "";    // รหัสห้องแจ้งเตือนแอปฟรี ntfy (เช่น seespeak-0812345678)
 String savedSosExtra    = "";    // ช่องทางเสริมไม่บังคับ (Webhook URL / Telegram Token:ChatID)
+String savedAllergies   = "";    // ยา/อาหารที่แพ้ (เช่น เพนิซิลลิน, ไอบูโพรเฟน, ถั่วลิสง) ซิงค์ขึ้น Medication Guard อัตโนมัติ!
+String savedConditions  = "";    // โรคประจำตัว (เช่น เบาหวาน, ความดันสูง, โรคไต, หอบหืด) ซิงค์ขึ้น Relay อัตโนมัติ!
 bool   handsFreeEnabled = true;   // เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อมีการตั้งค่า Relay URL
 const int DEFAULT_SPEAKER_VOLUME = 18;
 int    savedVolume      = DEFAULT_SPEAKER_VOLUME;
@@ -246,6 +249,7 @@ volatile bool livePlaybackPrimed      = false; // รอเติม Jitter Buff
 volatile bool liveIgnoreAudioUntilNew = false; // ทิ้งแพ็กเก็ตค้างท่อเมื่อสั่งหยุด AI กลางคัน
 volatile bool pendingAiFlashCapture   = false; // AI สั่งเปิดแฟลชถ่ายภาพ XGA ผ่าน 0x13 (ทำงานปลอดภัยใน loop())
 String        pendingNtfyPayload      = "";    // Relay ส่งต่อ SOS JSON (0x14) ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (กัน 429!)
+volatile uint8_t pendingVibAlertPattern = 0;   // Relay สั่งสั่นเตือนพิเศษ (0x15): 1=เตือนแพ้ยา 3 จังหวะ, 2=ข้อความจากญาติ 2 จังหวะ
 volatile unsigned long liveAiEndMs    = 0;
 unsigned long liveAiSpeakStartMs      = 0;
 unsigned long lastAiCancelMs          = 0;     // หน่วงกันเผลอกดซ้ำไปติดโหมด OCR หลังสั่งหยุด AI
@@ -750,6 +754,8 @@ void loadSettings() {
     savedCarePhone   = prefs.getString("sos_phone", "");
     savedSosNtfy     = prefs.getString("sos_ntfy", "");
     savedSosExtra    = prefs.getString("sos_extra", "");
+    savedAllergies   = prefs.getString("h_allergy", "");
+    savedConditions  = prefs.getString("h_cond", "");
     savedVolume      = prefs.getInt("vol", DEFAULT_SPEAKER_VOLUME);
     handsFreeEnabled = prefs.getBool("live_on", true);
     noiseGateRms     = prefs.getInt("ngate", DEFAULT_NOISE_GATE_RMS);
@@ -849,10 +855,12 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
                   int newVol, bool newLiveOn, int newNGate,
                   int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc,
                   int newWb, int newLenc, int newDn,
-                  String newCareName, String newCarePhone, String newSosNtfy, String newSosExtra) {
+                  String newCareName, String newCarePhone, String newSosNtfy, String newSosExtra,
+                  String newAllergies, String newConditions) {
     s1.trim(); p1.trim(); s2.trim(); p2.trim(); s3.trim(); p3.trim();
     newApiKey.trim(); newVoice.trim();
     newCareName.trim(); newCarePhone.trim(); newSosExtra.trim();
+    newAllergies.trim(); newConditions.trim();
     newSosNtfy   = sanitizeNtfyTopic(newSosNtfy);
     newRelayUrl  = normalizeRelayUrl(newRelayUrl);
     newRelayUrl2 = normalizeRelayUrl(newRelayUrl2);
@@ -887,6 +895,8 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putString("sos_phone", newCarePhone);
     prefs.putString("sos_ntfy", newSosNtfy);
     prefs.putString("sos_extra", newSosExtra);
+    prefs.putString("h_allergy", newAllergies);
+    prefs.putString("h_cond", newConditions);
     prefs.putInt("vol", newVol);
     prefs.putBool("live_on", newLiveOn);
     prefs.putInt("ngate", newNGate);
@@ -1545,6 +1555,15 @@ String buildSetupHtmlPage() {
       <input type="text" id="sos_extra" name="sos_extra" value=")rawliteral" + escapeHtmlAttr(savedSosExtra) + R"rawliteral(" placeholder="เว้นว่างได้หากใช้แอป ntfy หรือ Dashboard">
     </div>
 
+    <div class="box-sec" style="border-color:rgba(16,185,129,0.45);background:rgba(6,78,59,0.22);">
+      <label style="margin-top:0;color:#6EE7B7;">💊 โปรไฟล์สุขภาพ & แพ้ยา (เตือนทันทีหากสแกนหรือค้นเจอยาที่แพ้!)</label>
+      <label for="h_allergy" style="font-size:0.9rem;margin-top:8px;">⚠️ ยา / อาหารที่แพ้:</label>
+      <input type="text" id="h_allergy" name="h_allergy" value=")rawliteral" + escapeHtmlAttr(savedAllergies) + R"rawliteral(" placeholder="เช่น เพนิซิลลิน, ไอบูโพรเฟน, พาราเซตามอล, ถั่วลิสง">
+      <label for="h_cond" style="font-size:0.9rem;margin-top:8px;">❤️ โรคประจำตัว / ข้อควรระวัง:</label>
+      <input type="text" id="h_cond" name="h_cond" value=")rawliteral" + escapeHtmlAttr(savedConditions) + R"rawliteral(" placeholder="เช่น เบาหวาน, ความดันสูง, โรคไต, หอบหืด, G6PD">
+      <div class="hint" style="color:#D1FAE5;">สามารถแก้ไขหรือเพิ่มรายละเอียดแบบสด ๆ ได้ทุกเมื่อบนหน้า Live Dashboard หรือบอกน้องซีด้วยเสียงได้เลย!</div>
+    </div>
+
     <div class="box-sec">
       <label style="margin-top:0;">💡 วิธีใช้งานแว่นตา SeeSpeak V4.0:</label>
       <ul class="guide-list">
@@ -1947,7 +1966,8 @@ void startSetupPortal() {
             server.hasArg("c_lenc") ? server.arg("c_lenc").toInt() : camLenc,
             server.hasArg("c_dn") ? server.arg("c_dn").toInt() : camDenoise,
             server.arg("sos_name"), server.arg("sos_phone"),
-            server.arg("sos_ntfy"), server.arg("sos_extra")
+            server.arg("sos_ntfy"), server.arg("sos_extra"),
+            server.arg("h_allergy"), server.arg("h_cond")
         );
         server.send(200, "text/html; charset=utf-8",
             "<!DOCTYPE html><html lang='th'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1.0'></head>"
@@ -2293,18 +2313,21 @@ void sendLiveBatteryStatus(bool force = false) {
 void sendLiveSosConfig() {
     if (!liveWsConnected) return;
     if (savedCareName.length() == 0 && savedCarePhone.length() == 0 &&
-        savedSosNtfy.length() == 0 && savedSosExtra.length() == 0) return;
+        savedSosNtfy.length() == 0 && savedSosExtra.length() == 0 &&
+        savedAllergies.length() == 0 && savedConditions.length() == 0) return;
     String json = "{\"name\":\"" + escapeJsonString(savedCareName) +
                   "\",\"phone\":\"" + escapeJsonString(savedCarePhone) +
                   "\",\"ntfy\":\"" + escapeJsonString(savedSosNtfy) +
-                  "\",\"extra\":\"" + escapeJsonString(savedSosExtra) + "\"}";
+                  "\",\"extra\":\"" + escapeJsonString(savedSosExtra) +
+                  "\",\"allergies\":\"" + escapeJsonString(savedAllergies) +
+                  "\",\"conditions\":\"" + escapeJsonString(savedConditions) + "\"}";
     size_t jlen = json.length();
-    if (jlen == 0 || jlen > 500) return;
-    uint8_t pkt[512];
+    if (jlen == 0 || jlen > 1000) return;
+    uint8_t pkt[1024];
     pkt[0] = MSG_ESP_SOS_CONFIG;
     memcpy(pkt + 1, json.c_str(), jlen);
     liveWS.sendBIN(pkt, jlen + 1);
-    Serial.printf("[Live 2B] ซิงค์ข้อมูลผู้ดูแล SOS ขึ้น Relay แล้ว (ผู้ดูแล=%s, ntfy=%s)\n",
+    Serial.printf("[Live 2B] ซิงค์ข้อมูลผู้ดูแล SOS & โปรไฟล์สุขภาพขึ้น Relay แล้ว (ผู้ดูแล=%s, ntfy=%s)\n",
                   savedCareName.c_str(), savedSosNtfy.c_str());
 }
 
@@ -2373,7 +2396,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.4 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.5 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2576,6 +2599,11 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 }
                 lastActivityTime = millis();
                 Serial.printf("[Live 2B] ได้รับคำสั่ง 0x14 เตรียมยิง SOS ตรงเข้า ntfy.sh จากไอพีแว่น (%u bytes)\n", (unsigned)(length - 1));
+            } else if (payload[0] == MSG_AI_VIBRATE_ALERT && length >= 2) {
+                // Relay สั่งสั่นเตือนพิเศษ (0x15): 1=เตือนแพ้ยา 3 จังหวะ, 2=ข้อความเสียงจากญาติ 2 จังหวะ
+                pendingVibAlertPattern = payload[1];
+                lastActivityTime = millis();
+                Serial.printf("[Live 2B] ได้รับคำสั่ง 0x15 สั่นเตือนพิเศษ (pattern=%u)\n", (unsigned)payload[1]);
             }
             break;
 
@@ -3355,6 +3383,17 @@ void loop() {
         pendingNtfyPayload = "";
         sendDirectNtfySos(payloadCopy);
         if (liveWsConnected) liveWS.loop();
+    }
+
+    // 0.6 Special Haptic Alerts (0x15): สั่นเตือนแพ้ยาอันตราย (3 จังหวะ) หรือข้อความเสียงจากญาติ (2 จังหวะ)!
+    if (pendingVibAlertPattern != 0) {
+        uint8_t pat = pendingVibAlertPattern;
+        pendingVibAlertPattern = 0;
+        if (pat == 1) {
+            vibrate(3, 180, 90); // เตือนแพ้ยา/อันตรายฉุกเฉิน: สั่นแรง 3 จังหวะ!
+        } else {
+            vibrate(2, 70, 70);  // ข้อความเสียงจากญาติ/ผู้ดูแล: สั่นนุ่มนวล 2 จังหวะ!
+        }
     }
 
     // 1. Smart Auto-Heal: ตรวจเช็กอินเทอร์เน็ตจริงก่อนเสมอ! จะไม่เตะ Wi-Fi ที่ดีอยู่แล้วทิ้งเมื่อแค่ Relay ขัดข้อง!

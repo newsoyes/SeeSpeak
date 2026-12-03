@@ -42,7 +42,7 @@ from typing import Any, Optional
 
 import numpy as np
 import websockets
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 logging.basicConfig(
@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.3.1"
+RELAY_VERSION = "4.4.0"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -59,7 +59,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.3 Nong See Auto-Flash & SOS Relay", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.4 Health Care Pro Relay (Medication Guard + Caregiver Talkback)", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -80,6 +80,7 @@ PUBLIC_BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
 
 DATA_DIR = os.getenv("SEESPEAK_DATA_DIR", "/tmp").strip() or "/tmp"
 NOTES_FILE = os.path.join(DATA_DIR, "seespeak_v4_notes.json")
+HEALTH_FILE = os.path.join(DATA_DIR, "seespeak_v4_health.json")
 
 _env_models = os.getenv("GEMINI_LIVE_MODELS", "").strip()
 if _env_models:
@@ -204,14 +205,19 @@ SEESPEAK_SYSTEM_PROMPT = (
     "   - ผู้ใช้สั่งจับเวลา/ตั้งเตือน (เช่น 'จับเวลา 3 นาที', 'เตือนกินยาอีก 10 วินาที') -> แปลงเป็นวินาทีแล้วเรียก set_voice_timer ทันที! (เช็ก/ยกเลิกด้วย manage_voice_timers)\n"
     "   - ผู้ใช้พูดขอความช่วยเหลือฉุกเฉิน เช่น 'ช่วยด้วย', 'ส่ง SOS', 'แจ้งญาติหน่อย', 'ฉันหลงทาง' -> เรียก send_sos_alert ทันที แล้วปลอบใจผู้ใช้อย่างสงบและยืนยันว่าส่งภาพและข้อความขอความช่วยเหลือไปแล้ว!\n"
     "   - [เปิดแฟลชถ่ายภาพคมชัดด้วยเสียง!] หากผู้ใช้สั่งให้เปิดแฟลชถ่ายดูชัดๆ (เช่น 'เปิดแฟลชดูหน่อย', 'ถ่ายรูปเปิดแฟลช') หรือน้องซีเห็นว่าภาพปัจจุบันมืดมากจนมองไม่ชัดและผู้ใช้ถามว่าเห็นอะไร/ให้อ่านป้าย -> เรียก take_flash_photo ทันที แว่นจะยิงแฟลชถ่ายภาพ XGA ส่งมาให้ใหม่แล้วให้น้องซีอธิบายภาพสว่างใหม่ทันที!\n"
-    "5. [ผู้ช่วยอ่านฉลากยาและวันหมดอายุอัจฉริยะ] เมื่อมองเห็นซองยา ขวดยา หรือฉลากอาหาร ให้ช่วยอ่าน ชื่อยา/สินค้า, วิธีรับประทาน (ก่อนหรือหลังอาหาร ครั้งละกี่เม็ด), คำเตือนสำคัญ "
-    "และสังเกตวันหมดอายุ (EXP/BBF) โดยเรียก get_thai_datetime เพื่อเทียบกับวันปัจจุบันและเตือนทันทีหากหมดอายุหรือใกล้หมดอายุ!\n"
-    "6. [โหมดล่ามแปลภาษาเรียลไทม์] หากผู้ใช้ให้แปลป้าย เมนู เอกสาร หรือคำพูดภาษาต่างประเทศ ให้แปลเป็นภาษาไทยที่เข้าใจง่ายทันที "
+    "   - [ระบบตรวจความปลอดภัยยา & แพ้ยา (Medication & Allergy Guard) — สำคัญระดับชีวิต!] "
+    "ทุกครั้งที่เห็นซองยา ขวดยา แผงยา ฉลากอาหาร หรือผู้ใช้ถามว่า 'ยานี้คืออะไร / กินได้ไหม / หาข้อมูลเพิ่มเกี่ยวกับยาตัวนี้หน่อย / ฉันแพ้ยานี้ไหม' -> "
+    "ต้องเรียก check_medication_safety(drug_name, include_web_info=True) ทันที! หากผลตรวจระบุว่าเป็น CRITICAL_ALLERGY หรือตรงกับยา/อาหารที่ผู้ใช้แพ้ "
+    "ต้องพูดเตือนเสียงชัดเจนเร่งด่วนขึ้นเป็นประโยคแรกว่า 'อันตรายค่ะ! ห้ามรับประทานยานี้นะคะ เพราะคุณแพ้...' เสมอ ห้ามละเลยเด็ดขาด! "
+    "และหากผู้ใช้สั่งให้บันทึกหรือถามโปรไฟล์สุขภาพ/แพ้ยา/โรคประจำตัว (เช่น 'จำไว้ด้วยว่าฉันแพ้ยาพารา', 'ฉันเป็นเบาหวาน', 'ตอนนี้ฉันแพ้ยาอะไรบ้าง') -> เรียก manage_health_profile ทันที!\n"
+    "6. [ผู้ช่วยอ่านฉลากยาและวันหมดอายุอัจฉริยะ] เมื่อมองเห็นซองยา ขวดยา หรือฉลากอาหาร ให้ช่วยอ่าน ชื่อยา/สินค้า, วิธีรับประทาน (ก่อนหรือหลังอาหาร ครั้งละกี่เม็ด), คำเตือนสำคัญ "
+    "ตรวจสอบการแพ้ยาและโรคประจำตัวด้วย check_medication_safety และสังเกตวันหมดอายุ (EXP/BBF) โดยเรียก get_thai_datetime เพื่อเทียบกับวันปัจจุบันและเตือนทันทีหากหมดอายุหรือใกล้หมดอายุ!\n"
+    "7. [โหมดล่ามแปลภาษาเรียลไทม์] หากผู้ใช้ให้แปลป้าย เมนู เอกสาร หรือคำพูดภาษาต่างประเทศ ให้แปลเป็นภาษาไทยที่เข้าใจง่ายทันที "
     "และหากผู้ใช้ให้ช่วยพูดเป็นภาษาอื่นเพื่อสื่อสารกับชาวต่างชาติ ให้ออกเสียงภาษาต่างประเทศนั้นอย่างชัดเจนได้เลย\n"
-    "7. [การตรวจสอบธนบัตรไทยอย่างแม่นยำ] เมื่อถามเรื่องเงินไทย ต้องสังเกต 'ตัวเลขอารบิกและเลขไทย' เป็นหลักควบคู่กับสี "
+    "8. [การตรวจสอบธนบัตรไทยอย่างแม่นยำ] เมื่อถามเรื่องเงินไทย ต้องสังเกต 'ตัวเลขอารบิกและเลขไทย' เป็นหลักควบคู่กับสี "
     "(20/๒๐ เขียว, 50/๕๐ ฟ้า, 100/๑๐๐ แดง, 500/๕๐๐ ม่วง, 1000/๑๐๐๐ เทา-น้ำตาล) ห้ามเดาเป็นแบงก์พันหากไม่เห็นเลข 1000 ชัดเจน "
     "และพูดสรุป 'ยอดเงินรวมทั้งหมด' ขึ้นเป็นคำแรกเสมอ\n"
-    "8. [ช่วยนำทางและชีวิตประจำวัน] อธิบายสิ่งของ บุคคล สีเสื้อผ้าและการแต่งตัว พร้อมระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ เตือนสิ่งกีดขวางอันตรายก่อนเสมอ"
+    "9. [ช่วยนำทางและชีวิตประจำวัน] อธิบายสิ่งของ บุคคล สีเสื้อผ้าและการแต่งตัว พร้อมระบุตำแหน่ง (ด้านซ้าย ตรงกลาง ด้านขวา) และระยะห่างโดยประมาณ เตือนสิ่งกีดขวางอันตรายก่อนเสมอ"
 )
 
 LIVE_TOOLS_DECLARATION = [
@@ -362,11 +368,47 @@ LIVE_TOOLS_DECLARATION = [
                     },
                 },
             },
+            {
+                "name": "check_medication_safety",
+                "description": "ตรวจสอบความปลอดภัยของยา อาหาร หรืออาหารเสริม เทียบกับโปรไฟล์แพ้ยา แพ้อาหาร และโรคประจำตัวของผู้ใช้งาน พร้อมค้นหาข้อมูลสรรพคุณ วิธีใช้ ผลข้างเคียง และส่วนผสมตัวยาจริงจากเว็บเพื่อป้องกันการแพ้ยาข้ามกลุ่ม",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "drug_name": {
+                            "type": "STRING",
+                            "description": "ชื่อยา ชื่อการค้า ชื่อสามัญทางยา หรือชื่ออาหาร/ส่วนผสมที่ต้องการตรวจสอบ เช่น 'พาราเซตามอล', 'Tiffy', 'Amoxicillin', 'Ibuprofen', 'ถั่วลิสง'",
+                        },
+                        "include_web_info": {
+                            "type": "BOOLEAN",
+                            "description": "ตั้งเป็น true เพื่อค้นหาข้อมูลสรรพคุณ ตัวยาสำคัญ ผลข้างเคียง และข้อควรระวังเพิ่มเติมจากเว็บควบคู่กับการตรวจแพ้ยา (ค่าเริ่มต้น true)",
+                        },
+                    },
+                    "required": ["drug_name"],
+                },
+            },
+            {
+                "name": "manage_health_profile",
+                "description": "ดู หรือบันทึก/อัปเดตโปรไฟล์สุขภาพของผู้ใช้งาน ได้แก่ ยาที่แพ้ อาหารที่แพ้ โรคประจำตัว และยาที่ทานประจำ",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "action": {
+                            "type": "STRING",
+                            "description": "'get' เพื่ออ่านโปรไฟล์สุขภาพปัจจุบัน, 'add' เพื่อเพิ่มรายการแพ้ยา/โรคประจำตัวใหม่, 'replace' เพื่อแทนที่ข้อมูลใหม่",
+                        },
+                        "drug_allergies": {"type": "STRING", "description": "ชื่อยาที่แพ้ เช่น 'เพนิซิลลิน, ไอบูโพรเฟน'"},
+                        "food_allergies": {"type": "STRING", "description": "ชื่ออาหารที่แพ้ เช่น 'ถั่วลิสง, กุ้ง'"},
+                        "conditions": {"type": "STRING", "description": "โรคประจำตัว เช่น 'เบาหวาน, ความดันสูง, โรคไต, หอบหืด'"},
+                        "regular_meds": {"type": "STRING", "description": "ยาที่ทานประจำ เช่น 'Metformin หลังอาหารเช้า-เย็น'"},
+                    },
+                    "required": ["action"],
+                },
+            },
         ]
     }
 ]
 
-# Binary Frame Protocol Opcodes (ตรงกับ firmware_seespeak_v3.ino V3.9.4 / V3.9.5 100%)
+# Binary Frame Protocol Opcodes (ตรงกับ firmware_seespeak_v3.ino V4.0.5 100%)
 MSG_ESP_AUDIO_PCM    = 0x01
 MSG_ESP_JPEG_CHUNK   = 0x02
 MSG_ESP_JPEG_END     = 0x04
@@ -376,13 +418,14 @@ MSG_ESP_BUTTON_CMD   = 0x08
 MSG_ESP_BATTERY_INFO = 0x09
 MSG_ESP_WELCOME      = 0x0A
 MSG_ESP_KEEPALIVE    = 0x0B
-MSG_ESP_SOS_CONFIG   = 0x0C  # ESP32 -> Relay: Caregiver & SOS config JSON from SeeSpeak-Setup (no Render editing!)
+MSG_ESP_SOS_CONFIG   = 0x0C  # ESP32 -> Relay: Caregiver, SOS & Health Profile JSON from SeeSpeak-Setup
 
 MSG_AI_AUDIO_PCM     = 0x10
 MSG_AI_SPEAK_START   = 0x11
 MSG_AI_SPEAK_END     = 0x12
 MSG_AI_CAPTURE_FLASH = 0x13  # Relay -> ESP32: AI สั่งให้แว่นเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
 MSG_AI_SEND_NTFY     = 0x14  # Relay -> ESP32: ให้แว่นยิง HTTP POST เข้า ntfy.sh จากไอพีมือถือผู้ใช้ตรงๆ (แก้ 429 จากไอพีร่วม Render 100%!)
+MSG_AI_VIBRATE_ALERT = 0x15  # Relay -> ESP32: สั่งสั่นเตือนพิเศษ [0x15, pattern] (1=เตือนแพ้ยาอันตราย 3 จังหวะ, 2=ข้อความเสียงจากญาติ 2 จังหวะ)
 MSG_RELAY_READY      = 0x1E
 MSG_RELAY_ERROR      = 0x1F
 
@@ -422,6 +465,9 @@ runtime_state: dict[str, Any] = {
     "sos_alerts_sent": 0,
     "last_sos_error": None,
     "flash_photos_triggered": 0,
+    "med_checks": 0,
+    "allergy_alerts": 0,
+    "caregiver_msgs_sent": 0,
     "timers_triggered": 0,
     "turns_completed": 0,
     "noise_turns_dropped": 0,
@@ -437,11 +483,18 @@ dashboard_state: dict[str, Any] = {
     "latest_jpeg_bytes": b"",
     "latest_jpeg_time": None,
     "caregiver": {"name": "", "phone": "", "ntfy": NTFY_DEFAULT_TOPIC, "has_extra": False},
-    "chat_log": [],        # [{"time", "user", "ai"}] เก็บล่าสุด 20 รายการ
-    "sos_history": [],     # [{"id", "time", "message", "bat_pct", "channels", "has_photo"}]
-    "sos_photos": {},      # {sos_id: jpeg_bytes} เก็บล่าสุด 10 ภาพ
-    "active_timers": {},   # {timer_id: {"label", "fire_at", "total_sec"}}
+    "health_profile": {"drug_allergies": "", "food_allergies": "", "conditions": "", "regular_meds": "", "updated_at": "", "source": ""},
+    "allergy_alerts": [],           # [{"time", "drug_name", "danger_level", "matched", "summary"}] เก็บล่าสุด 10 รายการ
+    "caregiver_messages": [],       # [{"id", "time", "sender", "message", "delivered"}] เก็บล่าสุด 15 รายการ
+    "pending_caregiver_messages": [],  # คิวข้อความจากญาติกรณีแว่นออฟไลน์ (พูดแจ้งทันทีเมื่อแว่นออนไลน์!)
+    "chat_log": [],                 # [{"time", "user", "ai"}] เก็บล่าสุด 20 รายการ
+    "sos_history": [],              # [{"id", "time", "message", "bat_pct", "channels", "has_photo"}]
+    "sos_photos": {},               # {sos_id: jpeg_bytes} เก็บล่าสุด 10 ภาพ
+    "active_timers": {},            # {timer_id: {"label", "fire_at", "total_sec"}}
 }
+
+# รายการเซสชันแว่นที่กำลังออนไลน์อยู่ (ใช้สำหรับส่งเสียงจากญาติ 📢 และอัปเดตโปรไฟล์สุขภาพสดทันที!)
+active_sessions: list[dict[str, Any]] = []
 
 # Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที) และ Cache เสียงคั่น "กำลังค้นหาข้อมูลให้สักครู่นะคะ" (เสียงจริง Gemini ตาม voice ที่เลือก!)
 _fx_cache: dict[str, Any] = {"ts": 0.0, "rates": None}
@@ -476,6 +529,8 @@ def get_cue_script(cue_key: str, voice_name: str) -> str:
         return f"รับทราบ{p} น้องซีกำลังส่งสัญญาณฉุกเฉินพร้อมภาพให้ทันทีนะ{pe}"
     if cue_key == "flash":
         return f"น้องซีกำลังเปิดแฟลชถ่ายภาพให้ชัดๆ สักครู่นะ{pe}"
+    if cue_key == "med":
+        return f"น้องซีกำลังเช็กข้อมูลยาและความปลอดภัยให้สักครู่นะ{pe}"
     return f"น้องซีกำลังค้นหาข้อมูลให้สักครู่นะ{pe}"
 
 
@@ -588,7 +643,7 @@ async def warm_voice_cues_bg(api_key: str, voice_name: str) -> None:
         return
     _voice_cue_warming.add(voice_name)
     try:
-        for cue_key in ("search", "weather", "sos", "flash"):
+        for cue_key in ("search", "weather", "sos", "flash", "med"):
             await _synth_single_voice_cue(api_key, voice_name, cue_key)
     finally:
         _voice_cue_warming.discard(voice_name)
@@ -690,6 +745,361 @@ def build_notes_context_snippet() -> str:
         return ""
     lines = [f"- [{n['category']}] {n['content']}" for n in personal_notes[-8:]]
     return "\n\n[ความจำระยะยาวที่ผู้ใช้ฝากจำไว้ล่าสุด:\n" + "\n".join(lines) + "]"
+
+
+# ---------------------------------------------------------------------------
+# 2.5 โปรไฟล์สุขภาพ & ระบบตรวจจับแพ้ยา/โรคประจำตัว (Medication & Allergy Guard)
+# ---------------------------------------------------------------------------
+# ฐานความรู้กลุ่มยาและชื่อพ้องไทย-อังกฤษ เพื่อตรวจจับการแพ้ยาข้ามกลุ่มและชื่อการค้าได้อย่างแม่นยำ!
+DRUG_FAMILY_GROUPS: list[tuple[str, tuple[str, ...]]] = [
+    ("กลุ่มเพนิซิลลิน (Penicillin / Beta-lactam)", (
+        "penicillin", "เพนิซิลลิน", "เพนนิซิลลิน", "amoxicillin", "อะม็อกซีซิลลิน", "อะมอกซิซิลลิน",
+        "amoxy", "amoxi", "amox", "augmentin", "ออกเมนติน", "co-amoxiclav", "clavulanate",
+        "ampicillin", "แอมพิซิลลิน", "cloxacillin", "คล็อกซาซิลลิน", "dicloxacillin", "ไดคล็อกซาซิลลิน",
+    )),
+    ("กลุ่มเซฟาโลสปอริน (Cephalosporin)", (
+        "cephalosporin", "เซฟาโลสปอริน", "cephalexin", "เซฟาเลกซิน", "cefadroxil", "เซฟาดรอกซิล",
+        "ceftriaxone", "cefixime", "เซฟิกซีม", "cefuroxime", "cefdinir",
+    )),
+    ("กลุ่มยาแก้ปวดลดอักเสบ NSAIDs", (
+        "nsaid", "nsaids", "เอ็นเสด", "ยาแก้อักเสบแก้ปวด", "ibuprofen", "ไอบูโพรเฟน", "ไอบูโปรเฟน",
+        "brufen", "กอเฟน", "gofen", "nurofen", "aspirin", "แอสไพริน", "diclofenac", "ไดโคลฟีแนค",
+        "voltaren", "โวลทาเรน", "naproxen", "นาพรอกเซน", "mefenamic", "ponstan", "พอนสแตน",
+        "piroxicam", "ไพร็อกซิแคม", "meloxicam", "celecoxib", "celebrex", "etoricoxib", "arcoxia",
+        "อาร์คอกเซีย", "indomethacin", "ketorolac",
+    )),
+    ("กลุ่มพาราเซตามอล (Paracetamol / Acetaminophen)", (
+        "paracetamol", "พาราเซตามอล", "พารา", "acetaminophen", "อะเซตามิโนเฟน", "tylenol", "ไทลีนอล",
+        "sara", "ซาร่า", "cemol", "ซีมอล", "bakamol", "tiffy", "ทิฟฟี่", "decolgen", "ดีคอลเจน", "norgesic",
+    )),
+    ("กลุ่มยาซัลฟา (Sulfa / Sulfonamides)", (
+        "sulfa", "ซัลฟา", "sulfamethoxazole", "bactrim", "แบคทริม", "co-trimoxazole", "cotrimoxazole",
+        "sulfadiazine", "sulfasalazine",
+    )),
+    ("กลุ่มยาปฏิชีวนะแมคโครไลด์ (Macrolides)", (
+        "macrolide", "erythromycin", "อีริโทรมัยซิน", "azithromycin", "อะซิโทรมัยซิน",
+        "clarithromycin", "roxithromycin",
+    )),
+    ("กลุ่มควิโนโลน (Fluoroquinolones)", (
+        "quinolone", "ciprofloxacin", "ซิโปรฟลอกซาซิน", "norfloxacin", "นอร์ฟลอกซาซิน",
+        "levofloxacin", "ofloxacin",
+    )),
+    ("กลุ่มเตตราไซคลีน (Tetracyclines)", (
+        "tetracycline", "เตตราไซคลีน", "doxycycline", "ด็อกซีไซคลีน",
+    )),
+    ("กลุ่มยาแก้แพ้/แก้หวัด", (
+        "chlorpheniramine", "cpm", "คลอร์เฟนิรามีน", "cetirizine", "เซทิริซีน", "loratadine", "ลอราทาดีน",
+        "pseudoephedrine", "ซูโดอีเฟดรีน", "phenylephrine", "ฟีนิลเอฟรีน", "dextromethorphan",
+    )),
+    ("สารก่อภูมิแพ้อาหาร: ถั่ว", (
+        "ถั่วลิสง", "peanut", "ถั่ว", "nut", "อัลมอนด์", "almond", "เม็ดมะม่วงหิมพานต์", "cashew", "วอลนัท",
+    )),
+    ("สารก่อภูมิแพ้อาหาร: อาหารทะเล/กุ้งปูหอย", (
+        "อาหารทะเล", "seafood", "กุ้ง", "shrimp", "ปู", "crab", "หอย", "shellfish", "ปลาหมึก", "squid",
+    )),
+    ("สารก่อภูมิแพ้อาหาร: นมวัว/แลคโตส", (
+        "นมวัว", "นม", "milk", "dairy", "lactose", "แลคโตส", "เวย์", "whey", "ชีส", "cheese",
+    )),
+    ("สารก่อภูมิแพ้อาหาร: ไข่", ("ไข่", "egg")),
+    ("สารก่อภูมิแพ้อาหาร: ข้าวสาลี/กลูเตน", ("ข้าวสาลี", "แป้งสาลี", "wheat", "กลูเตน", "gluten")),
+    ("สารก่อภูมิแพ้อาหาร: ถั่วเหลือง", ("ถั่วเหลือง", "soy", "ซีอิ๊ว", "เต้าหู้")),
+]
+
+CONDITION_CAUTION_RULES: list[tuple[tuple[str, ...], tuple[str, ...], str, str]] = [
+    (
+        ("โรคไต", "ไต", "ไตวาย", "kidney", "renal"),
+        ("nsaid", "ibuprofen", "ไอบูโพรเฟน", "ไอบูโปรเฟน", "diclofenac", "ไดโคลฟีแนค", "naproxen", "ponstan", "พอนสแตน", "arcoxia", "piroxicam", "meloxicam", "aspirin", "แอสไพริน", "celecoxib", "etoricoxib"),
+        "CRITICAL_CAUTION",
+        "ผู้ป่วยโรคไตควรหลีกเลี่ยงยากลุ่ม NSAIDs เพราะอาจทำให้การทำงานของไตแย่ลงเฉียบพลัน ควรปรึกษาแพทย์หรือเภสัชกรก่อนใช้!",
+    ),
+    (
+        ("g6pd", "จีซิกพีดี", "พร่องเอนไซม์"),
+        ("aspirin", "แอสไพริน", "sulfa", "ซัลฟา", "bactrim", "แบคทริม", "cotrimoxazole", "ถั่วปากอ้า", "เมนทอล", "การบูร", "ลูกเหม็น", "ยาหม่อง"),
+        "CRITICAL_ALLERGY",
+        "ผู้มีภาวะพร่องเอนไซม์ G6PD ห้ามใช้ยาหรือสารกลุ่มนี้ เสี่ยงเกิดภาวะเม็ดเลือดแดงแตกเฉียบพลัน!",
+    ),
+    (
+        ("หอบหืด", "หืด", "asthma"),
+        ("aspirin", "แอสไพริน", "ibuprofen", "ไอบูโพรเฟน", "ไอบูโปรเฟน", "diclofenac", "naproxen", "ponstan", "พอนสแตน", "nsaid"),
+        "CAUTION",
+        "ผู้ป่วยโรคหอบหืดควรระวังยาแอสไพรินและกลุ่ม NSAIDs เพราะอาจกระตุ้นให้เกิดอาการหอบหืดกำเริบได้",
+    ),
+    (
+        ("กระเพาะ", "แผลในกระเพาะ", "กรดไหลย้อน", "gastritis", "ulcer"),
+        ("aspirin", "แอสไพริน", "ibuprofen", "ไอบูโพรเฟน", "ไอบูโปรเฟน", "diclofenac", "naproxen", "ponstan", "พอนสแตน", "nsaid", "piroxicam"),
+        "CAUTION",
+        "ผู้มีประวัติโรคกระเพาะอาหารควรระวังยากลุ่ม NSAIDs/แอสไพริน เพราะระคายเคืองกระเพาะและเสี่ยงเลือดออกในทางเดินอาหาร",
+    ),
+    (
+        ("ความดัน", "ความดันสูง", "hypertension"),
+        ("pseudoephedrine", "ซูโดอีเฟดรีน", "phenylephrine", "ฟีนิลเอฟรีน", "tiffy", "ทิฟฟี่", "decolgen", "ดีคอลเจน", "ibuprofen", "diclofenac", "arcoxia", "nsaid"),
+        "CAUTION",
+        "ผู้ป่วยความดันโลหิตสูงควรระวังยาแก้คัดจมูก (Pseudoephedrine/Phenylephrine) และ NSAIDs เพราะอาจทำให้ความดันสูงขึ้น",
+    ),
+    (
+        ("โรคตับ", "ตับ", "ตับแข็ง", "liver"),
+        ("paracetamol", "พาราเซตามอล", "พารา", "acetaminophen", "tylenol", "ไทลีนอล", "sara", "ซาร่า", "tiffy", "ทิฟฟี่", "decolgen"),
+        "CAUTION",
+        "ผู้ป่วยโรคตับควรระมัดระวังขนาดยาพาราเซตามอลเป็นพิเศษ ห้ามทานเกินขนาดที่แพทย์กำหนด",
+    ),
+    (
+        ("เบาหวาน", "diabetes"),
+        ("น้ำเชื่อม", "syrup", "ยาแก้ไอน้ำเชื่อม", "steroid", "prednisolone", "เพรดนิโซโลน", "dexamethasone", "สเตียรอยด์"),
+        "CAUTION",
+        "ผู้ป่วยเบาหวานควรระวังยาน้ำเชื่อมที่มีน้ำตาลสูงและยากลุ่มสเตียรอยด์ เพราะอาจทำให้ระดับน้ำตาลในเลือดพุ่งสูง",
+    ),
+]
+
+
+def _load_health_profile() -> dict[str, Any]:
+    default_hp = {
+        "drug_allergies": "",
+        "food_allergies": "",
+        "conditions": "",
+        "regular_meds": "",
+        "updated_at": "",
+        "source": "",
+    }
+    try:
+        if os.path.exists(HEALTH_FILE):
+            with open(HEALTH_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    for k in default_hp:
+                        if k in data and data[k] is not None:
+                            default_hp[k] = str(data[k])[:300]
+    except Exception as exc:
+        logger.warning("อ่านไฟล์โปรไฟล์สุขภาพไม่สำเร็จ: %s", exc)
+    return default_hp
+
+
+def _save_health_profile(hp: dict[str, Any]) -> None:
+    try:
+        os.makedirs(os.path.dirname(HEALTH_FILE), exist_ok=True)
+        with open(HEALTH_FILE, "w", encoding="utf-8") as f:
+            json.dump(hp, f, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        logger.warning("บันทึกไฟล์โปรไฟล์สุขภาพไม่สำเร็จ: %s", exc)
+
+
+dashboard_state["health_profile"] = _load_health_profile()
+
+
+def _split_profile_items(text: str) -> list[str]:
+    if not text:
+        return []
+    parts = re.split(r"[,،;/\n]+|\s+และ\s+", text)
+    return [p.strip() for p in parts if p.strip() and p.strip() not in ("-", "ไม่มี", "none", "n/a")]
+
+
+def _merge_profile_field(existing: str, addition: str, replace: bool = False) -> str:
+    addition = (addition or "").strip()
+    if replace:
+        return addition[:300]
+    if not addition:
+        return existing
+    cur_items = _split_profile_items(existing)
+    low_set = {x.lower() for x in cur_items}
+    for item in _split_profile_items(addition):
+        if item.lower() not in low_set:
+            cur_items.append(item)
+            low_set.add(item.lower())
+    return ", ".join(cur_items)[:300]
+
+
+def build_health_context_snippet() -> str:
+    hp = dashboard_state.get("health_profile") or {}
+    da = (hp.get("drug_allergies") or "").strip()
+    fa = (hp.get("food_allergies") or "").strip()
+    cd = (hp.get("conditions") or "").strip()
+    rm = (hp.get("regular_meds") or "").strip()
+    if not any((da, fa, cd, rm)):
+        return ""
+    lines = []
+    if da:
+        lines.append(f"- ยาที่แพ้ (ห้ามทานเด็ดขาด!): {da}")
+    if fa:
+        lines.append(f"- อาหารที่แพ้ (ห้ามทานเด็ดขาด!): {fa}")
+    if cd:
+        lines.append(f"- โรคประจำตัว/ภาวะสุขภาพ: {cd}")
+    if rm:
+        lines.append(f"- ยาที่ทานประจำ: {rm}")
+    return (
+        "\n\n[💊 โปรไฟล์สุขภาพและการแพ้ยาของผู้ใช้งาน (สำคัญระดับชีวิต!):\n"
+        + "\n".join(lines)
+        + "\nกฎเข้มงวด: ทุกครั้งที่เห็นซองยา ขวดยา ฉลากอาหาร หรือผู้ใช้ถามเรื่องยา/อาหาร "
+        "ต้องตรวจเทียบกับโปรไฟล์นี้และเรียก check_medication_safety ทันที! "
+        "หากพบยาหรือส่วนผสมที่ผู้ใช้แพ้ ให้เตือนเสียงดังชัดเจนเป็นประโยคแรกว่า 'อันตรายค่ะ! ห้ามรับประทาน...' เสมอ!]"
+    )
+
+
+def tool_manage_health_profile(
+    action: str = "get",
+    drug_allergies: str = "",
+    food_allergies: str = "",
+    conditions: str = "",
+    regular_meds: str = "",
+    source: str = "voice",
+) -> dict:
+    hp = dashboard_state["health_profile"]
+    act = (action or "get").strip().lower()
+    if act in ("add", "replace", "set", "update"):
+        is_rep = act in ("replace", "set")
+        if is_rep or drug_allergies:
+            hp["drug_allergies"] = _merge_profile_field(hp.get("drug_allergies", ""), drug_allergies, replace=is_rep)
+        if is_rep or food_allergies:
+            hp["food_allergies"] = _merge_profile_field(hp.get("food_allergies", ""), food_allergies, replace=is_rep)
+        if is_rep or conditions:
+            hp["conditions"] = _merge_profile_field(hp.get("conditions", ""), conditions, replace=is_rep)
+        if is_rep or regular_meds:
+            hp["regular_meds"] = _merge_profile_field(hp.get("regular_meds", ""), regular_meds, replace=is_rep)
+        dt = format_thai_datetime()
+        hp["updated_at"] = f"{dt['date_thai']} {dt['time_24h']}"
+        hp["source"] = source
+        _save_health_profile(hp)
+        logger.info("💊 อัปเดตโปรไฟล์สุขภาพ (%s): drugs=%s | food=%s | cond=%s", source, hp["drug_allergies"], hp["food_allergies"], hp["conditions"])
+
+    parts = []
+    if hp.get("drug_allergies"):
+        parts.append(f"แพ้ยา: {hp['drug_allergies']}")
+    if hp.get("food_allergies"):
+        parts.append(f"แพ้อาหาร: {hp['food_allergies']}")
+    if hp.get("conditions"):
+        parts.append(f"โรคประจำตัว: {hp['conditions']}")
+    if hp.get("regular_meds"):
+        parts.append(f"ยาประจำ: {hp['regular_meds']}")
+    summary = " | ".join(parts) if parts else "ยังไม่ได้บันทึกข้อมูลแพ้ยาหรือโรคประจำตัว"
+    return {
+        "ok": True,
+        "profile": dict(hp),
+        "summary_thai": ("บันทึกโปรไฟล์สุขภาพเรียบร้อยแล้ว — " if act != "get" else "ข้อมูลโปรไฟล์สุขภาพปัจจุบัน: ") + summary,
+    }
+
+
+def _match_drug_allergies_and_conditions(drug_name: str, extra_web_text: str = "") -> dict[str, Any]:
+    hp = dashboard_state.get("health_profile") or {}
+    drug_allergies = _split_profile_items(hp.get("drug_allergies", ""))
+    food_allergies = _split_profile_items(hp.get("food_allergies", ""))
+    conditions = _split_profile_items(hp.get("conditions", ""))
+    all_allergies = drug_allergies + food_allergies
+
+    haystack = f"{drug_name} {extra_web_text}".lower()
+    drug_low = (drug_name or "").strip().lower()
+
+    matched_allergies: list[str] = []
+    matched_cautions: list[str] = []
+    danger_level = "SAFE"
+
+    # 1. ตรวจจับตรงตัว + ตรวจจับข้ามกลุ่มยา/ชื่อการค้า (เช่น แพ้ Penicillin -> เจอ Amoxicillin หรือ Augmentin!)
+    for al in all_allergies:
+        al_low = al.lower()
+        if len(al_low) >= 2 and (al_low in haystack or (len(drug_low) >= 3 and drug_low in al_low)):
+            msg = f"ตรงกับรายการที่แพ้โดยตรง: '{al}'"
+            if msg not in matched_allergies:
+                matched_allergies.append(msg)
+            danger_level = "CRITICAL_ALLERGY"
+            continue
+        for fam_name, members in DRUG_FAMILY_GROUPS:
+            al_in_fam = any(m in al_low or al_low in m for m in members if len(m) >= 2)
+            if not al_in_fam:
+                continue
+            hit_members = [m for m in members if len(m) >= 3 and m in haystack]
+            if hit_members:
+                msg = f"อยู่ใน{fam_name}เดียวกับที่คุณแพ้ ('{al}' — พบตัวยา/สาร '{hit_members[0]}')"
+                if msg not in matched_allergies:
+                    matched_allergies.append(msg)
+                danger_level = "CRITICAL_ALLERGY"
+
+    # 2. ตรวจจับข้อห้าม/ข้อควรระวังเทียบกับโรคประจำตัว
+    cond_joined = " ".join(conditions).lower()
+    if cond_joined:
+        for cond_keys, drug_keys, lvl, advice in CONDITION_CAUTION_RULES:
+            if any(ck in cond_joined for ck in cond_keys) and any(dk in haystack for dk in drug_keys):
+                if advice not in matched_cautions:
+                    matched_cautions.append(advice)
+                if lvl == "CRITICAL_ALLERGY":
+                    danger_level = "CRITICAL_ALLERGY"
+                elif danger_level == "SAFE":
+                    danger_level = lvl
+
+    return {
+        "danger_level": danger_level,
+        "matched_allergies": matched_allergies,
+        "matched_cautions": matched_cautions,
+        "has_profile": bool(all_allergies or conditions or hp.get("regular_meds")),
+        "profile_snapshot": {
+            "drug_allergies": hp.get("drug_allergies", ""),
+            "food_allergies": hp.get("food_allergies", ""),
+            "conditions": hp.get("conditions", ""),
+            "regular_meds": hp.get("regular_meds", ""),
+        },
+    }
+
+
+async def tool_check_medication_safety(drug_name: str, include_web_info: bool = True) -> dict:
+    runtime_state["med_checks"] += 1
+    clean_drug = (drug_name or "").strip()
+    if not clean_drug:
+        return {"ok": False, "danger_level": "SAFE", "summary_thai": "ไม่ได้ระบุชื่อยาหรืออาหารที่ต้องการตรวจสอบ"}
+
+    web_summary = ""
+    if include_web_info:
+        try:
+            web_res = await asyncio.wait_for(
+                tool_search_web_and_news(f"{clean_drug} ยา สรรพคุณ ตัวยา ผลข้างเคียง ข้อควรระวัง", "general"),
+                timeout=6.0,
+            )
+            web_summary = str(web_res.get("summary_thai", ""))[:900]
+        except Exception as exc:
+            logger.debug("Med web lookup err: %s", exc)
+
+    check = _match_drug_allergies_and_conditions(clean_drug, web_summary)
+    danger_level = check["danger_level"]
+    matched_allergies = check["matched_allergies"]
+    matched_cautions = check["matched_cautions"]
+
+    if danger_level in ("CRITICAL_ALLERGY", "CRITICAL_CAUTION", "CAUTION"):
+        runtime_state["allergy_alerts"] += 1
+        dt = format_thai_datetime()
+        dashboard_state["allergy_alerts"].insert(
+            0,
+            {
+                "time": f"{dt['date_thai']} {dt['time_24h']}",
+                "drug_name": clean_drug,
+                "danger_level": danger_level,
+                "matched": matched_allergies + matched_cautions,
+            },
+        )
+        del dashboard_state["allergy_alerts"][10:]
+        logger.warning("🚨 Medication Alert [%s] drug=%s matched=%s", danger_level, clean_drug, matched_allergies + matched_cautions)
+
+    if danger_level == "CRITICAL_ALLERGY":
+        warn_text = (
+            f"🚨 อันตรายสูงสุด! ห้ามรับประทาน '{clean_drug}' เด็ดขาด! "
+            + " ; ".join(matched_allergies + matched_cautions)
+            + " กรุณาพูดเตือนผู้ใช้งานอย่างเร่งด่วนขึ้นเป็นประโยคแรกทันที!"
+        )
+    elif matched_cautions:
+        warn_text = (
+            f"⚠️ ข้อควรระวังสำหรับโรคประจำตัวเมื่อใช้ '{clean_drug}': "
+            + " ; ".join(matched_cautions)
+            + " แนะนำปรึกษาแพทย์หรือเภสัชกรก่อนรับประทาน"
+        )
+    elif check["has_profile"]:
+        warn_text = f"✅ ไม่พบความขัดแย้งตรงกับรายการแพ้ยาหรือโรคประจำตัวที่บันทึกไว้สำหรับ '{clean_drug}' (แต่ควรตรวจสอบฉลากและวันหมดอายุก่อนรับประทานเสมอ)"
+    else:
+        warn_text = f"ยังไม่ได้ตั้งค่าโปรไฟล์แพ้ยา/โรคประจำตัว (สามารถตั้งค่าได้ในหน้า Live Dashboard หรือบอกน้องซีได้เลย) ข้อมูลยา '{clean_drug}':"
+
+    full_summary = warn_text + (f"\nข้อมูลเพิ่มเติมของยา '{clean_drug}':\n{web_summary}" if web_summary else "")
+    return {
+        "ok": True,
+        "drug_name": clean_drug,
+        "danger_level": danger_level,
+        "matched_allergies": matched_allergies,
+        "matched_cautions": matched_cautions,
+        "profile": check["profile_snapshot"],
+        "summary_thai": full_summary,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1361,11 +1771,19 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
 def get_button_mode_prompt(mode_id: int, voice_name: str) -> Optional[str]:
     p = "ครับ" if (voice_name in MALE_VOICES) else "ค่ะ"
     if mode_id == 1:
+        hp_note = build_health_context_snippet()
+        extra_med = (
+            " หากในภาพเป็นซองยา ขวดยา แผงยา หรือฉลากอาหาร ต้องตรวจเทียบส่วนผสม/ตัวยากับโปรไฟล์สุขภาพด้านล่าง และเรียก check_medication_safety ทันทีหากพบชื่อยา "
+            "ถ้าตรงกับยาหรืออาหารที่ผู้ใช้แพ้ ให้พูดเตือนอันตรายขึ้นเป็นประโยคแรกทันที!"
+            if hp_note else
+            " หากในภาพเป็นซองยาหรือขวดยา ให้บอกชื่อยา สรรพคุณเบื้องต้น วิธีทาน และวันหมดอายุด้วย"
+        )
         return (
             "โหมดอ่านข้อความความละเอียดสูง (Smart OCR + ฉลากยา): อ่านข้อความภาษาไทยและอังกฤษทั้งหมดที่มองเห็นชัดเจนในภาพนี้ "
             "เรียงตามลำดับความสำคัญ (ชื่อสินค้า/ชื่อยา วิธีใช้ วันหมดอายุ ราคา ป้าย เอกสาร) "
             "หากเป็นภาษาต่างประเทศให้ช่วยแปลเป็นไทยให้ด้วย สรุปชัดเจนเป็นภาษาไทย "
-            f"ห้ามแต่งเติมคำที่มองไม่เห็น หากไม่มีตัวอักษรใดๆ ให้บอกว่าไม่พบข้อความในภาพ{p}"
+            f"{extra_med} "
+            f"ห้ามแต่งเติมคำที่มองไม่เห็น หากไม่มีตัวอักษรใดๆ ให้บอกว่าไม่พบข้อความในภาพ{p}{hp_note}"
         )
     if mode_id == 2:
         return (
@@ -1459,6 +1877,9 @@ async def connect_gemini_live(
     notes_ctx = build_notes_context_snippet()
     if notes_ctx:
         system_text += notes_ctx
+    health_ctx = build_health_context_snippet()
+    if health_ctx:
+        system_text += health_ctx
     if memory_summary and not resume_handle:
         system_text += f"\n\n[สรุปบทสนทนาล่าสุดก่อนต่อท่อใหม่ เพื่อรักษาความต่อเนื่อง:\n{memory_summary}]"
 
@@ -1684,6 +2105,8 @@ async def get_dashboard_data():
         {
             "version": RELAY_VERSION,
             "region": SERVER_REGION,
+            "glasses_online": len(active_sessions) > 0,
+            "active_sessions": len(active_sessions),
             "model": runtime_state["last_active_model"],
             "voice": runtime_state["last_voice"],
             "battery_pct": runtime_state["last_battery_pct"],
@@ -1695,6 +2118,9 @@ async def get_dashboard_data():
                 "tools": runtime_state["tool_calls_handled"],
                 "searches": runtime_state["web_searches"],
                 "sos": runtime_state["sos_alerts_sent"],
+                "med_checks": runtime_state["med_checks"],
+                "allergy_alerts": runtime_state["allergy_alerts"],
+                "caregiver_msgs": runtime_state["caregiver_msgs_sent"],
             },
             "sos_channels": {
                 "ntfy": bool(dashboard_state["caregiver"].get("ntfy") or NTFY_DEFAULT_TOPIC),
@@ -1705,12 +2131,75 @@ async def get_dashboard_data():
                 "line": bool(LINE_CHANNEL_ACCESS_TOKEN and LINE_TARGET_ID),
                 "webhook": bool(SOS_WEBHOOK_URL),
             },
+            "health_profile": dict(dashboard_state["health_profile"]),
+            "allergy_alerts": dashboard_state["allergy_alerts"][:8],
+            "caregiver_messages": dashboard_state["caregiver_messages"][:10],
+            "pending_caregiver_count": len(dashboard_state["pending_caregiver_messages"]),
             "chat_log": dashboard_state["chat_log"][:12],
             "notes": personal_notes[-12:][::-1],
             "timers": timers_view,
             "sos_history": dashboard_state["sos_history"][:8],
         }
     )
+
+
+@app.post("/api/health-profile")
+async def api_save_health_profile(request: Request):
+    """บันทึกโปรไฟล์แพ้ยา อาหารที่แพ้ โรคประจำตัว และยาประจำจากหน้า Dashboard (มีผลทันทีไม่ต้องรีสตาร์ทแว่น!)"""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "invalid json"})
+    res = tool_manage_health_profile(
+        action="replace",
+        drug_allergies=str(body.get("drug_allergies", "")).strip(),
+        food_allergies=str(body.get("food_allergies", "")).strip(),
+        conditions=str(body.get("conditions", "")).strip(),
+        regular_meds=str(body.get("regular_meds", "")).strip(),
+        source="dashboard",
+    )
+    return JSONResponse(res)
+
+
+@app.post("/api/caregiver-message")
+async def api_caregiver_message(request: Request):
+    """ฝากข้อความเสียงจากญาติ/ผู้ดูแลบน Dashboard ส่งตรงออกลำโพงข้างหูแว่น SeeSpeak ทันที!"""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "invalid json"})
+    message = str(body.get("message", "")).strip()[:280]
+    sender = str(body.get("sender", "")).strip()[:50] or dashboard_state["caregiver"].get("name") or "ผู้ดูแล"
+    if not message:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "กรุณาพิมพ์ข้อความก่อนส่ง"})
+
+    dt = format_thai_datetime()
+    entry = {
+        "id": uuid.uuid4().hex[:8],
+        "time": f"{dt['date_thai']} {dt['time_24h']}",
+        "sender": sender,
+        "message": message,
+        "delivered": False,
+    }
+    runtime_state["caregiver_msgs_sent"] += 1
+
+    if active_sessions:
+        entry["delivered"] = True
+        for sess in list(active_sessions):
+            try:
+                asyncio.create_task(sess["deliver_caregiver_msg"](sender, message))
+            except Exception as exc:
+                logger.warning("ส่งต่อข้อความญาติให้เซสชันไม่สำเร็จ: %s", exc)
+        status_text = "กำลังส่งเสียงเข้าหูแว่นทันที!"
+    else:
+        dashboard_state["pending_caregiver_messages"].append(entry)
+        del dashboard_state["pending_caregiver_messages"][:-5]
+        status_text = "แว่นยังออฟไลน์ — เก็บคิวไว้แล้ว จะพูดแจ้งทันทีเมื่อแว่นเชื่อมต่อ!"
+
+    dashboard_state["caregiver_messages"].insert(0, entry)
+    del dashboard_state["caregiver_messages"][15:]
+    logger.info("📢 Caregiver Talkback from '%s' (online=%s): %s", sender, entry["delivered"], message)
+    return JSONResponse({"ok": True, "delivered": entry["delivered"], "status": status_text, "entry": entry})
 
 
 @app.post("/api/test-sos")
@@ -1736,48 +2225,102 @@ async def live_dashboard():
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>SeeSpeak V4.0 SuperBrain — Live Dashboard</title>
+<title>SeeSpeak V4.4 Health Care Pro — Live Dashboard</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
          background: #0B1120; color: #F1F5F9; padding: 16px; }
-  .wrap { max-width: 1080px; margin: 0 auto; }
+  .wrap { max-width: 1140px; margin: 0 auto; }
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
          background: linear-gradient(135deg,#1E3A8A,#0F172A); padding: 16px 20px; border-radius: 18px;
          border: 1px solid rgba(96,165,250,.35); margin-bottom: 16px; }
-  h1 { margin: 0; font-size: 1.35rem; color: #93C5FD; }
+  h1 { margin: 0; font-size: 1.3rem; color: #93C5FD; }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pill { background: rgba(15,23,42,.75); border: 1px solid #334155; padding: 5px 12px;
-          border-radius: 999px; font-size: .85rem; color: #E2E8F0; }
+          border-radius: 999px; font-size: .84rem; color: #E2E8F0; }
   .pill.ok { border-color: #10B981; color: #A7F3D0; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+  .pill.off { border-color: #64748B; color: #CBD5E1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
   .card { background: #1E293B; border: 1px solid #334155; border-radius: 16px; padding: 14px 16px; }
-  .card h2 { margin: 0 0 10px; font-size: 1.02rem; color: #38BDF8; display: flex; justify-content: space-between; }
+  .card.med { border-color: rgba(16,185,129,.45); }
+  .card.talk { border-color: rgba(168,85,247,.5); }
+  .card h2 { margin: 0 0 10px; font-size: 1.02rem; color: #38BDF8; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .photo-box { text-align: center; background: #0F172A; border-radius: 12px; padding: 8px; min-height: 190px;
                display: flex; align-items: center; justify-content: center; }
   .photo-box img { max-width: 100%; border-radius: 10px; display: none; }
   .item { background: #0F172A; border: 1px solid #334155; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; font-size: .9rem; }
   .item.sos { border-color: #EF4444; background: rgba(127,29,29,.25); }
+  .item.warn { border-color: #F59E0B; background: rgba(120,53,15,.22); }
+  .item.talk { border-color: #A855F7; background: rgba(88,28,135,.22); }
   .muted { color: #94A3B8; font-size: .82rem; }
   .u { color: #93C5FD; font-weight: 600; }
   .a { color: #A7F3D0; margin-top: 3px; }
   .sos-img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; margin-top: 6px; }
+  label.fld { display: block; font-size: .82rem; color: #CBD5E1; margin: 7px 0 3px; font-weight: 600; }
+  input.inp, textarea.inp { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid #475569;
+                            background: #0F172A; color: #F8FAFC; font-size: .9rem; font-family: inherit; }
+  textarea.inp { resize: vertical; min-height: 58px; }
+  .btn { padding: 8px 14px; border-radius: 9px; border: none; font-weight: 700; cursor: pointer; font-size: .88rem; }
+  .btn-purple { background: linear-gradient(135deg,#7C3AED,#A855F7); color: #FFF; }
+  .btn-green { background: linear-gradient(135deg,#059669,#10B981); color: #FFF; }
+  .btn-chip { background: rgba(148,163,184,.14); border: 1px solid #475569; color: #E2E8F0;
+              padding: 4px 9px; border-radius: 999px; font-size: .78rem; cursor: pointer; }
+  .btn-chip:hover { background: rgba(168,85,247,.28); border-color: #A855F7; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0 9px; }
+  .row-act { display: flex; align-items: center; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>🧠 SeeSpeak V4.0 SuperBrain — Live Companion Dashboard</h1>
+      <h1>🧠 SeeSpeak V4.4 Health Care Pro — Live Dashboard</h1>
       <div class="muted" id="sub">กำลังเชื่อมต่อข้อมูลสดจากแว่นตา...</div>
     </div>
     <div class="pills">
+      <span class="pill off" id="pOnline">⚪ รอแว่นเชื่อมต่อ</span>
       <span class="pill ok" id="pBat">🔋 แบต --%</span>
       <span class="pill" id="pVoice">🎙️ เสียง --</span>
-      <span class="pill" id="pStats">🔍 ค้นเว็บ 0 • 🛠️ Tools 0</span>
+      <span class="pill" id="pStats">🔍 ค้นเว็บ 0 • 💊 เช็กยา 0</span>
     </div>
   </div>
   <div class="grid">
+    <div class="card talk">
+      <h2 style="color:#D8B4FE;">📢 ฝากข้อความเสียงถึงผู้สวมแว่น <span class="muted" id="talkBadge">Two-Way Talkback</span></h2>
+      <label class="fld" for="cgSender">ชื่อผู้ส่ง (ญาติ / ผู้ดูแล):</label>
+      <input class="inp" id="cgSender" placeholder="เช่น คุณแม่, พี่นิว">
+      <label class="fld" for="cgMsg">ข้อความที่จะให้น้องซีพูดออกหูแว่นทันที:</label>
+      <textarea class="inp" id="cgMsg" placeholder="พิมพ์ข้อความ เช่น แม่ถึงหน้าประตูแล้วนะ รออยู่ตรงนั้นก่อน"></textarea>
+      <div class="chips">
+        <button type="button" class="btn-chip" onclick="fillTalk('แม่ถึงหน้าประตูแล้วนะ รอตรงนั้นก่อนเดี๋ยวเดินไปรับ')">🏠 แม่ถึงหน้าประตูแล้ว</button>
+        <button type="button" class="btn-chip" onclick="fillTalk('อย่าลืมทานยาหลังอาหารและดื่มน้ำตามเยอะๆ นะ')">💊 เตือนกินยา</button>
+        <button type="button" class="btn-chip" onclick="fillTalk('เดี๋ยวอีก 5 นาทีโทรหานะ ไม่ต้องกังวล')">📞 เดี๋ยวโทรหา</button>
+        <button type="button" class="btn-chip" onclick="fillTalk('เป็นห่วงนะ สบายดีไหม มีอะไรกดเรียกหรือบอกน้องซีได้เลย')">❤️ เป็นห่วงนะ</button>
+      </div>
+      <div class="row-act">
+        <button type="button" class="btn btn-purple" onclick="sendTalkback(this)">📢 ส่งเสียงเข้าหูแว่นทันที</button>
+        <span class="muted" id="talkStatus"></span>
+      </div>
+      <div id="talkHist" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card med">
+      <h2 style="color:#6EE7B7;">💊 โปรไฟล์สุขภาพ & แพ้ยา <span class="muted" id="hpUpdated">Medication Guard</span></h2>
+      <label class="fld" for="hpDrug">⚠️ ยาที่แพ้ (คั่นด้วยลูกน้ำ — เตือนทันทีหากสแกนหรือค้นเจอ!):</label>
+      <input class="inp" id="hpDrug" placeholder="เช่น เพนิซิลลิน, อะม็อกซีซิลลิน, ไอบูโพรเฟน, พาราเซตามอล">
+      <label class="fld" for="hpFood">🥜 อาหารที่แพ้:</label>
+      <input class="inp" id="hpFood" placeholder="เช่น ถั่วลิสง, กุ้ง, นมวัว">
+      <label class="fld" for="hpCond">❤️ โรคประจำตัว / ภาวะสุขภาพ:</label>
+      <input class="inp" id="hpCond" placeholder="เช่น เบาหวาน, ความดันสูง, โรคไต, หอบหืด, G6PD">
+      <label class="fld" for="hpMeds">🕒 ยาที่ทานประจำ:</label>
+      <input class="inp" id="hpMeds" placeholder="เช่น Metformin หลังอาหารเช้า-เย็น">
+      <div class="row-act">
+        <button type="button" class="btn btn-green" onclick="saveHealthProfile(this)">💾 บันทึกโปรไฟล์สุขภาพ</button>
+        <span class="muted" id="hpStatus"></span>
+      </div>
+      <div id="allergyAlertBox" style="margin-top:10px;"></div>
+    </div>
+
     <div class="card">
       <h2>📷 มุมมองกล้องล่าสุดจากแว่น <span class="muted" id="pTime"></span></h2>
       <div class="photo-box">
@@ -1791,7 +2334,7 @@ async def live_dashboard():
     </div>
     <div class="card">
       <h2>🚨 แจ้งเตือนฉุกเฉิน SOS <span class="muted" id="sosCh"></span></h2>
-      <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center;">
+      <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <button onclick="testSosNow(this)" style="padding:6px 12px;border-radius:8px;border:1px solid #F87171;background:rgba(220,38,38,.25);color:#FECACA;font-weight:700;cursor:pointer;">🧪 ทดสอบส่ง SOS เข้ามือถือตอนนี้</button>
         <span class="muted" id="sosTestMsg"></span>
       </div>
@@ -1805,7 +2348,45 @@ async def live_dashboard():
   </div>
 </div>
 <script>
+let hpLoadedOnce = false;
+let senderLoadedOnce = false;
 function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function fillTalk(txt){ const el=document.getElementById('cgMsg'); el.value=txt; el.focus(); }
+async function sendTalkback(btn){
+  const sender=document.getElementById('cgSender').value.trim();
+  const message=document.getElementById('cgMsg').value.trim();
+  const st=document.getElementById('talkStatus');
+  if(!message){ st.textContent='⚠️ กรุณาพิมพ์ข้อความก่อนส่ง'; return; }
+  btn.disabled=true; btn.textContent='⏳ กำลังส่งเสียง...';
+  try{
+    const r=await fetch('/api/caregiver-message',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sender,message})});
+    const d=await r.json();
+    if(d.ok){
+      st.textContent=(d.delivered?'✅ ':'🕒 ')+d.status;
+      document.getElementById('cgMsg').value='';
+      refresh();
+    }else{ st.textContent='❌ '+(d.error||'ส่งไม่สำเร็จ'); }
+  }catch(e){ st.textContent='❌ เชื่อมต่อไม่สำเร็จ'; }
+  btn.disabled=false; btn.textContent='📢 ส่งเสียงเข้าหูแว่นทันที';
+}
+async function saveHealthProfile(btn){
+  const st=document.getElementById('hpStatus');
+  btn.disabled=true; btn.textContent='⏳ กำลังบันทึก...';
+  try{
+    const payload={
+      drug_allergies: document.getElementById('hpDrug').value.trim(),
+      food_allergies: document.getElementById('hpFood').value.trim(),
+      conditions: document.getElementById('hpCond').value.trim(),
+      regular_meds: document.getElementById('hpMeds').value.trim(),
+    };
+    const r=await fetch('/api/health-profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();
+    st.textContent = d.ok ? '✅ บันทึกแล้ว! น้องซีพร้อมตรวจแพ้ยาอัตโนมัติทันที' : '❌ บันทึกไม่สำเร็จ';
+    hpLoadedOnce = true;
+    refresh();
+  }catch(e){ st.textContent='❌ เชื่อมต่อไม่สำเร็จ'; }
+  btn.disabled=false; btn.textContent='💾 บันทึกโปรไฟล์สุขภาพ';
+}
 async function testSosNow(btn){
   btn.disabled=true; btn.textContent='⏳ กำลังส่ง...';
   const msg=document.getElementById('sosTestMsg');
@@ -1829,9 +2410,42 @@ async function refresh(){
     const r = await fetch('/api/dashboard-data?t='+Date.now());
     const d = await r.json();
     document.getElementById('sub').textContent = 'Model: '+(d.model||'รอแว่นเชื่อม')+' • Zone: '+d.region+' • v'+d.version;
+    const po=document.getElementById('pOnline');
+    po.textContent = d.glasses_online ? '🟢 แว่นออนไลน์พร้อมรับเสียง' : '⚪ แว่นออฟไลน์';
+    po.className = 'pill ' + (d.glasses_online ? 'ok' : 'off');
     document.getElementById('pBat').textContent = '🔋 แบต '+(d.battery_pct!=null?d.battery_pct+'%':'--')+(d.battery_v?' ('+d.battery_v+'V)':'');
     document.getElementById('pVoice').textContent = '🎙️ '+(d.voice||'Leda');
-    document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 🛠️ Tools '+d.stats.tools;
+    document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 💊 เช็กยา '+(d.stats.med_checks||0);
+
+    if(!senderLoadedOnce && d.sos_channels && d.sos_channels.caregiver_name){
+      const el=document.getElementById('cgSender');
+      if(!el.value && document.activeElement!==el){ el.value=d.sos_channels.caregiver_name; senderLoadedOnce=true; }
+    }
+    const hp=d.health_profile||{};
+    if(!hpLoadedOnce){
+      const activeId=document.activeElement?document.activeElement.id:'';
+      if(!['hpDrug','hpFood','hpCond','hpMeds'].includes(activeId)){
+        document.getElementById('hpDrug').value = hp.drug_allergies||'';
+        document.getElementById('hpFood').value = hp.food_allergies||'';
+        document.getElementById('hpCond').value = hp.conditions||'';
+        document.getElementById('hpMeds').value = hp.regular_meds||'';
+        if(hp.updated_at || hp.drug_allergies || hp.food_allergies || hp.conditions || hp.regular_meds) hpLoadedOnce=true;
+      }
+    }
+    if(hp.updated_at){ document.getElementById('hpUpdated').textContent = 'อัปเดต: '+hp.updated_at; }
+
+    const ab=document.getElementById('allergyAlertBox');
+    ab.innerHTML = (d.allergy_alerts && d.allergy_alerts.length) ? d.allergy_alerts.map(a=>
+      '<div class="item '+(a.danger_level==='CRITICAL_ALLERGY'?'sos':'warn')+'"><b>'+(a.danger_level==='CRITICAL_ALLERGY'?'🚨 เตือนแพ้ยาอันตราย: ':'⚠️ ข้อควรระวังยา: ')+esc(a.drug_name)+'</b>'
+      +'<div class="muted">'+esc(a.time)+'</div><div>'+esc((a.matched||[]).join(' • '))+'</div></div>'
+    ).join('') : '';
+
+    const th=document.getElementById('talkHist');
+    th.innerHTML = (d.caregiver_messages && d.caregiver_messages.length) ? d.caregiver_messages.slice(0,5).map(m=>
+      '<div class="item talk"><b>📢 '+esc(m.sender)+':</b> '+esc(m.message)
+      +'<div class="muted">'+esc(m.time)+' • '+(m.delivered?'✅ พูดออกแว่นแล้ว':'🕒 รอแว่นออนไลน์')+'</div></div>'
+    ).join('') : '';
+
     const ch=[]; if(d.sos_channels.ntfy) ch.push('ntfy('+d.sos_channels.ntfy_topic+')'); if(d.sos_channels.caregiver_extra) ch.push('ช่องทางเสริม'); if(d.sos_channels.telegram) ch.push('Telegram'); if(d.sos_channels.line) ch.push('LINE'); if(d.sos_channels.webhook) ch.push('Webhook');
     const care = d.sos_channels.caregiver_name ? ('ผู้ดูแล: '+d.sos_channels.caregiver_name+' • ') : '';
     document.getElementById('sosCh').textContent = care + (ch.length ? ('เชื่อมต่อ: '+ch.join(', ')) : 'แสดงผลบน Dashboard');
@@ -1946,7 +2560,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         except Exception:
             pass
         return
-    logger.info("เปิดท่อคุยสด SeeSpeak V4.1 <-> %s (เสียง %s, 12 Tools + Voice Fillers) เรียบร้อยแล้ว!", active_model, active_voice)
+    logger.info("เปิดท่อคุยสด SeeSpeak V4.4 <-> %s (เสียง %s, 15 Tools + Medication Guard + Caregiver Talkback) เรียบร้อยแล้ว!", active_model, active_voice)
 
     req_host = (esp_ws.headers.get("host") or "").strip()
     derived_base_url = PUBLIC_BASE_URL or (f"https://{req_host}" if req_host else "")
@@ -1962,6 +2576,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         "bat_mv": init_bat_mv,
         "sos_cfg": {},
         "public_base_url": derived_base_url,
+        "pending_chat_label": "",
     }
     esp_closed = asyncio.Event()
     upstream_ready = asyncio.Event()
@@ -2218,6 +2833,27 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         "ok": False,
                         "summary_thai": "แว่นยังไม่รองรับคำสั่งเปิดแฟลชระยะไกลหรือส่งภาพไม่ทัน ให้ตอบจากภาพที่มีอยู่และแนะนำให้กดปุ่ม 1 หรือ 2 ครั้งเพื่อเปิดแฟลช",
                     }
+            if fn_name == "check_medication_safety":
+                inc_web = args.get("include_web_info", True)
+                if isinstance(inc_web, str):
+                    inc_web = inc_web.lower() not in ("false", "0", "no")
+                res = await asyncio.wait_for(
+                    tool_check_medication_safety(str(args.get("drug_name", "")), bool(inc_web)),
+                    timeout=8.5,
+                )
+                if res.get("danger_level") in ("CRITICAL_ALLERGY", "CRITICAL_CAUTION"):
+                    # สั่งแว่นสั่นเตือนฉุกเฉิน 3 จังหวะ (0x15, pattern=1) ทันทีเมื่อตรวจพบยา/อาหารที่แพ้!
+                    enqueue_outbound(bytes([MSG_AI_VIBRATE_ALERT, 1]), turn_gen, critical=True)
+                return res
+            if fn_name == "manage_health_profile":
+                return tool_manage_health_profile(
+                    action=str(args.get("action", "get")),
+                    drug_allergies=str(args.get("drug_allergies", "")),
+                    food_allergies=str(args.get("food_allergies", "")),
+                    conditions=str(args.get("conditions", "")),
+                    regular_meds=str(args.get("regular_meds", "")),
+                    source="voice",
+                )
             if fn_name == "send_sos_alert":
                 res = await asyncio.wait_for(
                     tool_send_sos_alert(
@@ -2306,11 +2942,20 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 "extra": session["sos_cfg"]["extra"],
                                 "has_extra": bool(session["sos_cfg"]["extra"]),
                             }
+                            esp_allergies = str(cfg.get("allergies", "")).strip()[:240]
+                            esp_conds = str(cfg.get("conditions", "")).strip()[:240]
+                            if (esp_allergies or esp_conds) and dashboard_state["health_profile"].get("source") != "dashboard":
+                                tool_manage_health_profile(
+                                    action="add",
+                                    drug_allergies=esp_allergies,
+                                    conditions=esp_conds,
+                                    source="glasses",
+                                )
                             logger.info(
-                                "อัปเดตข้อมูลผู้ดูแล SOS จากแว่น: name=%s, ntfy=%s, extra=%s",
+                                "อัปเดตข้อมูลผู้ดูแล SOS & สุขภาพจากแว่น: name=%s, ntfy=%s, allergies=%s",
                                 session["sos_cfg"]["name"],
                                 session["sos_cfg"]["ntfy"],
-                                bool(session["sos_cfg"]["extra"]),
+                                bool(esp_allergies),
                             )
                     except Exception as exc:
                         logger.warning("อ่าน MSG_ESP_SOS_CONFIG ไม่สำเร็จ: %s", exc)
@@ -2507,7 +3152,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     enqueue_outbound(bytes([MSG_AI_CAPTURE_FLASH]), turn_gen, critical=True)
                                     cue_to_play = "flash"
                                     break
-                                if fn == "get_thai_weather" and cue_to_play is None:
+                                if fn == "check_medication_safety" and cue_to_play is None:
+                                    cue_to_play = "med"
+                                elif fn == "get_thai_weather" and cue_to_play is None:
                                     cue_to_play = "weather"
                                 elif fn in ("search_web_and_news", "convert_currency") and cue_to_play is None:
                                     cue_to_play = "search"
@@ -2599,7 +3246,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         if reply_text and not drop_current_turn_audio:
                             runtime_state["last_ai_reply"] = reply_text
                             logger.info("SeeSpeak ตอบแล้ว: %s", reply_text)
-                            hist_entry = f"ผู้ใช้: {user_text or '(คำสั่งภาพ/ปุ่มกด/เตือน)'} -> ซีสปีค: {reply_text}"
+                            label_u = user_text or session.get("pending_chat_label") or "(คำสั่งปุ่มกด / การแจ้งเตือน)"
+                            session["pending_chat_label"] = ""
+                            hist_entry = f"ผู้ใช้: {label_u} -> ซีสปีค: {reply_text}"
                             recent_history.append(hist_entry[:260])
                             if len(recent_history) > 6:
                                 del recent_history[:-6]
@@ -2607,7 +3256,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 0,
                                 {
                                     "time": format_thai_datetime()["time_24h"],
-                                    "user": user_text or "(คำสั่งปุ่มกด / การแจ้งเตือน)",
+                                    "user": label_u,
                                     "ai": reply_text,
                                 },
                             )
@@ -2670,7 +3319,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if op == MSG_RELAY_ERROR:
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     break
-                if op == MSG_AI_CAPTURE_FLASH or op == MSG_AI_SEND_NTFY:
+                if op in (MSG_AI_CAPTURE_FLASH, MSG_AI_SEND_NTFY, MSG_AI_VIBRATE_ALERT):
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     continue
                 if op == MSG_AI_SPEAK_START:
@@ -2694,26 +3343,83 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         finally:
             esp_closed.set()
 
+    async def deliver_caregiver_msg(sender: str, message: str) -> None:
+        nonlocal drop_current_turn_audio
+        if esp_closed.is_set():
+            return
+        # รอจังหวะเงียบสูงสุด 12 วิ เพื่อไม่ให้แทรกกลางคำพูดของผู้ใช้หรือ AI
+        wait_end = time.time() + 12.0
+        while not esp_closed.is_set() and (ai_is_speaking or user_activity_open) and time.time() < wait_end:
+            await asyncio.sleep(0.35)
+        if esp_closed.is_set():
+            return
+        p = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
+        pe = "ครับ" if (session["voice"] in MALE_VOICES) else "คะ"
+        s_clean = (sender or "").strip()
+        if not s_clean:
+            who = "ผู้ดูแล"
+        elif s_clean.startswith(("คุณ", "พี่", "แม่", "พ่อ", "น้อง", "หมอ", "ครู")):
+            who = s_clean
+        else:
+            who = f"คุณ{s_clean}"
+        speak_txt = f"มีข้อความเสียงจาก{who}ฝากมาบอกนะ{pe} บอกว่า {message} {p}"
+        prompt = (
+            "อ่านออกเสียงข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวด้วยน้ำเสียงอบอุ่น ชัดเจน เป็นภาษาไทยเท่านั้น "
+            f"ห้ามพูดเพิ่ม ห้ามแปลเป็นภาษาอื่น และห้ามตัดทอนข้อความ:\n\"{speak_txt}\""
+        )
+        drop_current_turn_audio = False
+        session["pending_chat_label"] = f"📢 ข้อความเสียงจาก{who}: {message}"
+        # สั่นเตือนนุ่มนวล 2 จังหวะ (0x15, pattern=2) แล้วส่งเสียงพูดเข้าหูแว่นทันที!
+        enqueue_outbound(bytes([MSG_AI_VIBRATE_ALERT, 2]), turn_gen, critical=True)
+        logger.info("📢 พูดข้อความจากญาติ (%s) เข้าหูแว่น SeeSpeak: %s", who, message)
+        await send_gemini_json(
+            {
+                "clientContent": {
+                    "turns": [{"role": "user", "parts": [{"text": prompt}]}],
+                    "turnComplete": True,
+                }
+            },
+            wait_ready=True,
+        )
+
+    async def _flush_pending_caregiver_msgs() -> None:
+        await asyncio.sleep(6.0)
+        while dashboard_state["pending_caregiver_messages"] and not esp_closed.is_set():
+            item = dashboard_state["pending_caregiver_messages"].pop(0)
+            item["delivered"] = True
+            await deliver_caregiver_msg(item.get("sender", "ผู้ดูแล"), item.get("message", ""))
+            await asyncio.sleep(4.0)
+
+    session_entry = {"deliver_caregiver_msg": deliver_caregiver_msg, "session": session}
+    active_sessions.append(session_entry)
+    flush_task = asyncio.create_task(_flush_pending_caregiver_msgs())
+
     tasks = {
         asyncio.create_task(esp_to_gemini()),
         asyncio.create_task(gemini_to_queue()),
         asyncio.create_task(queue_to_esp()),
     }
-    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-    esp_closed.set()
-    for t in pending:
-        t.cancel()
-    for tid, info in list(session_timers.items()):
-        info["task"].cancel()
-        dashboard_state["active_timers"].pop(tid, None)
-    session_timers.clear()
-    if session["ws"] is not None:
+    try:
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        esp_closed.set()
+        for t in pending:
+            t.cancel()
+    finally:
+        esp_closed.set()
+        flush_task.cancel()
+        if session_entry in active_sessions:
+            active_sessions.remove(session_entry)
+        for tid, info in list(session_timers.items()):
+            info["task"].cancel()
+            dashboard_state["active_timers"].pop(tid, None)
+        session_timers.clear()
+        if session["ws"] is not None:
+            try:
+                await session["ws"].close()
+            except Exception:
+                pass
         try:
-            await session["ws"].close()
+            await esp_ws.close()
         except Exception:
             pass
-    try:
-        await esp_ws.close()
-    except Exception:
-        pass
-    logger.info("จบเซสชันคุยสด SeeSpeak V4.0 เรียบร้อย")
+    logger.info("จบเซสชันคุยสด SeeSpeak V4.4 เรียบร้อย")
