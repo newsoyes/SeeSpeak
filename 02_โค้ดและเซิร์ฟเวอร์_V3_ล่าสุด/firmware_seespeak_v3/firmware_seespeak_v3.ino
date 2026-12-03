@@ -2446,7 +2446,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.6 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.0.7 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2467,6 +2467,33 @@ void onLiveSessionReady() {
             bootWelcomeSent = false;
         }
     }
+}
+
+static bool    liveFragAudioActive = false;
+static bool    liveFragHasCarry    = false;
+static uint8_t liveFragCarryByte   = 0;
+
+static void pushLiveAudioFragmentBytes(const uint8_t* data, size_t len) {
+    if (len == 0 || liveIgnoreAudioUntilNew) return;
+    liveAiStreamOpen  = true;
+    liveAiSpeaking    = true;
+    lastLiveAudioRxMs = millis();
+    if (liveFragHasCarry) {
+        uint8_t pair[2] = { liveFragCarryByte, data[0] };
+        pushLiveAudioRing(pair, 2);
+        liveFragHasCarry = false;
+        data++;
+        len--;
+    }
+    size_t evenLen = len & ~((size_t)1);
+    if (evenLen > 0) {
+        pushLiveAudioRing(data, evenLen);
+    }
+    if (len & 1) {
+        liveFragCarryByte = data[evenLen];
+        liveFragHasCarry  = true;
+    }
+    lastActivityTime = millis();
 }
 
 void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
@@ -2493,6 +2520,8 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
             liveIgnoreAudioUntilNew  = false;
             liveUserSpeaking         = false;
             liveBargeHitCount        = 0;
+            liveFragAudioActive      = false;
+            liveFragHasCarry         = false;
             if (bootWelcomeSent && !liveBootGreeted) {
                 bootWelcomeSent = false; // หลุดก่อนเสียงต้อนรับจะเริ่ม -> ให้ลองพูดใหม่ตอนต่อติด!
             }
@@ -2577,6 +2606,8 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
         }
 
         case WStype_BIN:
+            liveFragAudioActive = false;
+            liveFragHasCarry    = false;
             if (length == 0) break;
             if (payload[0] == MSG_RELAY_READY) {
                 onLiveSessionReady();
@@ -2655,6 +2686,43 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 lastActivityTime = millis();
                 Serial.printf("[Live 2B] ได้รับคำสั่ง 0x15 สั่นเตือนพิเศษ (pattern=%u)\n", (unsigned)payload[1]);
             }
+            break;
+
+        case WStype_FRAGMENT_BIN_START:
+            // รองรับเฟรมเสียงแยกชิ้น (กรณี Proxy หั่นเฟรม >4KB) พร้อมคงแนว 16-bit PCM ไม่ให้เสียงเงียบหรือเพี้ยน!
+            liveFragAudioActive = false;
+            liveFragHasCarry    = false;
+            if (length > 1 && payload[0] == MSG_AI_AUDIO_PCM) {
+                liveFragAudioActive = true;
+                if (!liveIgnoreAudioUntilNew) {
+                    if (bootWelcomeSent && !liveBootGreeted) {
+                        liveBootGreeted        = true;
+                        bootWelcomeSent        = false;
+                        pendingGreetMode       = 0;
+                        liveBootConnectStartMs = 0;
+                    }
+                    if (pendingBtnMode != 0) {
+                        pendingBtnMode           = 0;
+                        pendingBtnFallbackPrompt = nullptr;
+                        pendingBtnSentMs         = 0;
+                    }
+                    pushLiveAudioFragmentBytes(payload + 1, length - 1);
+                }
+            }
+            break;
+
+        case WStype_FRAGMENT:
+            if (liveFragAudioActive && length > 0) {
+                pushLiveAudioFragmentBytes(payload, length);
+            }
+            break;
+
+        case WStype_FRAGMENT_FIN:
+            if (liveFragAudioActive && length > 0) {
+                pushLiveAudioFragmentBytes(payload, length);
+            }
+            liveFragAudioActive = false;
+            liveFragHasCarry    = false;
             break;
 
         default:

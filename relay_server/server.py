@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.1"
+RELAY_VERSION = "4.4.2"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -434,8 +434,8 @@ RELAY_ERR_BAD_API_KEY = 2
 RELAY_ERR_UPSTREAM    = 3
 
 MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
-OUTBOUND_PCM_CHUNK_BYTES = 4096      # 128 ms/แพ็กเก็ต (ลดภาระ TLS/WS บน ESP32 ลง ~70% + รวมเศษแพ็กเก็ตไม่ให้สลีปซ้ำ!)
-BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.53 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
+OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ต (รวม opcode = 3,841B <= 4,096B กัน Cloudflare Proxy หั่นเฟรม FIN=0 100%!)
+BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.44 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
 STEADY_PACING_BYTES_PER_SEC = 115000.0  # ป้อนเสียงไวกว่าเรียลไทม์ ~3.6 เท่า (32KB/s) ตามขนาดไบต์จริง ไม่มีวันกระตุก!
 STEADY_PACING_MAX_SEC    = 0.032
 # V4.2: ต้องมีเสียงรวม Pre-Roll >= 14,336 bytes (~448 ms) และ Peak >= 420 RMS ถึงจะนับเป็นคำพูดจริง (ตัดเสียงคลิกปุ่ม/หลอน ¿Qué?/tá 100%!)
