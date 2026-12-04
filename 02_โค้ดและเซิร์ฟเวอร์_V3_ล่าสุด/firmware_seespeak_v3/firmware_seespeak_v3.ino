@@ -145,6 +145,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_AI_CAPTURE_FLASH 0x13  // Relay -> ESP32: AI สั่งเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
 #define MSG_AI_SEND_NTFY     0x14  // Relay -> ESP32: ส่งต่อ SOS JSON ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (แก้ Render 429 100%!)
 #define MSG_AI_VIBRATE_ALERT 0x15  // Relay -> ESP32: สั่งสั่นเตือนพิเศษ [0x15, pattern] (1=เตือนแพ้ยา 3 จังหวะ, 2=เสียงจากญาติ 2 จังหวะ)
+#define MSG_AI_AUDIO_ADPCM   0x16  // Relay -> ESP32: เสียงพูดบีบอัด IMA-ADPCM 4:1 (8 KB/s แทน 32 KB/s — ลื่น 100% บน 4G!)
 #define MSG_RELAY_READY      0x1E  // Relay แจ้งว่าท่อ Gemini Live เชื่อมสำเร็จ 100% (กันเชื่อมหลอกกรณีโซนถูกบล็อก!)
 #define MSG_RELAY_ERROR      0x1F  // Relay แจ้งรหัสขัดข้อง [0x1F, err_code] เพื่อให้แว่นสลับ Relay สำรองใน < 0.5 วิ!
 
@@ -1154,11 +1155,11 @@ uint32_t readHardwareBatteryMv() {
     uint32_t sumMv = 0;
     for (int i = 0; i < 8; i++) sumMv += analogReadMilliVolts(PIN_BAT_ADC);
     uint32_t mv = (sumMv / 8) * 2;
-    if (mv >= 2500 && mv <= 4600) {
+    if (mv >= 3150 && mv <= 4450) {
         lastValidBatMv = mv;
         return mv;
     }
-    // ป้องกันสายขา D3 หลวมชั่วขณะแล้วอ่านได้ <2.5V จนแจ้ง "แบต 0%" ทั้งที่แบตยังมีไฟ!
+    // ป้องกันสายขา D3 หลวมชั่วขณะแล้วอ่านได้ <3.15V จนแจ้งแบตเพี้ยน/0% ทั้งที่แบตยังมีไฟ!
     if (millis() - lastD3WarnMs > 15000) {
         lastD3WarnMs = millis();
         Serial.printf("[Battery] ขา D3 อ่านแรงดันต่ำผิดปกติ (%u mV) -> คงค่าล่าสุด %.2f V แทน (ตรวจสาย/จุดบัดกรีขา D3)\n",
@@ -1172,7 +1173,7 @@ int getBatteryPercent() {
         uint32_t sumMv = 0;
         for (int i = 0; i < 8; i++) sumMv += analogReadMilliVolts(PIN_BAT_ADC);
         uint32_t rawMv = (sumMv / 8) * 2;
-        if (rawMv >= 2500 && rawMv <= 4600) {
+        if (rawMv >= 3150 && rawMv <= 4450) {
             lastValidBatMv  = rawMv;
             lastValidBatPct = map(constrain((int)rawMv, 3300, 4180), 3300, 4180, 0, 100);
             return lastValidBatPct;
@@ -2508,7 +2509,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.2 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.3 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2528,6 +2529,63 @@ void onLiveSessionReady() {
         } else {
             bootWelcomeSent = false;
         }
+    }
+}
+
+static const int8_t IMA_INDEX_TABLE[16] = {
+    -1, -1, -1, -1, 2, 4, 6, 8,
+    -1, -1, -1, -1, 2, 4, 6, 8
+};
+static const int16_t IMA_STEP_TABLE[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+    34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+    157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
+    598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878,
+    2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894,
+    6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
+    18500, 20350, 22385, 24623, 27086, 29794, 32767
+};
+
+// ถอดรหัส IMA-ADPCM 4:1 (1,924B -> 7,680B PCM16 = 240ms) ตรงลง PSRAM Ring Buffer (<60us, ไม่ใช้ malloc!)
+static void decodeAndPushImaAdpcm(const uint8_t* data, size_t len) {
+    if (len < 4) return;
+    int32_t predictor = (int16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8));
+    int32_t idx = data[2];
+    if (idx < 0) idx = 0;
+    else if (idx > 88) idx = 88;
+    bool oddLastNibble = (data[3] & 1) != 0;
+
+    static int16_t pcmChunk[512];
+    size_t outN = 0;
+    pcmChunk[outN++] = (int16_t)predictor;
+
+    size_t dataBytes = len - 4;
+    for (size_t i = 0; i < dataBytes; i++) {
+        uint8_t b = data[4 + i];
+        int nibCount = (oddLastNibble && i == dataBytes - 1) ? 1 : 2;
+        for (int pass = 0; pass < nibCount; pass++) {
+            uint8_t nib = (pass == 0) ? (b & 0x0F) : ((b >> 4) & 0x0F);
+            int32_t step = IMA_STEP_TABLE[idx];
+            int32_t delta = step >> 3;
+            if (nib & 4) delta += step;
+            if (nib & 2) delta += (step >> 1);
+            if (nib & 1) delta += (step >> 2);
+            predictor = (nib & 8) ? (predictor - delta) : (predictor + delta);
+            if (predictor > 32767) predictor = 32767;
+            else if (predictor < -32768) predictor = -32768;
+            idx += IMA_INDEX_TABLE[nib];
+            if (idx < 0) idx = 0;
+            else if (idx > 88) idx = 88;
+
+            pcmChunk[outN++] = (int16_t)predictor;
+            if (outN >= 512) {
+                pushLiveAudioRing((const uint8_t*)pcmChunk, outN * 2);
+                outN = 0;
+            }
+        }
+    }
+    if (outN > 0) {
+        pushLiveAudioRing((const uint8_t*)pcmChunk, outN * 2);
     }
 }
 
@@ -2723,6 +2781,25 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 // เขียนลง PSRAM Ring Buffer ทันที (< 50 us) ไม่บล็อก WebSocket loop แม้พูดยาว ก-ฮ!
                 pushLiveAudioRing(payload + 1, length - 1);
                 lastActivityTime = millis();
+            } else if (payload[0] == MSG_AI_AUDIO_ADPCM && length >= 5) {
+                if (liveIgnoreAudioUntilNew) break;
+                liveAiStreamOpen  = true;
+                liveAiSpeaking    = true;
+                lastLiveAudioRxMs = millis();
+                if (bootWelcomeSent && !liveBootGreeted) {
+                    liveBootGreeted        = true;
+                    bootWelcomeSent        = false;
+                    pendingGreetMode       = 0;
+                    liveBootConnectStartMs = 0;
+                }
+                if (pendingBtnMode != 0) {
+                    pendingBtnMode           = 0;
+                    pendingBtnFallbackPrompt = nullptr;
+                    pendingBtnSentMs         = 0;
+                }
+                // ถอดรหัส IMA-ADPCM 4:1 (8 KB/s) ลง PSRAM Ring Buffer ทันที -> ลื่นไหล 100% แม้เน็ตมือถือ 4G ช้า!
+                decodeAndPushImaAdpcm(payload + 1, length - 1);
+                lastActivityTime = millis();
             } else if (payload[0] == MSG_AI_SPEAK_END) {
                 // ปิดสถานะรับสตรีม แต่ปล่อยให้ liveSpeakerTask เล่นจนหมดบัฟเฟอร์ก่อนค่อยเปิดไมค์
                 liveAiStreamOpen        = false;
@@ -2851,7 +2928,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.2 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.3 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -2892,7 +2969,8 @@ void startLiveModeIfConfigured() {
     uint32_t initMv = hasHardwareBatAdc ? readHardwareBatteryMv() : 0;
     String fullPath = path + ((path.indexOf('?') >= 0) ? "&" : "?")
                     + "bat=" + String(initPct)
-                    + "&voice=" + savedVoice;
+                    + "&voice=" + savedVoice
+                    + "&codec=adpcm";
     if (initMv > 2000) fullPath += "&mv=" + String(initMv);
 
     // ปิดท่อเดิมให้สะอาดก่อนทุกครั้งและระบาย event ค้างขณะ liveExpectedDisconnect=true เพื่อกันการนับหลุดหลอก!
@@ -2995,25 +3073,25 @@ void serviceLiveHandsFreeLoop() {
         return;
     }
 
-    // ช่วงต้นสตรีมที่แพ็กเก็ตเสียงกำลังไหลเข้ามา (<500ms) และบัฟเฟอร์ยังไม่ถึง 320ms -> ปั๊ม WS ก่อน แต่ห้ามหยุดอ่านไมค์ตอนเสียงหยุดไหล!
-    if (liveAiStreamOpen && liveRbCount < LIVE_JITTER_PRIME_BYTES && (millis() - lastLiveAudioRxMs < 500)) {
-        for (int i = 0; i < 6; i++) liveWS.loop();
+    // V4.1.3: ปิด Barge-In ถาวรแล้ว -> ระหว่าง AI พูดให้ Core 1 ทุ่ม 100% ปั๊ม WebSocket รับเสียงลง PSRAM (ไม่บล็อกอ่านไมค์เลย!)
+    // แล้วค่อยระบาย DMA ไมค์ทิ้งอัตโนมัติในช่วงพัก LIVE_ECHO_COOLDOWN_MS (520ms) หลังลำโพงหยุดพูด!
+    if (liveAiSpeaking || liveAiStreamOpen) {
+        preRollFilled     = 0;
+        preRollIdx        = 0;
+        liveVoiceHitCount = 0;
+        liveBargeHitCount = 0;
+        for (int i = 0; i < 16; i++) liveWS.loop();
         return;
     }
 
-    // 1. อ่านเสียงจากไมค์ PDM: ขณะ AI พูดอ่านทีละ 512 bytes (16ms) เพื่อไม่บล็อก Core 1 นานจนรับแพ็กเก็ตเสียงไม่ทัน!
+    // 1. อ่านเสียงจากไมค์ PDM (เฉพาะเมื่อ AI ไม่ได้พูดอยู่)
     static uint8_t audioPacket[1025];
     int16_t* samples = (int16_t*)(audioPacket + 1);
-    size_t reqBytes = (liveAiSpeaking || liveAiStreamOpen) ? 512 : 1024;
-    size_t bytesRead = livePdmMic.readBytes((char*)samples, reqBytes);
+    size_t bytesRead = livePdmMic.readBytes((char*)samples, 1024);
     if (bytesRead > sizeof(preRollBuf[0])) bytesRead = sizeof(preRollBuf[0]);
 
     // ปั๊ม WebSocket อีกรอบทันทีหลังอ่านไมค์จบ
-    if (liveAiSpeaking || liveAiStreamOpen) {
-        for (int i = 0; i < 8; i++) liveWS.loop();
-    } else {
-        liveWS.loop();
-    }
+    liveWS.loop();
 
     if (bytesRead < 256) return;
 

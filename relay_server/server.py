@@ -34,6 +34,7 @@ import operator
 import os
 import re
 import socket
+import struct
 import time
 import urllib.parse
 import urllib.request
@@ -59,7 +60,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.6"
+RELAY_VERSION = "4.4.7"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -436,6 +437,7 @@ MSG_AI_SPEAK_END     = 0x12
 MSG_AI_CAPTURE_FLASH = 0x13  # Relay -> ESP32: AI สั่งให้แว่นเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นมาใหม่ทันที!
 MSG_AI_SEND_NTFY     = 0x14  # Relay -> ESP32: ให้แว่นยิง HTTP POST เข้า ntfy.sh จากไอพีมือถือผู้ใช้ตรงๆ (แก้ 429 จากไอพีร่วม Render 100%!)
 MSG_AI_VIBRATE_ALERT = 0x15  # Relay -> ESP32: สั่งสั่นเตือนพิเศษ [0x15, pattern] (1=เตือนแพ้ยาอันตราย 3 จังหวะ, 2=ข้อความเสียงจากญาติ 2 จังหวะ)
+MSG_AI_AUDIO_ADPCM   = 0x16  # Relay -> ESP32: เสียงพูดบีบอัด IMA-ADPCM 4:1 (8 KB/s แทน 32 KB/s — ลื่น 100% แม้เน็ตมือถือ 4G 1 ขีด!)
 MSG_RELAY_READY      = 0x1E
 MSG_RELAY_ERROR      = 0x1F
 
@@ -444,9 +446,11 @@ RELAY_ERR_BAD_API_KEY = 2
 RELAY_ERR_UPSTREAM    = 3
 
 MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
-OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ต (รวม opcode = 3,841B <= 4,096B กัน Cloudflare Proxy หั่นเฟรม FIN=0 100%!)
-BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.44 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
-STEADY_PACING_BYTES_PER_SEC = 115000.0  # ป้อนเสียงไวกว่าเรียลไทม์ ~3.6 เท่า (32KB/s) ตามขนาดไบต์จริง ไม่มีวันกระตุก!
+OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ตสำหรับ PCM16 ดิบ (รวม opcode = 3,841B <= 4,096B)
+ADPCM_PCM_CHUNK_BYTES    = 7680      # 240 ms PCM16 -> บีบอัดเหลือ 1,925B (4:1) 1 เฟรมเต็ม Jitter Buffer 240ms ทันที!
+BURST_CHUNKS_ZERO_DELAY  = 12        # PCM16: ส่ง 1.44 วิแรก 0ms
+ADPCM_BURST_ZERO_DELAY   = 8         # ADPCM: ส่ง 1.92 วิแรก (แค่ 15.4KB!) 0ms ทันที ไม่มีวันกระตุกบน 4G!
+STEADY_PACING_BYTES_PER_SEC = 115000.0
 STEADY_PACING_MAX_SEC    = 0.032
 # V4.4.5: กรองเสียงรอบห้อง (avg=230-310) ออกให้หมด แต่รับเสียงพูดจริง (peak>=1100, avg>=450) ชัดเจน 100%!
 MIN_TURN_AUDIO_BYTES     = 16000
@@ -488,6 +492,7 @@ runtime_state: dict[str, Any] = {
     "go_aways_handled": 0,
     "audio_chunks_sent_to_esp": 0,
     "outbound_drops": 0,
+    "last_codec": "pcm16",
     "recent_mic_turns": [],
 }
 
@@ -1730,6 +1735,85 @@ class StatefulDownsampler24to16:
         return np.clip(out, -32768.0, 32767.0).astype(np.int16).tobytes()
 
 
+IMA_INDEX_TABLE = (-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8)
+IMA_STEP_TABLE = (
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+    34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+    157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544,
+    598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878,
+    2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894,
+    6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
+    18500, 20350, 22385, 24623, 27086, 29794, 32767,
+)
+
+
+def encode_ima_adpcm_block(pcm16_bytes: bytes, step_index: int = 0) -> tuple[bytes, int]:
+    """บีบอัด PCM16 -> IMA-ADPCM 4:1 แบบ Self-Contained ต่อเฟรม [pred_lo, pred_hi, step_idx, flags, nibbles...]
+    flags bit0=1 หมายถึงไบต์สุดท้ายใช้เฉพาะ low nibble (จำนวน sample เป็นเลขคู่) -> ถอดรหัสได้จำนวน sample เป๊ะ 100%!"""
+    n_samples = len(pcm16_bytes) // 2
+    if n_samples == 0:
+        return b"", step_index
+    samples = struct.unpack(f"<{n_samples}h", pcm16_bytes[: n_samples * 2])
+    predictor = samples[0]
+    idx = max(0, min(88, step_index))
+    step_tbl = IMA_STEP_TABLE
+    idx_tbl = IMA_INDEX_TABLE
+
+    rem = n_samples - 1
+    out = bytearray(4 + ((rem + 1) // 2))
+    out[0] = predictor & 0xFF
+    out[1] = (predictor >> 8) & 0xFF
+    out[2] = idx
+    out[3] = 1 if (rem & 1) else 0  # bit0=1 -> ไบต์สุดท้ายมีเฉพาะ low nibble
+
+    out_pos = 4
+    low_nib = -1
+    step = step_tbl[idx]
+    for i in range(1, n_samples):
+        diff = samples[i] - predictor
+        nib = 0
+        if diff < 0:
+            nib = 8
+            diff = -diff
+        delta = step >> 3
+        if diff >= step:
+            nib |= 4
+            diff -= step
+            delta += step
+        if diff >= (step >> 1):
+            nib |= 2
+            diff -= (step >> 1)
+            delta += (step >> 1)
+        if diff >= (step >> 2):
+            nib |= 1
+            delta += (step >> 2)
+        if nib & 8:
+            predictor -= delta
+        else:
+            predictor += delta
+        if predictor > 32767:
+            predictor = 32767
+        elif predictor < -32768:
+            predictor = -32768
+        idx += idx_tbl[nib]
+        if idx < 0:
+            idx = 0
+        elif idx > 88:
+            idx = 88
+        step = step_tbl[idx]
+
+        if low_nib < 0:
+            low_nib = nib
+        else:
+            out[out_pos] = low_nib | (nib << 4)
+            out_pos += 1
+            low_nib = -1
+    if low_nib >= 0:
+        out[out_pos] = low_nib
+        out_pos += 1
+    return bytes(out[:out_pos]), idx
+
+
 def calc_pcm16_rms(pcm_bytes: bytes) -> float:
     if len(pcm_bytes) < 2:
         return 0.0
@@ -2647,13 +2731,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     req_voice = esp_ws.query_params.get("voice", "").strip()
     active_voice = req_voice if (req_voice in ALLOWED_VOICES) else GEMINI_VOICE_NAME
+    use_adpcm = esp_ws.query_params.get("codec", "").strip().lower() == "adpcm"
+    runtime_state["last_codec"] = "adpcm" if use_adpcm else "pcm16"
 
     runtime_state["sessions_served"] += 1
     logger.info(
-        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, voice=%s) -> กำลังเปิดท่อ Gemini Live V4.0...",
+        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, voice=%s, codec=%s) -> กำลังเปิดท่อ Gemini Live V4.4...",
         esp_ws.client,
         init_bat_pct,
         active_voice,
+        "adpcm" if use_adpcm else "pcm16",
     )
 
     try:
@@ -2715,6 +2802,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     jpeg_buffer = bytearray()
     pcm_tx_accum = bytearray()
+    adpcm_step_state = [0]
+    out_pcm_chunk_bytes = ADPCM_PCM_CHUNK_BYTES if use_adpcm else OUTBOUND_PCM_CHUNK_BYTES
     latest_jpeg_b64: str = ""
     recent_history: list[str] = []
     downsampler = StatefulDownsampler24to16()
@@ -2737,8 +2826,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     caregiver_deliver_lock = asyncio.Lock()
     outbound_q: asyncio.Queue[tuple[int, bytes]] = asyncio.Queue(maxsize=2500)
 
+    def pack_audio_frame(pcm_bytes: bytes) -> bytes:
+        if use_adpcm:
+            enc, nxt_idx = encode_ima_adpcm_block(pcm_bytes, adpcm_step_state[0])
+            adpcm_step_state[0] = nxt_idx
+            return bytes([MSG_AI_AUDIO_ADPCM]) + enc
+        return bytes([MSG_AI_AUDIO_PCM]) + pcm_bytes
+
     def drain_outbound_queue() -> int:
         pcm_tx_accum.clear()
+        adpcm_step_state[0] = 0
         drained = 0
         while not outbound_q.empty():
             try:
@@ -2752,8 +2849,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         if len(pcm_tx_accum) >= 2 and not drop_current_turn_audio and gen == turn_gen:
             usable = len(pcm_tx_accum) - (len(pcm_tx_accum) % 2)
             if usable >= 2:
-                enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + bytes(pcm_tx_accum[:usable]), gen)
+                enqueue_outbound(pack_audio_frame(bytes(pcm_tx_accum[:usable])), gen)
         pcm_tx_accum.clear()
+        adpcm_step_state[0] = 0
 
     def enqueue_outbound(frame: bytes, gen: int, critical: bool = False) -> None:
         try:
@@ -3358,11 +3456,12 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     if not ai_is_speaking:
                                         ai_is_speaking = True
                                         downsampler.reset()
+                                        adpcm_step_state[0] = 0
                                         enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
-                                    for off in range(0, len(cue_pcm), OUTBOUND_PCM_CHUNK_BYTES):
+                                    for off in range(0, len(cue_pcm), out_pcm_chunk_bytes):
                                         if drop_current_turn_audio or cur_gen != turn_gen:
                                             break
-                                        enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + cue_pcm[off : off + OUTBOUND_PCM_CHUNK_BYTES], cur_gen)
+                                        enqueue_outbound(pack_audio_frame(cue_pcm[off : off + out_pcm_chunk_bytes]), cur_gen)
 
                             responses = []
                             for fc in calls:
@@ -3450,6 +3549,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     ai_is_speaking = True
                                     downsampler.reset()
                                     pcm_tx_accum.clear()
+                                    adpcm_step_state[0] = 0
                                     enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
 
                                 raw_pcm = base64.b64decode(inline_data["data"])
@@ -3459,13 +3559,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     pcm16k = downsampler.process(raw_pcm)
                                 if pcm16k:
                                     pcm_tx_accum.extend(pcm16k)
-                                    while len(pcm_tx_accum) >= OUTBOUND_PCM_CHUNK_BYTES:
+                                    while len(pcm_tx_accum) >= out_pcm_chunk_bytes:
                                         if drop_current_turn_audio or cur_gen != turn_gen:
                                             pcm_tx_accum.clear()
                                             break
-                                        chunk = bytes(pcm_tx_accum[:OUTBOUND_PCM_CHUNK_BYTES])
-                                        del pcm_tx_accum[:OUTBOUND_PCM_CHUNK_BYTES]
-                                        enqueue_outbound(bytes([MSG_AI_AUDIO_PCM]) + chunk, cur_gen)
+                                        chunk = bytes(pcm_tx_accum[:out_pcm_chunk_bytes])
+                                        del pcm_tx_accum[:out_pcm_chunk_bytes]
+                                        enqueue_outbound(pack_audio_frame(chunk), cur_gen)
 
                     if server_content.get("turnComplete") or server_content.get("interrupted"):
                         user_text = "".join(current_user_parts).strip()
@@ -3573,13 +3673,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 elif op == MSG_AI_SPEAK_END:
                     turn_chunks = 0
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
-                elif op == MSG_AI_AUDIO_PCM:
+                elif op in (MSG_AI_AUDIO_PCM, MSG_AI_AUDIO_ADPCM):
                     if drop_current_turn_audio or gen != turn_gen:
                         continue
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     runtime_state["audio_chunks_sent_to_esp"] += 1
                     turn_chunks += 1
-                    if turn_chunks > BURST_CHUNKS_ZERO_DELAY:
+                    if op == MSG_AI_AUDIO_ADPCM:
+                        if turn_chunks > ADPCM_BURST_ZERO_DELAY:
+                            await asyncio.sleep(0.015)
+                    elif turn_chunks > BURST_CHUNKS_ZERO_DELAY:
                         pace_s = min(STEADY_PACING_MAX_SEC, max(0.0, (len(frame) - 1) / STEADY_PACING_BYTES_PER_SEC))
                         if pace_s >= 0.004:
                             await asyncio.sleep(pace_s)
