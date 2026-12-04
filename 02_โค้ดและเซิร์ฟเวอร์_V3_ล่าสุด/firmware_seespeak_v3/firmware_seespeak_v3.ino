@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws
 const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 409;
+const int   CURRENT_CONFIG_VERSION   = 411;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -152,12 +152,12 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define RELAY_ERR_BAD_API_KEY 2    // GEMINI_API_KEY ไม่ถูกต้อง
 #define RELAY_ERR_UPSTREAM    3    // เชื่อม Gemini Live ไม่สำเร็จชั่วคราว
 
-// เกณฑ์ตัวกรองเสียงรบกวน + จับเสียงพูดชัดไม่ลั่น (V4.0.9: ฟื้นสูตรไมค์ใสสะอาด V4.0.5 + แก้บัคข้ามอ่านไมค์ 6 วิ!)
-#define DEFAULT_NOISE_GATE_RMS     320   // สมดุลที่สุด: จับเสียงพูดขณะสวมแว่นชัดแจ๋ว ตัดเสียงพัดลม/ฮัม/หลอน ¿Qué? 100%!
-#define LIVE_MIN_VOICE_HITS        4     // เสียงพูดต่อเนื่อง >= 4 บล็อก (128 ms) -> ไวพอจับคำสั้นและไม่ลั่นเสียงก๊อกแก๊ก!
+// เกณฑ์ตัวกรองเสียงรบกวน + จับเฉพาะเสียงคนพูดใกล้แว่น (V4.1.1: ปิด Barge-In + ตัดเสียงเล็กๆ น้อยๆ รอบห้อง + ภาพสดใหม่ 100%!)
+#define DEFAULT_NOISE_GATE_RMS     520   // ตัดเสียงรบกวนรอบห้อง/คนคุยไกลๆ ออกได้จริง รับเฉพาะเสียงคนสวมแว่นชัดๆ (ปรับได้ 180-2500)
+#define LIVE_MIN_VOICE_HITS        5     // เสียงพูดต่อเนื่อง >= 5 บล็อก (160 ms) -> ไม่ลั่นเสียงกระแทก/ไอ/เก้าอี้ขยับ!
 #define LIVE_SILENCE_END_MS        350   // เงียบครบ 0.35 วิ หลังพูด -> ตอบแทบจะทันทีหลังพูดจบ!
 #define LIVE_MAX_SPEECH_BLOCKS     375   // จำกัดความยาวพูดต่อคำถามไม่เกิน 12 วินาที
-#define LIVE_ECHO_COOLDOWN_MS      420   // พักไมค์ 420 ms หลังลำโพงหยุด -> ตัดหางเสียง DMA 160ms + เสียงสะท้อนห้อง กันหลอน Hallo/¿Qué?!
+#define LIVE_ECHO_COOLDOWN_MS      520   // พักไมค์ 520 ms หลังลำโพงหยุด -> ตัดหางเสียง DMA + เสียงสะท้อนห้อง 100%!
 #define LIVE_JITTER_PRIME_BYTES    7680  // เก็บ Jitter Buffer 240 ms (2 เฟรมพอดี) + DMA 160ms = 400ms -> เสียงออกไวขึ้นและไม่กระตุก!
 #define LIVE_JITTER_REPRIME_BYTES  11520 // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 360 ms (3 เฟรม) ลื่นไหลไม่กระตุกถี่!
 
@@ -859,10 +859,10 @@ void loadSettings() {
         Serial.printf("[Settings] อัปเกรด Dual-Relay + Mic ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s | NGate=%d\n",
                       CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str(), noiseGateRms);
     } else if (cfgVer < CURRENT_CONFIG_VERSION) {
-        // อัปเกรด V4.0.9: คงค่า Wi-Fi/Relay/SOS/กล้อง เดิมไว้ 100% และคืนค่า NGate สมดุล 320 (ช่วยแก้ค่า 180 ที่ลั่นเสียงรบกวน!)
+        // อัปเกรด V4.1.1: คงค่า Wi-Fi/Relay/SOS/กล้อง เดิมไว้ 100% และปรับ NGate จากค่าเก่า (<=420) เป็น 520 เพื่อตัดเสียงรบกวนรอบห้อง!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
         if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
-        if (noiseGateRms == 180 || noiseGateRms == 260 || noiseGateRms == 320 || noiseGateRms == 380 || noiseGateRms == 420) {
+        if (noiseGateRms <= 420) {
             noiseGateRms = DEFAULT_NOISE_GATE_RMS;
         }
         prefs.begin("seespeak_v3", false);
@@ -884,7 +884,7 @@ void loadSettings() {
         }
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรด V4.0.9 (NGate=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms);
+        Serial.printf("[Settings] อัปเกรด V4.1.1 (NGate=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms);
     } else {
         // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
@@ -1606,9 +1606,9 @@ String buildSetupHtmlPage() {
 
       <label style="margin-top:12px;">🎚️ สภาพแวดล้อมการใช้งานไมโครโฟน:</label>
       <div class="vol-grid" style="margin-bottom:4px;">
-        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(240)">🤫 ห้องเงียบ</button>
-        <button type="button" id="mN" class="vol-preset" onclick="setNGate(320)">⭐ ปกติ (แนะนำ)</button>
-        <button type="button" id="mL" class="vol-preset" onclick="setNGate(600)">🏟️ ข้างนอกดัง</button>
+        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(380)">🤫 ห้องเงียบ (380)</button>
+        <button type="button" id="mN" class="vol-preset" onclick="setNGate(520)">⭐ ปกติ แนะนำ (520)</button>
+        <button type="button" id="mL" class="vol-preset" onclick="setNGate(820)">🏟️ งานแข่งดัง (820)</button>
       </div>
     </div>
 
@@ -1783,10 +1783,10 @@ function genSosCode(){
   setTimeout(function(){ el.classList.remove('flash-ok'); }, 900);
 }
 function syncNGate(val){
-  var v = parseInt(val, 10) || 320;
-  document.getElementById('mQ').className = 'vol-preset' + (v <= 270 ? ' active' : '');
-  document.getElementById('mN').className = 'vol-preset' + (v > 270 && v <= 480 ? ' active' : '');
-  document.getElementById('mL').className = 'vol-preset' + (v > 480 ? ' active' : '');
+  var v = parseInt(val, 10) || 520;
+  document.getElementById('mQ').className = 'vol-preset' + (v <= 440 ? ' active' : '');
+  document.getElementById('mN').className = 'vol-preset' + (v > 440 && v <= 680 ? ' active' : '');
+  document.getElementById('mL').className = 'vol-preset' + (v > 680 ? ' active' : '');
 }
 function setNGate(val){
   var el=document.getElementById('ngate');
@@ -2211,14 +2211,13 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
             delay(30);
         }
     } else {
-        if (resized) {
-            delay(70);
-            for (int i = 0; i < 2; i++) {
-                camera_fb_t* flush_fb = esp_camera_fb_get();
-                if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
-            }
+        if (resized) delay(70);
+        // ล้างเฟรมเก่าที่ค้างอยู่ในบัฟเฟอร์ DMA (fb_count=2) ออก 1 เฟรม (~65ms) เพื่อการันตี 100% ว่าเป็นภาพปัจจุบัน ไม่ค้างภาพรอบเก่า!
+        int flushCount = resized ? 2 : 1;
+        for (int i = 0; i < flushCount; i++) {
+            camera_fb_t* flush_fb = esp_camera_fb_get();
+            if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
         }
-        // เมื่ออยู่ VGA เดิมและไม่ใช้แฟลช: CAMERA_GRAB_LATEST เก็บเฟรมล่าสุดใน PSRAM ให้อยู่แล้ว -> ดึงทันที ~40ms ไม่ต้องเสียเวลาล้างเฟรม!
     }
 
     camera_fb_t* fb = esp_camera_fb_get();
@@ -2502,7 +2501,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.0 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.1 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2845,7 +2844,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.0 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.1 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3022,27 +3021,13 @@ void serviceLiveHandsFreeLoop() {
     // 2. ผ่านตัวกรองเสียงรบกวน + ขยายเสียงพูดเฉพาะตอนพูดจริง (HPF 195Hz + Two-Speed Smart AGC 3.6x->6.0x)
     float rms = processHallAudioBlock(samples, bytesRead / 2, liveAiSpeaking, liveUserSpeaking);
 
-    // 3. ขณะ AI กำลังพูด -> ระบบ Voice Barge-In แบบเรียนรู้อัตโนมัติ (พูดแทรกดังชัดว่า "หยุดๆ/พอๆ" แล้วหยุดทันที!)
-    if (liveAiSpeaking) {
+    // 3. ขณะ AI กำลังพูด (หรือสตรีมยังไม่จบ) -> ปิดระบบพูดแทรก (Voice Barge-In) ถาวร!
+    //    ไม่ให้เสียงรอบข้างหรือเสียงลำโพงเองมาตัดบทพูดกลางคัน (ผู้ใช้ยังกดปุ่ม 1 ครั้งเพื่อหยุดเสียง AI ได้ทันทีทุกเมื่อ)
+    if (liveAiSpeaking || liveAiStreamOpen) {
         preRollFilled     = 0;
         preRollIdx        = 0;
         liveVoiceHitCount = 0;
-        unsigned long speakingFor = millis() - liveAiSpeakStartMs;
-        if (speakingFor < 650) {
-            // ช่วง 0.65 วินาทีแรก เรียนรู้ระดับเสียงสะท้อนของลำโพงเองที่ระดับความดังปัจจุบัน
-            if (rms > liveEchoPeakRms) liveEchoPeakRms = rms;
-        } else {
-            // หลัง 0.65 วิ หากเสียงผู้ใช้ดังทะลุเสียงสะท้อนของลำโพง (≥ 1.8 เท่า และ ≥ 2200 RMS) ต่อเนื่อง ~112 ms -> สั่งหยุดทันที!
-            float bargeThreshold = max(2200.0f, liveEchoPeakRms * 1.80f);
-            if (rms >= bargeThreshold) {
-                liveBargeHitCount++;
-                if (liveBargeHitCount >= 7) {
-                    cancelLiveAiSpeech("ตรวจพบเสียงพูดแทรก (Voice Barge-In)");
-                }
-            } else {
-                liveBargeHitCount = 0;
-            }
-        }
+        liveBargeHitCount = 0;
         return;
     }
 
@@ -3064,9 +3049,9 @@ void serviceLiveHandsFreeLoop() {
         ambientNoiseRms = constrain(ambientNoiseRms, 120.0f, 1400.0f);
     }
 
-    // V4.1.0: VAD อ้างอิงเกนคงที่ 4.0x -> หยุดพูดปุ๊บตัดจบทันทีใน 350ms ไม่มีอาการอัดเสียงพัดลมค้าง 5-10 วิ!
-    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.80f + 100.0f);
-    float holdThresh  = max((float)noiseGateRms * 0.78f, ambientNoiseRms * 1.40f + 65.0f);
+    // V4.1.1: กรองเสียงรอบห้อง/คนคุยไกลๆ ออกจริง (NGate 520 + 2.15x + 160 RMS ต่อเนื่อง 160ms) -> จับเฉพาะเสียงคนสวมแว่นชัดๆ!
+    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 2.15f + 160.0f);
+    float holdThresh  = max((float)noiseGateRms * 0.72f, ambientNoiseRms * 1.45f + 85.0f);
     bool isSpeechNow  = liveUserSpeaking ? (rms >= holdThresh) : (rms >= startThresh);
 
     if (isSpeechNow) {

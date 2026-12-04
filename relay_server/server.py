@@ -51,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.4"
+RELAY_VERSION = "4.4.5"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -192,8 +192,10 @@ SEESPEAK_SYSTEM_PROMPT = (
     "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต: ตอบกระชับตรงประเด็น 1-3 ประโยค "
     "- แต่หากผู้ใช้งานถามความรู้เชิงลึก ถามประวัติบุคคล ขอให้อธิบายละเอียด เล่าเรื่อง คุยเล่นยาวๆ หรือสรุปเอกสาร: "
     "ให้พูดคุยหรืออธิบายอย่างละเอียด เป็นธรรมชาติ 5-10 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
-    "4. [ห้ามหลอนตอบเสียงคลิกหรือเสียงรบกวนสั้นๆ] หากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
-    "(เช่นเสียงคลิกที่ฟังเพี้ยนเป็น ¿Qué?, tá, So, A) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
+    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ!] "
+    "ทุกครั้งที่มีภาพใหม่ส่งเข้ามา ให้ยึดเฉพาะภาพล่าสุดที่เพิ่งได้รับเป็นหลัก ห้ามจำสับสนกับภาพวัตถุจากรอบก่อนหน้าเด็ดขาด! "
+    "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
+    "(เช่นเสียงรบกวนที่ฟังเพี้ยนเป็น ¿Qué?, falo, alegría, No, cama, hula) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
     "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
     "   - ถามข่าววันนี้ ราคาทอง ราคาน้ำมัน ผลกีฬา ข้อมูลยา/ผลข้างเคียง หรือข้อมูลล่าสุดบนเว็บ -> เรียก search_web_and_news เสมอ! (ถ้าถามข่าวเด่นวันนี้ส่ง topic='top_news')\n"
     "   - ถามอากาศ ฝนตกไหม กี่องศา -> เรียก get_thai_weather เสมอ!\n"
@@ -438,9 +440,10 @@ OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ต (รว�
 BURST_CHUNKS_ZERO_DELAY  = 12        # ส่ง 1.44 วิแรกเต็มสปีด 0ms เพื่อสร้างบัฟเฟอร์กันกระตุกใน PSRAM 512KB ทันที!
 STEADY_PACING_BYTES_PER_SEC = 115000.0  # ป้อนเสียงไวกว่าเรียลไทม์ ~3.6 เท่า (32KB/s) ตามขนาดไบต์จริง ไม่มีวันกระตุก!
 STEADY_PACING_MAX_SEC    = 0.032
-# V4.4.4: เกณฑ์สมดุลใกล้เคียง v4.4.0 (≥ 400ms / 12,800B และ Peak ≥ 360 RMS) ตัดเสียงฮัม/หลอน ¿Qué? แต่รับคำพูดไทยสั้นชัด!
-MIN_TURN_AUDIO_BYTES     = 12800
-MIN_TURN_PEAK_RMS        = 360.0
+# V4.4.5: กรองเสียงรอบห้อง (avg=230-310) ออกให้หมด แต่รับเสียงพูดจริง (peak>=1100, avg>=450) ชัดเจน 100%!
+MIN_TURN_AUDIO_BYTES     = 16000
+MIN_TURN_PEAK_RMS        = 650.0
+MIN_TURN_AVG_RMS         = 340.0
 ESP_RECV_IDLE_TIMEOUT_SEC = 90.0
 ESP_SEND_TIMEOUT_SEC      = 10.0
 
@@ -1740,6 +1743,29 @@ def calc_pcm16_stats(pcm_bytes: bytes) -> tuple[float, int, int]:
     rms = float(np.sqrt(np.mean(arr * arr)))
     clipped = int(np.sum(np.abs(arr) >= 30000.0))
     return rms, clipped, int(arr.size)
+
+
+_GHOST_NOISE_EXACT = {
+    "falo", "alegria", "alegría", "cama", "hula", "hula hula",
+    "tá", "ta", "de", "so", "a", "ah", "oh", "eh", "mm", "mmm", "hmm",
+    "que", "qué", "donde vive", "dónde vive", "gracias", "hola",
+}
+
+
+def _has_thai_char(text: str) -> bool:
+    return any("\u0e00" <= ch <= "\u0e7f" for ch in text)
+
+
+def _is_instant_ghost_transcript(text: str) -> bool:
+    """ตรวจจับคำหลอนสเปน/โปรตุเกสที่ Gemini ชอบแปลงจากเสียงกระแทก/เสียงรอบห้อง (ไม่เคยกระทบภาษาไทย!)"""
+    s = (text or "").strip()
+    if not s or _has_thai_char(s):
+        return False
+    if "¿" in s or "¡" in s:
+        return True
+    cleaned = re.sub(r"[^a-zA-Z\u00C0-\u024F0-9 ]+", " ", s).strip().lower()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned in _GHOST_NOISE_EXACT
 
 
 def format_thai_datetime() -> dict:
@@ -3131,11 +3157,17 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 elif opcode == MSG_ESP_SPEECH_END:
                     if user_activity_open:
                         user_activity_open = False
+                        avg_rms = (turn_rms_sum / turn_rms_blocks) if turn_rms_blocks > 0 else 0.0
+                        # V4.4.5: ต้องมีพลังงานเฉลี่ยเพียงพอ (กันเสียงรอบห้อง/กระแทกเบาๆ หลุดไปให้ Gemini ตอบหลอน!)
+                        has_voice_energy = (
+                            avg_rms >= MIN_TURN_AVG_RMS
+                            or (turn_peak_rms >= 1400.0 and avg_rms >= 260.0)
+                        )
                         is_real_speech = (
                             turn_audio_bytes >= MIN_TURN_AUDIO_BYTES
                             and turn_peak_rms >= MIN_TURN_PEAK_RMS
+                            and has_voice_energy
                         )
-                        avg_rms = (turn_rms_sum / turn_rms_blocks) if turn_rms_blocks > 0 else 0.0
                         clip_pct = round((turn_clipped_samples * 100.0) / max(1, turn_total_samples), 2)
                         runtime_state["recent_mic_turns"].insert(
                             0,
@@ -3182,7 +3214,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def gemini_to_queue():
-        nonlocal ai_is_speaking, drop_current_turn_audio
+        nonlocal ai_is_speaking, drop_current_turn_audio, turn_gen
         current_user_parts: list[str] = []
         current_reply_parts: list[str] = []
         voice_turns_on_pipe = 0
@@ -3276,10 +3308,43 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     in_tr = server_content.get("inputTranscription")
                     if in_tr and in_tr.get("text"):
                         current_user_parts.append(in_tr["text"])
+                        so_far_u = "".join(current_user_parts).strip()
+                        if (
+                            not drop_current_turn_audio
+                            and not session.get("pending_chat_label")
+                            and _is_instant_ghost_transcript(so_far_u)
+                        ):
+                            drop_current_turn_audio = True
+                            pcm_tx_accum.clear()
+                            runtime_state["noise_turns_dropped"] += 1
+                            if ai_is_speaking:
+                                turn_gen += 1
+                                drain_outbound_queue()
+                                ai_is_speaking = False
+                                enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
+                            logger.info("🔇 ตัดคำตอบหลอนจากเสียงรบกวน (%s) ออกเงียบๆ!", so_far_u)
 
                     out_tr = server_content.get("outputTranscription")
                     if out_tr and out_tr.get("text"):
                         current_reply_parts.append(out_tr["text"])
+                        so_far_r = "".join(current_reply_parts)
+                        so_far_u = "".join(current_user_parts).strip()
+                        if (
+                            not drop_current_turn_audio
+                            and not session.get("pending_chat_label")
+                            and so_far_u
+                            and not _has_thai_char(so_far_u)
+                            and "ฟังไม่ค่อยชัด" in so_far_r
+                        ):
+                            drop_current_turn_audio = True
+                            pcm_tx_accum.clear()
+                            runtime_state["noise_turns_dropped"] += 1
+                            if ai_is_speaking:
+                                turn_gen += 1
+                                drain_outbound_queue()
+                                ai_is_speaking = False
+                                enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
+                            logger.info("🔇 ปิดเสียงตอบ 'ฟังไม่ค่อยชัด' จากเสียงรบกวน (%s)!", so_far_u)
 
                     model_turn = server_content.get("modelTurn")
                     if model_turn and not drop_current_turn_audio:
