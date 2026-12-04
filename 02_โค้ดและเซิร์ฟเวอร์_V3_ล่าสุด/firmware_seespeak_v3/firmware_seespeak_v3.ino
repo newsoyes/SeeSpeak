@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws
 const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 411;
+const int   CURRENT_CONFIG_VERSION   = 412;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -464,9 +464,11 @@ void liveSpeakerTask(void* param) {
             lastActivityTime = millis();
         } else {
             if (liveAiStreamOpen) {
-                // หากเน็ตมือถือสะดุดชั่วคราวกลางประโยค -> เติมความเงียบสะอาดและรอสะสม Jitter Buffer 384ms แทนการกระตุกถี่ๆ
-                Serial.printf("[Live Speaker] เน็ตสะดุดชั่วคราว (rb=%u) -> พักเติมบัฟเฟอร์ %u bytes\n",
-                              (unsigned)liveRbCount, (unsigned)LIVE_JITTER_REPRIME_BYTES);
+                // พิมพ์แจ้งเตือนเฉพาะเมื่อเน็ตสะดุดจริงระหว่างเสียงกำลังไหลเข้า (<1.2 วิ) ไม่สแปมตอนรอผลค้นเว็บ/จบประโยค!
+                if (millis() - lastLiveAudioRxMs < 1200) {
+                    Serial.printf("[Live Speaker] เน็ตสะดุดกลางประโยค (rb=%u) -> พักเติมบัฟเฟอร์ %u bytes\n",
+                                  (unsigned)liveRbCount, (unsigned)LIVE_JITTER_REPRIME_BYTES);
+                }
                 if (liveTxHandle != nullptr) {
                     size_t written = 0;
                     i2s_channel_write(liveTxHandle, silenceBuf, sizeof(silenceBuf), &written, pdMS_TO_TICKS(60));
@@ -859,7 +861,7 @@ void loadSettings() {
         Serial.printf("[Settings] อัปเกรด Dual-Relay + Mic ครั้งเดียว (cfg_ver=%d): หลัก=%s | สำรอง=%s | NGate=%d\n",
                       CURRENT_CONFIG_VERSION, savedRelayUrl.c_str(), savedRelayUrl2.c_str(), noiseGateRms);
     } else if (cfgVer < CURRENT_CONFIG_VERSION) {
-        // อัปเกรด V4.1.1: คงค่า Wi-Fi/Relay/SOS/กล้อง เดิมไว้ 100% และปรับ NGate จากค่าเก่า (<=420) เป็น 520 เพื่อตัดเสียงรบกวนรอบห้อง!
+        // อัปเกรด V4.1.2: คงค่า Wi-Fi/Relay/SOS เดิมไว้ 100%, ปรับ NGate เก่าเป็น 520 และคืนค่ากล้อง WB=0/BR=0/DN=2 (แก้ WB=1 Sunny อมม่วงในอาคาร!)
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
         if (savedRelayUrl2.length() > 0) savedRelayUrl2 = normalizeRelayUrl(savedRelayUrl2);
         if (noiseGateRms <= 420) {
@@ -867,6 +869,11 @@ void loadSettings() {
         }
         prefs.begin("seespeak_v3", false);
         prefs.putInt("ngate", noiseGateRms);
+        if (cfgVer < 412) {
+            if (camWbMode == 1) { camWbMode = 0; prefs.putInt("c_wb", camWbMode); }
+            if (camBrightness < 0) { camBrightness = 0; prefs.putInt("c_br", camBrightness); }
+            if (camDenoise >= 4) { camDenoise = 2; prefs.putInt("c_dn", camDenoise); }
+        }
         if (cfgVer < 401) {
             camAec2 = -99; camAeLevel = -99; camGainCeil = -99;
             camBrightness = 0; camContrast = 1; camSaturation = 0; camSharpness = 1;
@@ -884,7 +891,7 @@ void loadSettings() {
         }
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรด V4.1.1 (NGate=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms);
+        Serial.printf("[Settings] อัปเกรด V4.1.2 (NGate=%d, WB=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms, camWbMode);
     } else {
         // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
@@ -2501,7 +2508,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.1 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.2 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2844,7 +2851,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.1 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.2 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");

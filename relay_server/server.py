@@ -26,6 +26,7 @@ import asyncio
 import base64
 import datetime
 import html as html_lib
+import io
 import json
 import logging
 import math
@@ -45,13 +46,20 @@ import websockets
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+try:
+    from PIL import Image as PILImage
+    HAS_PIL = True
+except Exception:
+    PILImage = None
+    HAS_PIL = False
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.5"
+RELAY_VERSION = "4.4.6"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -1768,6 +1776,86 @@ def _is_instant_ghost_transcript(text: str) -> bool:
     return cleaned in _GHOST_NOISE_EXACT
 
 
+def correct_ov5640_purple_cast(raw_jpg: bytes) -> bytes:
+    """
+    แก้สีติดม่วง/อมชมพูจากกล้อง OV5640 (IR leak + AWB bias) แบบเรียลไทม์ด้วย Vectorized LUT (~6-10ms):
+    - ล้างฝ้าม่วงในส่วนมืดเฉพาะเมื่อทั้ง R และ B สูงกว่า G พร้อมกัน (ซิกเนเจอร์สีม่วงจริง ไม่เพี้ยนวัตถุสีแดง/น้ำเงินเดี่ยว!)
+    - ปรับสมดุล White Balance คืนสีขาวแท้-ดำแท้ให้ทั้ง Gemini, Dashboard และ SOS
+    """
+    if not HAS_PIL or not raw_jpg or len(raw_jpg) < 500:
+        return raw_jpg
+    try:
+        im = PILImage.open(io.BytesIO(raw_jpg)).convert("RGB")
+        arr = np.asarray(im, dtype=np.uint8)
+        sub = arr[::4, ::4, :].astype(np.float32)
+        r_s, g_s, b_s = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        lum = 0.299 * r_s + 0.587 * g_s + 0.114 * b_s
+        mean_lum = float(np.mean(lum))
+
+        lo_r = float(np.percentile(r_s, 10))
+        lo_g = float(np.percentile(g_s, 10))
+        lo_b = float(np.percentile(b_s, 10))
+
+        # เลือกพิกเซลที่ไม่ขาวโอเวอร์/ไม่มืดสนิทมาคำนวณสมดุลสีจริง
+        mask = (r_s < 248.0) & (g_s < 248.0) & (b_s < 248.0) & (lum > 18.0)
+        if int(np.sum(mask)) >= 50:
+            m_r = float(np.mean(r_s[mask]))
+            m_g = float(np.mean(g_s[mask]))
+            m_b = float(np.mean(b_s[mask]))
+        else:
+            m_r, m_g, m_b = float(np.mean(r_s)), float(np.mean(g_s)), float(np.mean(b_s))
+
+        # 1) ตัดฝ้าม่วง IR ในเงามืดเฉพาะเมื่อทั้ง R > G และ B > G
+        ex_r = 0.0
+        ex_b = 0.0
+        if lo_r > lo_g + 2.0 and lo_b > lo_g + 2.0:
+            ex_r = min(24.0, max(0.0, (lo_r - lo_g) * 0.72))
+            ex_b = min(24.0, max(0.0, (lo_b - lo_g) * 0.72))
+
+        # ลดฝ้าเทาในห้องมืดเล็กน้อยให้คอนทราสต์คมชัด
+        blk_lift = 0.0
+        if lo_g > 24.0 and mean_lum < 125.0:
+            blk_lift = min(18.0, (lo_g - 14.0) * 0.45)
+
+        adj_r = max(1.0, m_r - (ex_r + blk_lift) * 0.65)
+        adj_g = max(1.0, m_g - blk_lift * 0.65)
+        adj_b = max(1.0, m_b - (ex_b + blk_lift) * 0.65)
+        gray = (adj_r + adj_g + adj_b) / 3.0
+
+        # 2) ปรับ WB แรงขึ้นเฉพาะเมื่อตรวจพบสีติดม่วง (R > G และ B > G พร้อมกัน) ไม่ทำให้ธนบัตรแดง/เขียว/ฟ้าเพี้ยน!
+        is_magenta = (adj_r > adj_g * 1.035) and (adj_b > adj_g * 1.035)
+        if is_magenta:
+            strength, min_g, max_g = 0.86, 0.78, 1.22
+        else:
+            strength, min_g, max_g = 0.35, 0.90, 1.12
+
+        g_r = float(np.clip(strength * (gray / adj_r) + (1.0 - strength), min_g, max_g))
+        g_g = float(np.clip(strength * (gray / adj_g) + (1.0 - strength), min_g, max_g))
+        g_b = float(np.clip(strength * (gray / adj_b) + (1.0 - strength), min_g, max_g))
+
+        # ข้ามการแปลงหากภาพสีปกติอยู่แล้ว (ประหยัด CPU + รักษาคุณภาพ JPEG ต้นฉบับ!)
+        if ex_r < 2.0 and ex_b < 2.0 and blk_lift < 2.0 and abs(g_r - 1.0) < 0.03 and abs(g_g - 1.0) < 0.03 and abs(g_b - 1.0) < 0.03:
+            return raw_jpg
+
+        idx = np.arange(256, dtype=np.float32)
+        w_fade = 1.0 - (idx / 255.0) * 0.45
+        lut_r = np.clip(np.round((idx - (ex_r + blk_lift) * w_fade) * g_r), 0, 255).astype(np.uint8)
+        lut_g = np.clip(np.round((idx - blk_lift * w_fade) * g_g), 0, 255).astype(np.uint8)
+        lut_b = np.clip(np.round((idx - (ex_b + blk_lift) * w_fade) * g_b), 0, 255).astype(np.uint8)
+
+        out = np.empty_like(arr)
+        out[:, :, 0] = lut_r[arr[:, :, 0]]
+        out[:, :, 1] = lut_g[arr[:, :, 1]]
+        out[:, :, 2] = lut_b[arr[:, :, 2]]
+
+        buf = io.BytesIO()
+        PILImage.fromarray(out, mode="RGB").save(buf, format="JPEG", quality=88, optimize=False)
+        return buf.getvalue()
+    except Exception as exc:
+        logger.debug("correct_ov5640_purple_cast skipped: %s", exc)
+        return raw_jpg
+
+
 def format_thai_datetime() -> dict:
     tz_th = datetime.timezone(datetime.timedelta(hours=7))
     now = datetime.datetime.now(tz_th)
@@ -2062,6 +2150,7 @@ async def health_check():
                 "webhook": bool(SOS_WEBHOOK_URL),
             },
             "cues_cached": len(_voice_cue_cache),
+            "color_fix_enabled": HAS_PIL,
             "tools_count": len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
             "notes_count": len(personal_notes),
             "voice": GEMINI_VOICE_NAME,
@@ -3077,6 +3166,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         jpeg_buffer.extend(payload)
                     if len(jpeg_buffer) > 500:
                         raw_jpg = bytes(jpeg_buffer)
+                        if HAS_PIL:
+                            raw_jpg = await asyncio.to_thread(correct_ov5640_purple_cast, raw_jpg)
                         img_b64 = base64.b64encode(raw_jpg).decode("ascii")
                         latest_jpeg_b64 = img_b64
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
