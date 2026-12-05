@@ -64,13 +64,13 @@
 // 1. ค่าเริ่มต้นของเครื่อง (สามารถเปลี่ยนทุกค่าผ่านหน้าเว็บ SeeSpeak-Setup ได้โดยไม่ต้องแก้โค้ด)
 // ----------------------------------------------------------------------------
 const char* DEFAULT_WIFI_SSID_1      = "SeeSpeak_Hotspot";
-const char* DEFAULT_WIFI_PASS_1      = "YOUR_WIFI_PASSWORD";
+const char* DEFAULT_WIFI_PASS_1      = "12345678";
 const char* DEFAULT_GEMINI_API_KEY   = "YOUR_GEMINI_API_KEY"; // คีย์ใช้งานบนเครื่อง (ก่อนอัปขึ้น GitHub Public แนะนำเปลี่ยนเป็น YOUR_GEMINI_API_KEY)
-const char* RELAY_URL_US             = "wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak";    // โซน US Oregon (เสถียร 100% ไม่ติด Geo-Block!)
-const char* RELAY_URL_SG             = "wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
+const char* RELAY_URL_US             = "wss://seespeak-relay.onrender.com/ws/seespeak";    // โซน US Oregon (เสถียร 100% ไม่ติด Geo-Block!)
+const char* RELAY_URL_SG             = "wss://seespeak-relay-sg.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 412;
+const int   CURRENT_CONFIG_VERSION   = 420;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -146,6 +146,7 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define MSG_AI_SEND_NTFY     0x14  // Relay -> ESP32: ส่งต่อ SOS JSON ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (แก้ Render 429 100%!)
 #define MSG_AI_VIBRATE_ALERT 0x15  // Relay -> ESP32: สั่งสั่นเตือนพิเศษ [0x15, pattern] (1=เตือนแพ้ยา 3 จังหวะ, 2=เสียงจากญาติ 2 จังหวะ)
 #define MSG_AI_AUDIO_ADPCM   0x16  // Relay -> ESP32: เสียงพูดบีบอัด IMA-ADPCM 4:1 (8 KB/s แทน 32 KB/s — ลื่น 100% บน 4G!)
+#define MSG_AI_SET_SPEED     0x17  // Relay -> ESP32: บันทึกความเร็วเสียงลง NVS แว่น [0x17, speed_x100] (85..200 = 0.85x..2.00x)
 #define MSG_RELAY_READY      0x1E  // Relay แจ้งว่าท่อ Gemini Live เชื่อมสำเร็จ 100% (กันเชื่อมหลอกกรณีโซนถูกบล็อก!)
 #define MSG_RELAY_ERROR      0x1F  // Relay แจ้งรหัสขัดข้อง [0x1F, err_code] เพื่อให้แว่นสลับ Relay สำรองใน < 0.5 วิ!
 
@@ -195,6 +196,7 @@ String savedConditions  = "";    // โรคประจำตัว (เช่
 bool   handsFreeEnabled = true;   // เปิดโหมดคุยสดไร้สัมผัสอัตโนมัติเมื่อมีการตั้งค่า Relay URL
 const int DEFAULT_SPEAKER_VOLUME = 18;
 int    savedVolume      = DEFAULT_SPEAKER_VOLUME;
+int    savedSpeedX100   = 100;   // ความเร็วเสียงพูด (85=0.85x, 100=1.0x ปกติ, 125=1.25x, 150=1.5x คนตาบอดนิยม, 175=1.75x, 200=2.0x)
 int    noiseGateRms     = DEFAULT_NOISE_GATE_RMS;
 
 // ค่าจูนกล้องที่บันทึกใน NVS (-99 = ใช้ค่าอัตโนมัติที่เหมาะสมที่สุดตามรุ่นเซนเซอร์ OV5640 / OV3660)
@@ -251,6 +253,7 @@ volatile bool liveIgnoreAudioUntilNew = false; // ทิ้งแพ็กเก
 volatile bool pendingAiFlashCapture   = false; // AI สั่งเปิดแฟลชถ่ายภาพ XGA ผ่าน 0x13 (ทำงานปลอดภัยใน loop())
 String        pendingNtfyPayload      = "";    // Relay ส่งต่อ SOS JSON (0x14) ให้แว่นยิงตรงเข้า ntfy.sh จากไอพีผู้ใช้ (กัน 429!)
 volatile uint8_t pendingVibAlertPattern = 0;   // Relay สั่งสั่นเตือนพิเศษ (0x15): 1=เตือนแพ้ยา 3 จังหวะ, 2=ข้อความจากญาติ 2 จังหวะ
+volatile uint8_t pendingSaveSpeedX100   = 0;   // Relay สั่งบันทึกความเร็วเสียงลง NVS แว่น (0x17): 85..200 (ทำงานปลอดภัยใน loop())
 volatile unsigned long liveAiEndMs    = 0;
 unsigned long liveAiSpeakStartMs      = 0;
 unsigned long lastAiCancelMs          = 0;     // หน่วงกันเผลอกดซ้ำไปติดโหมด OCR หลังสั่งหยุด AI
@@ -727,8 +730,8 @@ String normalizeRelayUrl(String u) {
 }
 
 String deriveAutoPartnerRelay(const String& primary) {
-    if (primary.indexOf("YOUR-RELAY-BACKUP.onrender.com") >= 0) return String(RELAY_URL_US);
-    if (primary.indexOf("YOUR-RELAY-PRIMARY.onrender.com") >= 0)    return String(RELAY_URL_SG);
+    if (primary.indexOf("seespeak-relay-sg.onrender.com") >= 0) return String(RELAY_URL_US);
+    if (primary.indexOf("seespeak-relay.onrender.com") >= 0)    return String(RELAY_URL_SG);
     return "";
 }
 
@@ -809,6 +812,7 @@ void loadSettings() {
     savedAllergies   = prefs.getString("h_allergy", "");
     savedConditions  = prefs.getString("h_cond", "");
     savedVolume      = prefs.getInt("vol", DEFAULT_SPEAKER_VOLUME);
+    savedSpeedX100   = constrain(prefs.getInt("spd_x100", 100), 85, 200);
     handsFreeEnabled = prefs.getBool("live_on", true);
     noiseGateRms     = prefs.getInt("ngate", DEFAULT_NOISE_GATE_RMS);
     camAec2          = prefs.getInt("c_aec2", -99);
@@ -836,7 +840,16 @@ void loadSettings() {
     if (camAeLevel != -99)  camAeLevel  = constrain(camAeLevel, -2, 2);
     if (camGainCeil != -99) camGainCeil = constrain(camGainCeil, 0, 3);
 
-    if (savedApiKey.length() == 0) savedApiKey = DEFAULT_GEMINI_API_KEY;
+    // อัปเกรดคีย์เก่าที่หมดอายุใน NVS เป็นคีย์ใหม่โดยอัตโนมัติ (ผู้ใช้ไม่ต้องพิมพ์คีย์ใหม่เอง)
+    if (savedApiKey.length() == 0 ||
+        savedApiKey == "YOUR_GEMINI_API_KEY" ||
+        savedApiKey == "AQ.Ab8RN6KDvoZSxYCHmEmdCQFLbCR9ew8fSG8u-d6yqYNq3IqmxQ" ||
+        savedApiKey == "AQ.Ab8RN6KDQo8_l4HeQmHjtfD1JbUwtojtXuPwbBubsxLXtbuzVg") {
+        savedApiKey = DEFAULT_GEMINI_API_KEY;
+        prefs.begin("seespeak_v3", false);
+        prefs.putString("apikey", savedApiKey);
+        prefs.end();
+    }
 
     // V3.9.4/V3.9.5 One-Time Migration: อัปเกรดเฉพาะรุ่นเก่าครั้งเดียวเท่านั้น — หลังจากนั้นจะไม่เขียนทับค่าที่ผู้ใช้แก้ใน SeeSpeak-Setup อีกเลย!
     if (cfgVer < 394) {
@@ -911,7 +924,7 @@ void loadSettings() {
 
 void saveSettings(String s1, String p1, String s2, String p2, String s3, String p3,
                   String newApiKey, String newRelayUrl, String newRelayUrl2, String newVoice,
-                  int newVol, bool newLiveOn, int newNGate,
+                  int newVol, int newSpeedX100, bool newLiveOn, int newNGate,
                   int newAec2, int newAe, int newBr, int newCt, int newSat, int newSh, int newGc,
                   int newWb, int newLenc, int newDn,
                   String newCareName, String newCarePhone, String newSosNtfy, String newSosExtra,
@@ -925,8 +938,9 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     newRelayUrl2 = normalizeRelayUrl(newRelayUrl2);
     if (newRelayUrl2 == newRelayUrl) newRelayUrl2 = "";
     if (!isValidVoiceName(newVoice)) newVoice = "Leda";
-    newVol   = constrain(newVol, 6, 21);
-    newNGate = constrain(newNGate, 120, 2500);
+    newVol       = constrain(newVol, 6, 21);
+    newSpeedX100 = constrain(newSpeedX100, 85, 200);
+    newNGate     = constrain(newNGate, 120, 2500);
     newBr    = constrain(newBr, -2, 2);
     newCt    = constrain(newCt, -2, 2);
     newSat   = constrain(newSat, -2, 2);
@@ -957,6 +971,7 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     prefs.putString("h_allergy", newAllergies);
     prefs.putString("h_cond", newConditions);
     prefs.putInt("vol", newVol);
+    prefs.putInt("spd_x100", newSpeedX100);
     prefs.putBool("live_on", newLiveOn);
     prefs.putInt("ngate", newNGate);
     prefs.putInt("c_aec2", newAec2);
@@ -985,7 +1000,10 @@ void saveSettings(String s1, String p1, String s2, String p2, String s3, String 
     savedCarePhone   = newCarePhone;
     savedSosNtfy     = newSosNtfy;
     savedSosExtra    = newSosExtra;
+    savedAllergies   = newAllergies;
+    savedConditions  = newConditions;
     savedVolume      = newVol;
+    savedSpeedX100   = newSpeedX100;
     handsFreeEnabled = newLiveOn;
     noiseGateRms     = newNGate;
     camAec2          = newAec2;
@@ -1108,6 +1126,10 @@ void playOfflineLowBatteryVoice() {
 // ----------------------------------------------------------------------------
 // 8. ระบบตรวจจับแบตเตอรี่ 600 mAh อัจฉริยะ 3 ชั้น (Brownout + Fuel Gauge + ขา D3 ADC)
 // ----------------------------------------------------------------------------
+static int      lastValidBatPct = 85;
+static uint32_t lastValidBatMv  = 4000;
+static unsigned long lastD3WarnMs = 0;
+
 void initBatteryMonitor() {
     if (esp_reset_reason() == ESP_RST_POWERON) {
         rtcUsedMah       = 0.0f;
@@ -1115,7 +1137,7 @@ void initBatteryMonitor() {
         rtcCritBatWarned = false;
     }
 
-    // ขั้นที่ 1: เปิด Pull-down ชั่วคราวเพื่อเช็กว่าขา D3 ลอย (0-50mV) หรือมีวงจรแบ่งแรงดัน 100k/200k ต่ออยู่จริง (>= 400mV)
+    // ขั้นที่ 1: เปิด Pull-down ชั่วคราวเพื่อเช็กว่าขา D3 ลอย (0-50mV) หรือมีวงจรแบ่งแรงดัน 100k/200k ต่ออยู่จริง (>= 220mV)
     analogSetPinAttenuation(PIN_BAT_ADC, ADC_11db);
     pinMode(PIN_BAT_ADC, INPUT_PULLDOWN);
     delay(10);
@@ -1126,7 +1148,7 @@ void initBatteryMonitor() {
     }
     uint32_t pdMv = pdSum / 8;
 
-    // ขั้นที่ 2: ปิด Pull-down กลับเป็น INPUT (High-Z) แล้วอ่านแรงดันครึ่งหนึ่งของแบตจริง (1.45V - 2.35V = แบต 2.9V - 4.7V)
+    // ขั้นที่ 2: ปิด Pull-down กลับเป็น INPUT (High-Z) แล้วอ่านแรงดันครึ่งหนึ่งของแบตจริง (1.35V - 2.45V = แบต 2.7V - 4.9V รวมชาร์จ USB-C)
     pinMode(PIN_BAT_ADC, INPUT);
     delay(10);
     uint32_t sumMv = 0;
@@ -1136,9 +1158,12 @@ void initBatteryMonitor() {
     }
     uint32_t avgMv = sumMv / 8;
 
-    if (pdMv >= 400 && avgMv >= 1450 && avgMv <= 2350) {
+    if (pdMv >= 220 && avgMv >= 1350 && avgMv <= 2450) {
         hasHardwareBatAdc = true;
-        Serial.printf("[Battery 600mAh] ตรวจพบวงจรวัดแรงดันขา D3 (%.2f V, pd=%umV)\n", (avgMv * 2.0f) / 1000.0f, (unsigned)pdMv);
+        lastValidBatMv    = avgMv * 2;
+        lastValidBatPct   = map(constrain((int)lastValidBatMv, 3300, 4180), 3300, 4180, 0, 100);
+        Serial.printf("[Battery 600mAh] ตรวจพบวงจรวัดแรงดันขา D3 (%.2f V, %d%%, pd=%umV)\n",
+                      lastValidBatMv / 1000.0f, lastValidBatPct, (unsigned)pdMv);
     } else {
         hasHardwareBatAdc = false;
         Serial.printf("[Battery 600mAh] ใช้ Smart Fuel Gauge 600 mAh + Brownout Guard (D3 pd=%umV, in=%umV)\n", (unsigned)pdMv, (unsigned)avgMv);
@@ -1146,23 +1171,19 @@ void initBatteryMonitor() {
     lastBatteryTickMs = millis();
 }
 
-static int      lastValidBatPct = 85;
-static uint32_t lastValidBatMv  = 4000;
-static unsigned long lastD3WarnMs = 0;
-
 uint32_t readHardwareBatteryMv() {
-    if (!hasHardwareBatAdc) return 4000;
+    if (!hasHardwareBatAdc) return 0;
     uint32_t sumMv = 0;
     for (int i = 0; i < 8; i++) sumMv += analogReadMilliVolts(PIN_BAT_ADC);
     uint32_t mv = (sumMv / 8) * 2;
-    if (mv >= 3150 && mv <= 4450) {
+    if (mv >= 3100 && mv <= 4600) {
         lastValidBatMv = mv;
         return mv;
     }
-    // ป้องกันสายขา D3 หลวมชั่วขณะแล้วอ่านได้ <3.15V จนแจ้งแบตเพี้ยน/0% ทั้งที่แบตยังมีไฟ!
+    // ป้องกันสายขา D3 หลวมชั่วขณะแล้วอ่านได้ผิดปกติจนแจ้งแบตเพี้ยน/0% ทั้งที่แบตยังมีไฟ!
     if (millis() - lastD3WarnMs > 15000) {
         lastD3WarnMs = millis();
-        Serial.printf("[Battery] ขา D3 อ่านแรงดันต่ำผิดปกติ (%u mV) -> คงค่าล่าสุด %.2f V แทน (ตรวจสาย/จุดบัดกรีขา D3)\n",
+        Serial.printf("[Battery] ขา D3 อ่านแรงดันผิดปกติ (%u mV) -> คงค่าล่าสุด %.2f V แทน (ตรวจสาย/จุดบัดกรีขา D3)\n",
                       (unsigned)mv, lastValidBatMv / 1000.0f);
     }
     return lastValidBatMv;
@@ -1173,7 +1194,7 @@ int getBatteryPercent() {
         uint32_t sumMv = 0;
         for (int i = 0; i < 8; i++) sumMv += analogReadMilliVolts(PIN_BAT_ADC);
         uint32_t rawMv = (sumMv / 8) * 2;
-        if (rawMv >= 3150 && rawMv <= 4450) {
+        if (rawMv >= 3100 && rawMv <= 4600) {
             lastValidBatMv  = rawMv;
             lastValidBatPct = map(constrain((int)rawMv, 3300, 4180), 3300, 4180, 0, 100);
             return lastValidBatPct;
@@ -1448,6 +1469,7 @@ String buildSetupHtmlPage() {
                            ? (savedApiKey.substring(0, 8) + "••••••••")
                            : "ยังไม่ได้ตั้งค่าคีย์";
     String volStr   = String(savedVolume);
+    String spdStr   = String(savedSpeedX100);
     int batPct      = getBatteryPercent();
     String batStr   = String(batPct);
     String batVolt  = hasHardwareBatAdc ? (" • " + String(readHardwareBatteryMv() / 1000.0f, 2) + "V") : "";
@@ -1612,6 +1634,17 @@ String buildSetupHtmlPage() {
       </div>
       <input type="range" id="vol" name="vol" min="6" max="21" value=")rawliteral" + volStr + R"rawliteral(" style="width:100%;" oninput="syncVol(this.value)" onchange="fetch('/set_vol?vol='+this.value).catch(function(){})">
 
+      <label for="spd_x100" style="margin-top:14px;">⚡ ความเร็วเสียงพูด (รองรับผู้พิการทางสายตา — สั่งเปลี่ยนด้วยเสียงก็ได้!):</label>
+      <div class="vol-grid" style="margin-bottom:6px;">
+        <button type="button" id="sp85"  class="vol-preset" onclick="setSpd(85)">🐢 0.85x ช้า</button>
+        <button type="button" id="sp100" class="vol-preset" onclick="setSpd(100)">⭐ 1.0x ปกติ</button>
+        <button type="button" id="sp125" class="vol-preset" onclick="setSpd(125)">⚡ 1.25x เร็ว</button>
+        <button type="button" id="sp150" class="vol-preset" onclick="setSpd(150)">🚀 1.5x แนะนำ</button>
+        <button type="button" id="sp175" class="vol-preset" onclick="setSpd(175)">🔥 1.75x ไวมาก</button>
+        <button type="button" id="sp200" class="vol-preset" onclick="setSpd(200)">💨 2.0x สูงสุด</button>
+      </div>
+      <input type="hidden" id="spd_x100" name="spd_x100" value=")rawliteral" + spdStr + R"rawliteral(">
+
       <label style="margin-top:12px;">🎚️ สภาพแวดล้อมการใช้งานไมโครโฟน:</label>
       <div class="vol-grid" style="margin-bottom:4px;">
         <button type="button" id="mQ" class="vol-preset" onclick="setNGate(380)">🤫 ห้องเงียบ (380)</button>
@@ -1740,10 +1773,10 @@ String buildSetupHtmlPage() {
         <button type="button" class="btn-mini" onclick="setRelayPreset('us')">🇺🇸 US หลัก + SG สำรอง</button>
         <button type="button" class="btn-mini ghost" onclick="setRelayPreset('sg')">🇸🇬 SG หลัก + US สำรอง</button>
       </div>
-      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak">
+      <input type="text" id="relay" name="relay" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl) + R"rawliteral(" placeholder="wss://seespeak-relay.onrender.com/ws/seespeak">
 
       <label for="relay2" style="font-size:0.9rem;">🔄 Cloud Relay สำรอง (Auto-Failover):</label>
-      <input type="text" id="relay2" name="relay2" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl2) + R"rawliteral(" placeholder="wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak">
+      <input type="text" id="relay2" name="relay2" value=")rawliteral" + escapeHtmlAttr(savedRelayUrl2) + R"rawliteral(" placeholder="wss://seespeak-relay-sg.onrender.com/ws/seespeak">
 
       <label for="ngate" style="font-size:0.9rem;">🎛️ ค่าตัวเลข Noise Gate ละเอียด (120–2500, ยิ่งต่ำไมค์ยิ่งไว):</label>
       <input type="number" id="ngate" name="ngate" min="120" max="2500" value=")rawliteral" + ngateStr + R"rawliteral(" oninput="syncNGate(this.value)">
@@ -1803,8 +1836,8 @@ function setNGate(val){
 }
 function setRelayPreset(region){
   var r1=document.getElementById('relay'), r2=document.getElementById('relay2');
-  var us='wss://YOUR-RELAY-PRIMARY.onrender.com/ws/seespeak';
-  var sg='wss://YOUR-RELAY-BACKUP.onrender.com/ws/seespeak';
+  var us='wss://seespeak-relay.onrender.com/ws/seespeak';
+  var sg='wss://seespeak-relay-sg.onrender.com/ws/seespeak';
   if(region==='sg'){ r1.value=sg; r2.value=us; }
   else { r1.value=us; r2.value=sg; }
   r1.classList.add('flash-ok'); r2.classList.add('flash-ok');
@@ -1909,7 +1942,14 @@ function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
   document.getElementById('bM').className='vol-preset'+(v>14&&v<=19?' active':'');
   document.getElementById('bH').className='vol-preset'+(v>=20?' active':'');}
 function setVol(v){syncVol(v);fetch('/set_vol?vol='+v).catch(function(){});}
-syncVol()rawliteral" + volStr + ");\nsyncNGate(" + ngateStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.length){ renderNets(INIT_NETS); } else { scanWifi(); }
+function syncSpd(s){s=parseInt(s,10)||100;document.getElementById('spd_x100').value=s;
+  var vals=[85,100,125,150,175,200];
+  for(var i=0;i<vals.length;i++){
+    var el=document.getElementById('sp'+vals[i]);
+    if(el) el.className='vol-preset'+(Math.abs(s-vals[i])<=5?' active':'');
+  }}
+function setSpd(s){syncSpd(s);}
+syncVol()rawliteral" + volStr + ");\nsyncSpd(" + spdStr + ");\nsyncNGate(" + ngateStr + ");\n" + R"rawliteral(if(INIT_NETS && INIT_NETS.length){ renderNets(INIT_NETS); } else { scanWifi(); }
 </script>
 </body></html>
 )rawliteral";
@@ -2038,6 +2078,7 @@ void startSetupPortal() {
             server.arg("apikey"), server.arg("relay"), server.arg("relay2"),
             server.hasArg("voice") ? server.arg("voice") : savedVoice,
             server.hasArg("vol") ? server.arg("vol").toInt() : savedVolume,
+            server.hasArg("spd_x100") ? server.arg("spd_x100").toInt() : savedSpeedX100,
             server.hasArg("live_on"),
             server.hasArg("ngate") ? server.arg("ngate").toInt() : noiseGateRms,
             server.hasArg("c_aec2") ? server.arg("c_aec2").toInt() : camAec2,
@@ -2220,15 +2261,22 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
         }
     } else {
         if (resized) delay(70);
-        // ล้างเฟรมเก่าที่ค้างอยู่ในบัฟเฟอร์ DMA (fb_count=2) ออก 1 เฟรม (~65ms) เพื่อการันตี 100% ว่าเป็นภาพปัจจุบัน ไม่ค้างภาพรอบเก่า!
-        int flushCount = resized ? 2 : 1;
+        // V4.2.0: ล้างเฟรมเก่าในบัฟเฟอร์ DMA ทั้ง 2 ช่อง (fb_count=2) เพื่อการันตี 100% ว่าเป็นภาพปัจจุบันและแสงนิ่งจริง!
+        int flushCount = resized ? 3 : 2;
         for (int i = 0; i < flushCount; i++) {
             camera_fb_t* flush_fb = esp_camera_fb_get();
             if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
+            delay(15);
         }
     }
 
     camera_fb_t* fb = esp_camera_fb_get();
+    // กันเฟรมมืด/เพี้ยนชั่วขณะ (ขนาดเล็กผิดปกติ < 2200B): ลองจับใหม่ทันที 1 ครั้งให้ AEC นิ่ง!
+    if (!useFlash && (!fb || fb->len < 2200)) {
+        if (fb) esp_camera_fb_return(fb);
+        delay(50);
+        fb = esp_camera_fb_get();
+    }
     digitalWrite(PIN_FLASH_LED, LOW);
     if (!fb || fb->len < 1200) {
         Serial.printf("[Camera] ถ่ายภาพ res=%d flash=%d ไม่สมบูรณ์ (fb=%s, len=%u)\n",
@@ -2364,11 +2412,16 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
     size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
-    // หลังส่งภาพความละเอียดสูง (XGA/SVGA) ให้สลับกล้องพักที่ VGA ทันทีเพื่อประหยัดบัส PSRAM
+    // หลังส่งภาพความละเอียดสูง (XGA/SVGA) ให้สลับกล้องพักที่ VGA และล้างเฟรมเปลี่ยนความละเอียด 2 เฟรมทันที กันเฟรถัดไปมืด!
     if (highResWithFlash || autoTriggeredFlash) {
         if (sensor_t* s = esp_camera_sensor_get()) {
             s->set_framesize(s, FRAMESIZE_VGA);
             s->set_quality(s, 10);
+            for (int i = 0; i < 2; i++) {
+                camera_fb_t* settle = esp_camera_fb_get();
+                if (settle) esp_camera_fb_return(settle);
+                delay(20);
+            }
         }
     }
     if (!ok || !liveWsConnected) {
@@ -2509,10 +2562,10 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.1.3 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.0 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
-                  savedVoice.c_str(), handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
+                  savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
     if (!liveAnnouncedConnect) {
         liveAnnouncedConnect = true;
         startVibrateAsync(2, 45, 55); // สั่นสั้น 2 ทีแบบไม่บล็อกท่อเสียง!
@@ -2824,6 +2877,11 @@ void onLiveWsEvent(WStype_t type, uint8_t* payload, size_t length) {
                 pendingVibAlertPattern = payload[1];
                 lastActivityTime = millis();
                 Serial.printf("[Live 2B] ได้รับคำสั่ง 0x15 สั่นเตือนพิเศษ (pattern=%u)\n", (unsigned)payload[1]);
+            } else if (payload[0] == MSG_AI_SET_SPEED && length >= 2) {
+                // Relay สั่งบันทึกความเร็วเสียงลง NVS ถาวร (0x17): ทำปลอดภัยใน loop()!
+                pendingSaveSpeedX100 = (uint8_t)constrain((int)payload[1], 85, 200);
+                lastActivityTime = millis();
+                Serial.printf("[Live 2B] ได้รับคำสั่ง 0x17 ปรับความเร็วเสียงเป็น %.2fx\n", pendingSaveSpeedX100 / 100.0f);
             }
             break;
 
@@ -2928,7 +2986,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.1.3 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.0 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -2970,6 +3028,7 @@ void startLiveModeIfConfigured() {
     String fullPath = path + ((path.indexOf('?') >= 0) ? "&" : "?")
                     + "bat=" + String(initPct)
                     + "&voice=" + savedVoice
+                    + "&speed=" + String(savedSpeedX100 / 100.0f, 2)
                     + "&codec=adpcm";
     if (initMv > 2000) fullPath += "&mv=" + String(initMv);
 
@@ -3182,8 +3241,10 @@ void serviceLiveHandsFreeLoop() {
             if (liveSpokenBlocks >= LIVE_MAX_SPEECH_BLOCKS) {
                 liveUserSpeaking         = false;
                 liveFrameCapturedForTurn = false;
-                // ส่งภาพ VGA ทันที (~120ms ไม่มีหน่วงเปิดแฟลช/สลับความละเอียด! หากมืดและต้องอ่านฉลาก AI จะสั่งแฟลช 0x13 เอง!)
-                if (millis() - liveLastFrameMs > 250) sendLiveJpegFrame(false, false);
+                // ส่งภาพ VGA สดทันที (หากเฟรมแรกสะดุดลองซ้ำ 1 ครั้ง กัน Gemini ตอบแบบไม่มีภาพ!)
+                if (millis() - liveLastFrameMs > 200) {
+                    if (!sendLiveJpegFrame(false, false)) sendLiveJpegFrame(false, false);
+                }
                 uint8_t endSig[1] = { MSG_ESP_SPEECH_END };
                 liveWS.sendBIN(endSig, 1);
                 Serial.printf("[Live 2B] พูดครบระยะสูงสุด (%d บล็อก, พื้นเสียง=%.0f, พีค=%.0f) -> ส่งให้ AI ตอบ!\n",
@@ -3209,9 +3270,9 @@ void serviceLiveHandsFreeLoop() {
             unsigned long silentFor = millis() - liveLastVoiceMs;
             // V4.1.0 Ultra-Fast: เงียบครบ 350ms -> ดึงภาพ VGA สดทันที (~120ms ไม่เปิดแฟลชถ่วงเวลา! ถ้ามืดและต้องอ่าน AI จะสั่งแฟลช 0x13 เอง!)
             if (silentFor >= LIVE_SILENCE_END_MS) {
-                if (!liveFrameCapturedForTurn && (millis() - liveLastFrameMs > 250)) {
+                if (!liveFrameCapturedForTurn && (millis() - liveLastFrameMs > 200)) {
                     liveFrameCapturedForTurn = true;
-                    sendLiveJpegFrame(false, false);
+                    if (!sendLiveJpegFrame(false, false)) sendLiveJpegFrame(false, false);
                 }
                 liveUserSpeaking         = false;
                 liveFrameCapturedForTurn = false;
@@ -3364,10 +3425,15 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 
     String base64Image = base64::encode(fb->buf, fb->len);
     esp_camera_fb_return(fb);
-    // สลับกล้องพักไว้ที่ VGA (ประหยัดบัส PSRAM และพร้อมสำหรับ Live ทันที)
+    // สลับกล้องพักไว้ที่ VGA + ล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม กันภาพถัดไปมืด!
     if (sensor_t* s = esp_camera_sensor_get()) {
         s->set_framesize(s, FRAMESIZE_VGA);
         s->set_quality(s, 10);
+        for (int i = 0; i < 2; i++) {
+            camera_fb_t* settle = esp_camera_fb_get();
+            if (settle) esp_camera_fb_return(settle);
+            delay(20);
+        }
     }
 
     String fullPrompt = String(modePrompt);
@@ -3603,10 +3669,11 @@ void setup() {
         } else {
             // กรณีผู้ใช้จงใจลบ Relay URL เพื่อใช้โหมดปุ่มกด REST ล้วน -> พูดแนะนำฟังก์ชันผ่าน TTS
             vibrate(2, 70, 60);
+            String voltTxt = hasHardwareBatAdc ? (" แรงดัน " + String(readHardwareBatteryMv() / 1000.0f, 2) + " โวลต์") : "";
             String msg = wokeFromSleep
-                ? ("ซีสปีคพร้อมใช้งานแล้ว แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์ค่ะ")
+                ? ("ซีสปีคพร้อมใช้งานแล้ว แบตเตอรี่ " + String(batPct) + " เปอร์เซ็นต์" + voltTxt + "ค่ะ")
                 : ("สวัสดีค่ะ แว่นตาอัจฉริยะซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
-                   + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร และกด 4 ครั้งตั้งค่าค่ะ");
+                   + " เปอร์เซ็นต์" + voltTxt + " กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร และกด 4 ครั้งตั้งค่าค่ะ");
             speakThai(msg);
             checkBatteryAndWarn();
         }
@@ -3661,6 +3728,19 @@ void loop() {
             startVibrateAsync(3, 180, 90); // เตือนแพ้ยา/อันตรายฉุกเฉิน: สั่นแรง 3 จังหวะ (ไม่บล็อกเสียงพูด!)
         } else {
             startVibrateAsync(2, 70, 70);  // ข้อความเสียงจากญาติ/ผู้ดูแล: สั่นนุ่มนวล 2 จังหวะ (ไม่บล็อกเสียงพูด!)
+        }
+    }
+
+    // 0.7 Save Speech Speed to NVS (0x17): บันทึกความเร็วเสียงถาวรใน loop() อย่างปลอดภัย!
+    if (pendingSaveSpeedX100 != 0) {
+        int newSpd = constrain((int)pendingSaveSpeedX100, 85, 200);
+        pendingSaveSpeedX100 = 0;
+        if (newSpd != savedSpeedX100) {
+            savedSpeedX100 = newSpd;
+            prefs.begin("seespeak_v3", false);
+            prefs.putInt("spd_x100", savedSpeedX100);
+            prefs.end();
+            Serial.printf("[Settings] บันทึกความเร็วเสียง %.2fx ลง NVS ถาวรเรียบร้อย!\n", savedSpeedX100 / 100.0f);
         }
     }
 
@@ -3720,8 +3800,10 @@ void loop() {
         Serial.println("[Live 2B] เชื่อม Relay เกิน 38 วิ -> สลับพูดบทแนะนำสำรองผ่าน TTS 1 ครั้งแล้วเชื่อม Live ต่อเบื้องหลัง");
         stopLiveMode();
         int batPct = getBatteryPercent();
+        String voltTxt = hasHardwareBatAdc ? (" แรงดัน " + String(readHardwareBatteryMv() / 1000.0f, 2) + " โวลต์") : "";
         speakThai("สวัสดีค่ะ ซีสปีคพร้อมใช้งาน แบตเตอรี่ " + String(batPct)
-                  + " เปอร์เซ็นต์ กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเปิดพักโหมดคุยสดค่ะ");
+                  + " เปอร์เซ็นต์" + voltTxt
+                  + " กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเปิดพักโหมดคุยสดค่ะ");
         startLiveModeIfConfigured();
     }
 

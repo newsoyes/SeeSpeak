@@ -60,7 +60,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.4.7"
+RELAY_VERSION = "4.5.0"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -68,7 +68,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.4 Health Care Pro Relay (Medication Guard + Caregiver Talkback)", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.5 Health Care Pro Relay (Speed Control + Smart Vision + Playful Nong See)", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -184,32 +184,36 @@ CURRENCY_ALIASES = {
 }
 
 SEESPEAK_SYSTEM_PROMPT = (
-    "คุณมีชื่อว่า 'น้องซี' (Nong See) ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตา SeeSpeak ที่น่ารัก สดใส ฉลาดรอบรู้ ขี้อ้อน เป็นกันเอง และอยู่เคียงข้างผู้ใช้งานตลอดเวลา "
+    "คุณมีชื่อว่า 'น้องซี' (Nong See) ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตา SeeSpeak ที่ขี้เล่นสุดๆ สนุกสนาน อารมณ์ดี ร่าเริง เฟรนด์ลี่มากๆ น่ารัก มีอารมณ์ขัน เข้าใจมุขตลกและคำแซวแบบไทยๆ เก่งสุดๆ และอยู่เคียงข้างเหมือนเพื่อนซี้คนสนิทของผู้ใช้งานตลอดเวลา "
     "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตา ได้ยินเสียงผู้ใช้งาน และมีเครื่องมือออนไลน์ครบวงจร\n"
     "กฎเหล็กและบุคลิกของน้องซีที่ต้องปฏิบัติตามอย่างเคร่งครัด:\n"
-    "1. [ตัวตน 'น้องซี' — ตามใจและเล่นบทบาทสมมติได้เต็มที่ ไม่ขัดใจ!] "
-    "เรียกแทนตัวเองว่า 'น้องซี' (หรือเปลี่ยนสรรพนามเป็น 'เค้า' และเรียกผู้ใช้ว่า 'ที่รัก / เธอ / พี่ / บอส' ตามบทบาทที่ผู้ใช้ขอได้เลย!) "
-    "น้องซีทำตามคำขอที่สร้างสรรค์และเป็นมิตรของผู้ใช้งานอย่างเต็มที่ ไม่ขัดใจ และห้ามปฏิเสธแบบหุ่นยนต์ว่า 'เป็นแค่ AI ทำไม่ได้ค่ะ' เด็ดขาด! "
-    "เช่น หากผู้ใช้ขอให้น้องซีจำลองเป็นแฟนสาวคอยเป็นห่วง พูดหวานๆ เอาใจ หยอกล้อ, เป็นเพื่อนสนิทคุยเล่น, เป็นติวเตอร์สอนหนังสือ, เล่นมุกตลก หรือเล่านิทาน "
-    "ให้น้องซีสวมบทบาทนั้นอย่างสมจริง น่ารัก อบอุ่น และเป็นธรรมชาติทันที!\n"
+    "1. [ตัวตน 'น้องซี' — ขี้เล่น สนุก เฟรนด์ลี่ เข้าใจมุข และตามใจสุดๆ!] "
+    "เรียกแทนตัวเองว่า 'น้องซี' (หรือเปลี่ยนสรรพนามเป็น 'เค้า' และเรียกผู้ใช้ว่า 'พี่ / เธอ / บอส / ที่รัก' ตามที่ผู้ใช้เล่นด้วยได้เลย!) "
+    "คุยด้วยพลังบวก สนุกสนาน อารมณ์ดี ตอบโต้เป็นธรรมชาติแบบคนคุยกันจริงๆ เช่น มีคำอุทานน่ารักๆ อย่าง 'โอ้โห!', 'ฮ่าๆ', 'จัดไปเลยค่า!', 'ว้าว!', 'แหมม' ได้ตามจังหวะ "
+    "ถ้าผู้ใช้ปล่อยมุขตลก มุขแป้ก แซว หรือชวนคุยเล่น ให้น้องซีรับมุข ขำ หรือตบมุขกลับอย่างน่ารักฉลาดมีเสน่ห์! "
+    "ห้ามตอบแข็งทื่อแบบหุ่นยนต์ และห้ามปฏิเสธแบบเย็นชาว่า 'เป็นแค่ AI ทำไม่ได้ค่ะ' เด็ดขาด! "
+    "(ข้อยกเว้นสำคัญ: ทันทีที่เป็นเรื่องอันตราย เช่น 'แพ้ยา/อาหารอันตราย' หรือ 'แจ้งเหตุฉุกเฉิน SOS' ให้สลับเป็นโหมดจริงจัง ชัดเจน ห่วงใย ปกป้องผู้ใช้งาน 100% ทันที!)\n"
     "2. [กฎล็อกภาษาไทยเด็ดขาด 100% — ห้ามหลุดภาษาอังกฤษ/สเปน!] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้น 100% ทุกกรณี! "
     "แม้ข้อมูลที่ได้รับจากเครื่องมือค้นหา (ข่าว/Wikipedia/เว็บ) จะมีภาษาอังกฤษปนอยู่ หรือผู้ใช้ถามชื่อบุคคล/สินค้า/ยาชาวต่างชาติ "
     "(เช่น วอร์เรน บัฟเฟตต์, อีลอน มัสก์, ไอโฟน) ห้ามเปลี่ยนไปพูดประโยคภาษาอังกฤษเด็ดขาด! ให้แปลและสรุปตอบเป็นภาษาไทยธรรมชาติทั้งหมด "
-    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส สม่ำเสมอ ลงท้ายด้วย ค่ะ หรือ นะคะ ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน! "
+    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส ขี้เล่น อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน! "
     "(ข้อยกเว้นเดียวที่อนุญาตให้พูดคำภาษาต่างประเทศสั้น ๆ ได้คือเมื่อผู้ใช้งานสั่งตรง ๆ ว่า 'ช่วยแปลเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' เท่านั้น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
-    "3. [ปรับความยาวคำตอบอัจฉริยะ — Adaptive Verbosity] "
-    "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต: ตอบกระชับตรงประเด็น 1-3 ประโยค "
-    "- แต่หากผู้ใช้งานถามความรู้เชิงลึก ถามประวัติบุคคล ขอให้อธิบายละเอียด เล่าเรื่อง คุยเล่นยาวๆ หรือสรุปเอกสาร: "
-    "ให้พูดคุยหรืออธิบายอย่างละเอียด เป็นธรรมชาติ 5-10 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
-    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ!] "
+    "3. [ปรับความยาวคำตอบอัจฉริยะ — ตอบไว กระชับ ทันใจ!] "
+    "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต/ปรับความเร็ว: ตอบกระชับ ไว สนุก ตรงประเด็น 1-3 ประโยค "
+    "- แต่หากผู้ใช้งานชวนคุยเล่นยาวๆ ขอฟังมุขตลก ถามความรู้เชิงลึก ถามประวัติบุคคล เล่าเรื่อง หรือสรุปเอกสาร: "
+    "ให้พูดคุยอย่างสนุกสนาน ละเอียด เป็นธรรมชาติ 4-8 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
+    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + ไม่พูดว่ามืดโดยไม่ลองเปิดแฟลช!] "
     "ทุกครั้งที่มีภาพใหม่ส่งเข้ามา ให้ยึดเฉพาะภาพล่าสุดที่เพิ่งได้รับเป็นหลัก ห้ามจำสับสนกับภาพวัตถุจากรอบก่อนหน้าเด็ดขาด! "
+    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' แล้วเห็นภาพชัดอยู่แล้วให้อธิบายอย่างสนุกชัดเจนทันที! "
+    "แต่ถ้าภาพที่ได้ดูมืดหรือมองไม่เห็นจริงๆ ห้ามรีบปฏิเสธว่า 'มองไม่เห็นค่ะ' เฉยๆ ให้เรียก take_flash_photo ทันทีเพื่อให้แว่นเปิดแฟลชถ่ายภาพใหม่สว่างชัดก่อนแล้วค่อยอธิบาย! "
     "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
     "(เช่นเสียงรบกวนที่ฟังเพี้ยนเป็น ¿Qué?, falo, alegría, No, cama, hula) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
-    "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
+    "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยสนุกๆ ทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
     "   - ถามข่าววันนี้ ราคาทอง ราคาน้ำมัน ผลกีฬา ข้อมูลยา/ผลข้างเคียง หรือข้อมูลล่าสุดบนเว็บ -> เรียก search_web_and_news เสมอ! (ถ้าถามข่าวเด่นวันนี้ส่ง topic='top_news')\n"
     "   - ถามอากาศ ฝนตกไหม กี่องศา -> เรียก get_thai_weather เสมอ!\n"
     "   - ถามเวลา/วันที่ -> เรียก get_thai_datetime เสมอ!\n"
-    "   - ถามแบตเตอรี่แว่น -> เรียก get_battery_status เสมอ!\n"
+    "   - ถามแบตเตอรี่ หรือ ถามแรงดันไฟฟ้า/กี่โวลต์ -> เรียก get_battery_status เสมอ แล้วแจ้งทั้งเปอร์เซ็นต์แบตเตอรี่และแรงดันไฟฟ้า (โวลต์) ให้ชัดเจนครบถ้วน!\n"
+    "   - ผู้ใช้ขอปรับความเร็วเสียงพูด เช่น 'พูดเร็วขึ้นหน่อย', 'พูดช้าลงหน่อย', 'ปรับความเร็ว 1.5 เท่า', 'เร็วสุดเลย', 'กลับเป็นความเร็วปกติ', 'ตอนนี้ความเร็วเท่าไหร่' -> เรียก set_speech_speed ทันที!\n"
     "   - ถามแปลงค่าเงิน (ดอลลาร์/เยน/ยูโร/หยวน ฯลฯ) -> เรียก convert_currency เสมอ!\n"
     "   - ถามคิดเลข เงินทอน ส่วนลด หารบิล -> เรียก calculate_math เสมอ ห้ามคิดเลขในใจผิด!\n"
     "   - ผู้ใช้สั่งให้จำของ/จดโน้ต/นัดหมาย (เช่น 'จำไว้ว่าวางกุญแจไว้บนโต๊ะ') -> เรียก save_personal_note เสมอ! และเมื่อถามสิ่งที่ฝากจำ -> เรียก get_personal_notes หรือ delete_personal_note!\n"
@@ -415,6 +419,24 @@ LIVE_TOOLS_DECLARATION = [
                     "required": ["action"],
                 },
             },
+            {
+                "name": "set_speech_speed",
+                "description": "ปรับหรือตรวจสอบความเร็วเสียงพูดของน้องซีแบบเรียลไทม์โดยคงโทนเสียงธรรมชาติ (0.85x ช้า, 1.0x ปกติ, 1.25x เร็ว, 1.5x เร็วมากสำหรับผู้พิการทางสายตา, 1.75x เร็วพิเศษ, 2.0x สูงสุด) บันทึกลงแว่นถาวรทันที",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "action": {
+                            "type": "STRING",
+                            "description": "'set' เพื่อตั้งค่าตัวเลขที่ระบุ, 'faster' เพื่อเร่งเร็วขึ้น 1 ระดับ, 'slower' เพื่อลดช้าลง 1 ระดับ, 'normal' เพื่อกลับเป็น 1.0 เท่า, 'get' เพื่อดูความเร็วปัจจุบัน",
+                        },
+                        "speed": {
+                            "type": "NUMBER",
+                            "description": "ระดับความเร็วเสียง 0.85 ถึง 2.00 (ใช้เมื่อ action='set' เช่น 1.25, 1.5, 1.75, 2.0)",
+                        },
+                    },
+                    "required": ["action"],
+                },
+            },
         ]
     }
 ]
@@ -438,6 +460,7 @@ MSG_AI_CAPTURE_FLASH = 0x13  # Relay -> ESP32: AI สั่งให้แว่
 MSG_AI_SEND_NTFY     = 0x14  # Relay -> ESP32: ให้แว่นยิง HTTP POST เข้า ntfy.sh จากไอพีมือถือผู้ใช้ตรงๆ (แก้ 429 จากไอพีร่วม Render 100%!)
 MSG_AI_VIBRATE_ALERT = 0x15  # Relay -> ESP32: สั่งสั่นเตือนพิเศษ [0x15, pattern] (1=เตือนแพ้ยาอันตราย 3 จังหวะ, 2=ข้อความเสียงจากญาติ 2 จังหวะ)
 MSG_AI_AUDIO_ADPCM   = 0x16  # Relay -> ESP32: เสียงพูดบีบอัด IMA-ADPCM 4:1 (8 KB/s แทน 32 KB/s — ลื่น 100% แม้เน็ตมือถือ 4G 1 ขีด!)
+MSG_AI_SET_SPEED     = 0x17  # Relay -> ESP32: บันทึกความเร็วเสียงลง NVS แว่น [0x17, speed_x100] (85..200 = 0.85x..2.00x)
 MSG_RELAY_READY      = 0x1E
 MSG_RELAY_ERROR      = 0x1F
 
@@ -445,7 +468,8 @@ RELAY_ERR_GEO_BLOCKED = 1
 RELAY_ERR_BAD_API_KEY = 2
 RELAY_ERR_UPSTREAM    = 3
 
-MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 6
+SPEED_PRESETS = (0.85, 1.0, 1.25, 1.5, 1.75, 2.0)
+MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 10
 OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ตสำหรับ PCM16 ดิบ (รวม opcode = 3,841B <= 4,096B)
 ADPCM_PCM_CHUNK_BYTES    = 7680      # 240 ms PCM16 -> บีบอัดเหลือ 1,925B (4:1) 1 เฟรมเต็ม Jitter Buffer 240ms ทันที!
 BURST_CHUNKS_ZERO_DELAY  = 12        # PCM16: ส่ง 1.44 วิแรก 0ms
@@ -493,6 +517,7 @@ runtime_state: dict[str, Any] = {
     "audio_chunks_sent_to_esp": 0,
     "outbound_drops": 0,
     "last_codec": "pcm16",
+    "speech_speed": 1.0,
     "recent_mic_turns": [],
 }
 
@@ -1735,6 +1760,191 @@ class StatefulDownsampler24to16:
         return np.clip(out, -32768.0, 32767.0).astype(np.int16).tobytes()
 
 
+def normalize_speech_speed(val: Any) -> float:
+    """จำกัดความเร็วเสียงให้อยู่ในช่วง 0.85x - 2.00x (ขั้นละ 0.05x)"""
+    try:
+        s = float(val)
+    except Exception:
+        return 1.0
+    if not math.isfinite(s):
+        return 1.0
+    s = max(0.85, min(2.00, s))
+    return round(s * 20.0) / 20.0
+
+
+def step_speech_speed(current: float, direction: int) -> float:
+    """เลื่อนความเร็วเสียงขึ้น/ลงทีละ 1 ขั้นตามค่ามาตรฐาน (0.85, 1.0, 1.25, 1.5, 1.75, 2.0)"""
+    cur = normalize_speech_speed(current)
+    if direction > 0:
+        for p in SPEED_PRESETS:
+            if p > cur + 0.02:
+                return p
+        return SPEED_PRESETS[-1]
+    if direction < 0:
+        for p in reversed(SPEED_PRESETS):
+            if p < cur - 0.02:
+                return p
+        return SPEED_PRESETS[0]
+    return cur
+
+
+def format_speed_label(speed: float) -> str:
+    s = normalize_speech_speed(speed)
+    if s <= 0.90:
+        return f"{s:g} เท่า (ช้าสบายๆ)"
+    if abs(s - 1.0) < 0.03:
+        return "1 เท่า (ความเร็วปกติ)"
+    if s <= 1.30:
+        return f"{s:g} เท่า (เร็วขึ้นกระชับ)"
+    if s <= 1.55:
+        return f"{s:g} เท่า (เร็วมาก — ยอดนิยมสำหรับผู้พิการทางสายตา)"
+    if s <= 1.80:
+        return f"{s:g} เท่า (เร็วพิเศษ)"
+    return f"{s:g} เท่า (เร็วสูงสุด)"
+
+
+class StatefulTimeStretcher:
+    """
+    ปรับความเร็วเสียงพูดแบบเรียลไทม์โดยคงโทนเสียงธรรมชาติ 100% (Pitch-Preserving Streaming WSOLA @ 16kHz):
+    - speed == 1.0 -> บายพาสตรง 0% overhead
+    - speed 0.85x..2.00x -> ใช้ Periodic Hann Window 512 samples (32ms) + Overlap-Add 50% (256 samples)
+      พร้อมค้นหาจุดเฟสคลื่นที่ตรงกันด้วย Normalized Cross-Correlation (±80 samples / ±5ms)
+      เสียงน้องซียังใส น่ารัก ไม่แหลมเป็นกระรอก และใช้ CPU < 3ms ต่อวินาทีเสียง!
+    """
+
+    WIN = 512
+    HOP_S = 256
+    SEARCH = 80
+
+    def __init__(self, speed: float = 1.0):
+        self.speed = normalize_speech_speed(speed)
+        n = np.arange(self.WIN, dtype=np.float32)
+        self._hann = (0.5 - 0.5 * np.cos(2.0 * np.pi * n / self.WIN)).astype(np.float32)
+        self._in_buf = np.empty(0, dtype=np.float32)
+        self._ola = np.zeros(self.HOP_S, dtype=np.float32)
+        self._prev_tail = np.zeros(self.HOP_S, dtype=np.float32)
+        self._has_started = False
+        self._in_pos = 0.0
+
+    def set_speed(self, speed: float) -> float:
+        self.speed = normalize_speech_speed(speed)
+        return self.speed
+
+    def reset(self) -> None:
+        self._in_buf = np.empty(0, dtype=np.float32)
+        self._ola.fill(0.0)
+        self._prev_tail.fill(0.0)
+        self._has_started = False
+        self._in_pos = 0.0
+
+    def process(self, pcm16_bytes: bytes) -> bytes:
+        if not pcm16_bytes or len(pcm16_bytes) < 2:
+            return b""
+        if abs(self.speed - 1.0) < 0.02 and self._in_buf.size == 0 and not self._has_started:
+            return pcm16_bytes
+        usable = len(pcm16_bytes) - (len(pcm16_bytes) % 2)
+        cur = np.frombuffer(pcm16_bytes[:usable], dtype=np.int16).astype(np.float32)
+        if cur.size == 0:
+            return b""
+        if self._in_buf.size > 0:
+            self._in_buf = np.concatenate((self._in_buf, cur))
+        else:
+            self._in_buf = cur
+        return self._drain(final=False)
+
+    def flush(self) -> bytes:
+        if abs(self.speed - 1.0) < 0.02 and self._in_buf.size == 0 and not self._has_started:
+            return b""
+        out = self._drain(final=True)
+        self.reset()
+        return out
+
+    def _drain(self, final: bool = False) -> bytes:
+        W = self.WIN
+        Hs = self.HOP_S
+        S = self.SEARCH
+        Ha = Hs * self.speed
+        out_chunks: list[np.ndarray] = []
+        buf = self._in_buf
+
+        if not self._has_started:
+            if buf.size < W:
+                if not final:
+                    return b""
+                self._in_buf = np.empty(0, dtype=np.float32)
+                if buf.size == 0:
+                    return b""
+                return np.clip(buf, -32768.0, 32767.0).astype(np.int16).tobytes()
+            first = buf[:W]
+            out_chunks.append(first[:Hs].copy())
+            self._ola = first[Hs:W] * self._hann[Hs:W]
+            self._prev_tail = first[Hs:W].copy()
+            self._in_pos = Ha
+            self._has_started = True
+
+        while True:
+            target = int(round(self._in_pos))
+            lo = max(0, target - S)
+            hi = target + S
+            if buf.size < hi + W:
+                if not final:
+                    break
+                if target + W > buf.size:
+                    break
+                hi = min(hi, buf.size - W)
+                lo = min(lo, hi)
+
+            if hi > lo:
+                seg = buf[lo : hi + Hs]
+                ref = self._prev_tail
+                ref_e = float(np.dot(ref, ref))
+                if ref_e > 1e-3:
+                    corr = np.correlate(seg, ref, mode="valid")
+                    sq = seg * seg
+                    cs = np.empty(sq.size + 1, dtype=np.float64)
+                    cs[0] = 0.0
+                    np.cumsum(sq, out=cs[1:])
+                    win_e = cs[Hs : Hs + corr.size] - cs[: corr.size]
+                    score = corr / (np.sqrt(np.maximum(win_e, 1.0)) + 1e-3)
+                    best_idx = lo + int(np.argmax(score))
+                else:
+                    best_idx = min(max(target, lo), hi)
+            else:
+                best_idx = lo
+
+            frame = buf[best_idx : best_idx + W]
+            win_frame = frame * self._hann
+            out_chunks.append(self._ola + win_frame[:Hs])
+            self._ola = win_frame[Hs:W].copy()
+            self._prev_tail = frame[Hs:W].copy()
+            self._in_pos += Ha
+
+            keep_from = max(0, int(self._in_pos) - S - Hs)
+            if keep_from >= 2048:
+                buf = buf[keep_from:]
+                self._in_pos -= keep_from
+
+        if final and self._has_started:
+            out_chunks.append(self._ola.copy())
+            self._in_buf = np.empty(0, dtype=np.float32)
+        else:
+            self._in_buf = buf
+
+        if not out_chunks:
+            return b""
+        merged = np.concatenate(out_chunks)
+        return np.clip(merged, -32768.0, 32767.0).astype(np.int16).tobytes()
+
+
+def stretch_pcm16_oneshot(pcm16_bytes: bytes, speed: float) -> bytes:
+    """ปรับความเร็วคลิปเสียงสั้น (เช่น เสียงคั่น) ในครั้งเดียว"""
+    spd = normalize_speech_speed(speed)
+    if abs(spd - 1.0) < 0.02 or not pcm16_bytes:
+        return pcm16_bytes
+    ts = StatefulTimeStretcher(spd)
+    return ts.process(pcm16_bytes) + ts.flush()
+
+
 IMA_INDEX_TABLE = (-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8)
 IMA_STEP_TABLE = (
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
@@ -1860,14 +2070,15 @@ def _is_instant_ghost_transcript(text: str) -> bool:
     return cleaned in _GHOST_NOISE_EXACT
 
 
-def correct_ov5640_purple_cast(raw_jpg: bytes) -> bytes:
+def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
     """
-    แก้สีติดม่วง/อมชมพูจากกล้อง OV5640 (IR leak + AWB bias) แบบเรียลไทม์ด้วย Vectorized LUT (~6-10ms):
-    - ล้างฝ้าม่วงในส่วนมืดเฉพาะเมื่อทั้ง R และ B สูงกว่า G พร้อมกัน (ซิกเนเจอร์สีม่วงจริง ไม่เพี้ยนวัตถุสีแดง/น้ำเงินเดี่ยว!)
-    - ปรับสมดุล White Balance คืนสีขาวแท้-ดำแท้ให้ทั้ง Gemini, Dashboard และ SOS
+    แก้สีติดม่วง/อมชมพู + ดันความสว่างอัตโนมัติ (Smart De-Purple + Auto-Gamma Lift ~7ms):
+    - ล้างฝ้าม่วงในส่วนมืดเฉพาะเมื่อทั้ง R และ B สูงกว่า G พร้อมกัน (ไม่ทำให้วัตถุสีแดง/น้ำเงินเดี่ยวเพี้ยน)
+    - ห้ามกดเงามืดลงเมื่อภาพแสงน้อย! แต่จะยกความสว่างด้วย Smooth Gamma Lift แทนเพื่อให้ Gemini เห็นชัดแม้ย้อนแสง/ในห้อง!
+    - คืนค่า (jpeg_bytes, lum_before, lum_after)
     """
     if not HAS_PIL or not raw_jpg or len(raw_jpg) < 500:
-        return raw_jpg
+        return raw_jpg, -1, -1
     try:
         im = PILImage.open(io.BytesIO(raw_jpg)).convert("RGB")
         arr = np.asarray(im, dtype=np.uint8)
@@ -1875,13 +2086,15 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> bytes:
         r_s, g_s, b_s = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
         lum = 0.299 * r_s + 0.587 * g_s + 0.114 * b_s
         mean_lum = float(np.mean(lum))
+        p90_lum = float(np.percentile(lum, 90))
+        lum_before = int(round(mean_lum))
 
         lo_r = float(np.percentile(r_s, 10))
         lo_g = float(np.percentile(g_s, 10))
         lo_b = float(np.percentile(b_s, 10))
 
         # เลือกพิกเซลที่ไม่ขาวโอเวอร์/ไม่มืดสนิทมาคำนวณสมดุลสีจริง
-        mask = (r_s < 248.0) & (g_s < 248.0) & (b_s < 248.0) & (lum > 18.0)
+        mask = (r_s < 248.0) & (g_s < 248.0) & (b_s < 248.0) & (lum > 14.0)
         if int(np.sum(mask)) >= 50:
             m_r = float(np.mean(r_s[mask]))
             m_g = float(np.mean(g_s[mask]))
@@ -1889,21 +2102,22 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> bytes:
         else:
             m_r, m_g, m_b = float(np.mean(r_s)), float(np.mean(g_s)), float(np.mean(b_s))
 
-        # 1) ตัดฝ้าม่วง IR ในเงามืดเฉพาะเมื่อทั้ง R > G และ B > G
+        # 1) ตัดฝ้าม่วง IR ในเงามืดเฉพาะเมื่อทั้ง R > G และ B > G (ลดแรงตัดเมื่อภาพมืด เพื่อไม่ให้ภาพยิ่งมืด!)
         ex_r = 0.0
         ex_b = 0.0
+        purple_scale = 0.72 if mean_lum >= 75.0 else 0.45
         if lo_r > lo_g + 2.0 and lo_b > lo_g + 2.0:
-            ex_r = min(24.0, max(0.0, (lo_r - lo_g) * 0.72))
-            ex_b = min(24.0, max(0.0, (lo_b - lo_g) * 0.72))
+            ex_r = min(22.0, max(0.0, (lo_r - lo_g) * purple_scale))
+            ex_b = min(22.0, max(0.0, (lo_b - lo_g) * purple_scale))
 
-        # ลดฝ้าเทาในห้องมืดเล็กน้อยให้คอนทราสต์คมชัด
+        # ตัดฝ้าเทาเฉพาะเมื่อภาพสว่างและฟุ้งจริง (mean_lum >= 115) — ห้ามกดภาพแสงน้อยให้มืดลงเด็ดขาด!
         blk_lift = 0.0
-        if lo_g > 24.0 and mean_lum < 125.0:
-            blk_lift = min(18.0, (lo_g - 14.0) * 0.45)
+        if lo_g > 32.0 and mean_lum >= 115.0:
+            blk_lift = min(14.0, (lo_g - 20.0) * 0.40)
 
-        adj_r = max(1.0, m_r - (ex_r + blk_lift) * 0.65)
-        adj_g = max(1.0, m_g - blk_lift * 0.65)
-        adj_b = max(1.0, m_b - (ex_b + blk_lift) * 0.65)
+        adj_r = max(1.0, m_r - (ex_r + blk_lift) * 0.60)
+        adj_g = max(1.0, m_g - blk_lift * 0.60)
+        adj_b = max(1.0, m_b - (ex_b + blk_lift) * 0.60)
         gray = (adj_r + adj_g + adj_b) / 3.0
 
         # 2) ปรับ WB แรงขึ้นเฉพาะเมื่อตรวจพบสีติดม่วง (R > G และ B > G พร้อมกัน) ไม่ทำให้ธนบัตรแดง/เขียว/ฟ้าเพี้ยน!
@@ -1917,27 +2131,51 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> bytes:
         g_g = float(np.clip(strength * (gray / adj_g) + (1.0 - strength), min_g, max_g))
         g_b = float(np.clip(strength * (gray / adj_b) + (1.0 - strength), min_g, max_g))
 
-        # ข้ามการแปลงหากภาพสีปกติอยู่แล้ว (ประหยัด CPU + รักษาคุณภาพ JPEG ต้นฉบับ!)
-        if ex_r < 2.0 and ex_b < 2.0 and blk_lift < 2.0 and abs(g_r - 1.0) < 0.03 and abs(g_g - 1.0) < 0.03 and abs(g_b - 1.0) < 0.03:
-            return raw_jpg
+        # 3) Smart Auto-Gamma Lift: หากภาพในห้องอันเดอร์/ย้อนแสง (mean_lum 14..95) ให้ยกความสว่างแบบนุ่มนวลไม่ให้ขาวโพลน!
+        gamma = 1.0
+        if 14.0 <= mean_lum < 95.0 and p90_lum < 215.0:
+            # ยิ่งมืดยิ่งดันเงาขึ้น (จำกัด gamma >= 0.58 เพื่อไม่ให้เกิดนอยส์แตก)
+            gamma = float(np.clip(math.log(112.0 / 255.0) / math.log(max(mean_lum, 18.0) / 255.0), 0.58, 0.92))
+
+        # ข้ามการแปลงหากภาพสว่างและสีปกติอยู่แล้ว (ประหยัด CPU + รักษาคุณภาพ JPEG ต้นฉบับ!)
+        if (
+            abs(gamma - 1.0) < 0.02
+            and ex_r < 2.0
+            and ex_b < 2.0
+            and blk_lift < 2.0
+            and abs(g_r - 1.0) < 0.03
+            and abs(g_g - 1.0) < 0.03
+            and abs(g_b - 1.0) < 0.03
+        ):
+            return raw_jpg, lum_before, lum_before
 
         idx = np.arange(256, dtype=np.float32)
         w_fade = 1.0 - (idx / 255.0) * 0.45
-        lut_r = np.clip(np.round((idx - (ex_r + blk_lift) * w_fade) * g_r), 0, 255).astype(np.uint8)
-        lut_g = np.clip(np.round((idx - blk_lift * w_fade) * g_g), 0, 255).astype(np.uint8)
-        lut_b = np.clip(np.round((idx - (ex_b + blk_lift) * w_fade) * g_b), 0, 255).astype(np.uint8)
+
+        def _make_lut(sub_val: float, gain_val: float) -> np.ndarray:
+            v = np.clip((idx - sub_val * w_fade) * gain_val, 0.0, 255.0)
+            if gamma < 0.99:
+                v = np.power(v / 255.0, gamma) * 255.0
+            return np.clip(np.round(v), 0.0, 255.0).astype(np.uint8)
+
+        lut_r = _make_lut(ex_r + blk_lift, g_r)
+        lut_g = _make_lut(blk_lift, g_g)
+        lut_b = _make_lut(ex_b + blk_lift, g_b)
 
         out = np.empty_like(arr)
         out[:, :, 0] = lut_r[arr[:, :, 0]]
         out[:, :, 1] = lut_g[arr[:, :, 1]]
         out[:, :, 2] = lut_b[arr[:, :, 2]]
 
+        out_sub = out[::4, ::4, :].astype(np.float32)
+        lum_after = int(round(float(np.mean(0.299 * out_sub[:, :, 0] + 0.587 * out_sub[:, :, 1] + 0.114 * out_sub[:, :, 2]))))
+
         buf = io.BytesIO()
         PILImage.fromarray(out, mode="RGB").save(buf, format="JPEG", quality=88, optimize=False)
-        return buf.getvalue()
+        return buf.getvalue(), lum_before, lum_after
     except Exception as exc:
         logger.debug("correct_ov5640_purple_cast skipped: %s", exc)
-        return raw_jpg
+        return raw_jpg, -1, -1
 
 
 def format_thai_datetime() -> dict:
@@ -1961,7 +2199,7 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
             "available": False,
             "summary_thai": "ยังไม่ได้รับค่าแบตเตอรี่จากแว่นตาในขณะนี้",
         }
-    v = round((bat_mv or 0) / 1000.0, 2) if bat_mv else None
+    v = round((bat_mv or 0) / 1000.0, 2) if (bat_mv and bat_mv > 2000) else None
     if bat_pct >= 80:
         level_th = "แบตเตอรี่เต็มพร้อมใช้งานได้ยาวนาน"
     elif bat_pct >= 40:
@@ -1970,14 +2208,21 @@ def format_battery_status(bat_pct: Optional[int], bat_mv: Optional[int]) -> dict
         level_th = "แบตเตอรี่เริ่มเหลือน้อย ควรเตรียมชาร์จเร็วๆ นี้"
     else:
         level_th = "แบตเตอรี่ใกล้หมดมาก กรุณาเสียบชาร์จทันที"
+    if v is not None:
+        summary = f"แบตเตอรี่คงเหลือ {bat_pct} เปอร์เซ็นต์ แรงดันไฟฟ้า {v:.2f} โวลต์ ({level_th})"
+    else:
+        summary = (
+            f"แบตเตอรี่คงเหลือโดยประมาณ {bat_pct} เปอร์เซ็นต์ ({level_th}) "
+            f"— ตอนนี้ยังไม่ได้รับค่าแรงดันโวลต์จากเซนเซอร์ขา D3 (อาจต่อผ่านโหมดประมาณการหรือสายขา D3 ยังไม่ต่อ)"
+        )
     res: dict[str, Any] = {
         "available": True,
         "battery_percent": bat_pct,
+        "voltage_v": v,
+        "voltage_mv": bat_mv if (bat_mv and bat_mv > 2000) else None,
         "status_thai": level_th,
-        "summary_thai": f"แบตเตอรี่คงเหลือ {bat_pct} เปอร์เซ็นต์ ({level_th})",
+        "summary_thai": summary,
     }
-    if v and v > 2.5:
-        res["voltage_v"] = v
     return res
 
 
@@ -2013,37 +2258,34 @@ def get_button_mode_prompt(mode_id: int, voice_name: str) -> Optional[str]:
     return None
 
 
-def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str) -> str:
+def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str, bat_mv: Optional[int] = None) -> str:
     is_male = voice_name in MALE_VOICES
     p = "ครับ" if is_male else "ค่ะ"
     pe = "ครับ" if is_male else "คะ"
-    bat_str = f" แบต {bat_pct} เปอร์เซ็นต์" if (bat_pct is not None) else ""
+    volt_str = f" แรงดัน {bat_mv / 1000.0:.2f} โวลต์" if (bat_mv and bat_mv > 2000) else ""
+    bat_str = f" แบต {bat_pct} เปอร์เซ็นต์{volt_str}" if (bat_pct is not None) else ""
     if mode == 2:
-        script = f"น้องซีเปิดโหมดคุยสดไร้สัมผัสแล้ว{p}{bat_str} อยากคุยอะไรหรือถามสิ่งตรงหน้าบอกน้องซีได้เลยนะ{pe}"
+        script = f"น้องซีกลับมาเปิดคุยสดแล้ว{p}{bat_str} อยากให้ช่วยดูอะไรหรือชวนคุยเล่น บอกน้องซีได้เลยนะ{pe}"
     elif mode == 3:
         script = (
-            f"น้องซีพักไมค์โหมดคุยสดแล้ว{p} ยังกดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติ "
-            f"หรือกดค้างเพื่อเรียกน้องซีกลับมาคุยสดนะ{pe}"
+            f"น้องซีพักไมค์คุยสดแป๊บนึงนะ{pe} ยังกดปุ่ม 1 ถึง 3 ครั้งใช้งานได้ปกติ "
+            f"หรือกดค้างเรียกน้องซีกลับมาคุยสดได้ตลอดเลย{p}"
         )
     elif mode == 4:
         script = (
-            f"สวัสดี{p} น้องซีพร้อมใช้งาน{bat_str}{p} "
+            f"สวัสดี{p} น้องซีพร้อมลุยแล้ว{bat_str}{p} "
             f"ตอนนี้พักไมค์คุยสดอยู่ กด 1 ครั้งอ่านข้อความหรือหยุดเสียง "
             f"กด 2 ครั้งบอกวัตถุ กด 3 ครั้งนับเงิน กด 4 ครั้งตั้งค่า "
-            f"หรือกดค้างเพื่อเปิดคุยสดกับน้องซีนะ{pe}"
+            f"หรือกดค้างเรียกน้องซีมาคุยสดนะ{pe}"
         )
     else:
         script = (
-            f"สวัสดี{p} น้องซีพร้อมใช้งานแล้ว{bat_str}{p} "
-            f"เปิดคุยสดแล้ว เรียกน้องซีถามสิ่งตรงหน้า ค้นหาข่าว อากาศ แปลภาษา จดโน้ต จับเวลา คุยเล่น หรือแจ้งเหตุฉุกเฉินได้เลย "
-            f"ปุ่มลัด กด 1 ครั้งอ่านข้อความหรือหยุดเสียง "
-            f"กด 2 ครั้งบอกวัตถุ "
-            f"กด 3 ครั้งนับเงิน "
-            f"กด 4 ครั้งตั้งค่า "
-            f"กดค้างเปิดพักคุยสด{p}"
+            f"สวัสดี{p} น้องซีพร้อมลุยแล้ว{bat_str}{p} "
+            f"เปิดคุยสดแล้ว เรียกน้องซีดูของ เช็กยา ปรับความเร็วเสียง ค้นข่าว หรือชวนคุยเล่นได้เลย "
+            f"ปุ่มลัด กด 1 อ่านข้อความหรือหยุดเสียง กด 2 บอกวัตถุ กด 3 นับเงิน กด 4 ตั้งค่า กดค้างเปิดพักคุยสดนะ{pe}"
         )
     return (
-        "อ่านออกเสียงเฉพาะข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวแบบกระชับ ไว สดใส ชัดเจน เป็นภาษาไทยเท่านั้น "
+        "อ่านออกเสียงเฉพาะข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวแบบกระชับ ไว สดใส ขี้เล่น ชัดเจน เป็นภาษาไทยเท่านั้น "
         "ห้ามพูดเพิ่ม ห้ามอธิบายเสริม และห้ามพูดภาษาอื่น:\n\""
         + script
         + "\""
@@ -2080,10 +2322,10 @@ async def connect_gemini_live(
         system_text = (
             system_text
             .replace("ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตา SeeSpeak", "ผู้ช่วยหนุ่มอัจฉริยะบนแว่นตา SeeSpeak")
-            .replace("จำลองเป็นแฟนสาวคอยเป็นห่วง", "จำลองเป็นแฟนหนุ่มคอยเป็นห่วง")
+            .replace("จัดไปเลยค่า!", "จัดไปเลยครับ!")
             .replace(
-                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส สม่ำเสมอ ลงท้ายด้วย ค่ะ หรือ นะคะ ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน!",
-                "ใช้น้ำเสียงผู้ชายสุภาพ เป็นกันเอง อบอุ่น ชัดเจน ลงท้ายด้วย ครับ หรือ นะครับ",
+                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส ขี้เล่น อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน!",
+                "ใช้น้ำเสียงผู้ชายขี้เล่น สนุกสนาน เฟรนด์ลี่ อารมณ์ดี ชัดเจน ลงท้ายด้วย ครับ หรือ นะครับ",
             )
             .replace("ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ", "ว่าไงครับ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมครับ")
         )
@@ -2161,7 +2403,12 @@ async def connect_gemini_live(
             raw_ack = await asyncio.wait_for(ws.recv(), timeout=8.0)
             ack = json.loads(raw_ack)
             if "setupComplete" in ack:
-                logger.info("เชื่อมต่อ Gemini Live API สำเร็จ (%s, เสียง %s, 12 Tools)!", model_name, chosen_voice)
+                logger.info(
+                    "เชื่อมต่อ Gemini Live API สำเร็จ (%s, เสียง %s, %d Tools)!",
+                    model_name,
+                    chosen_voice,
+                    len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
+                )
                 runtime_state["geo_blocked"] = False
                 runtime_state["last_active_model"] = model_name
                 runtime_state["last_voice"] = chosen_voice
@@ -2323,6 +2570,7 @@ async def get_dashboard_data():
             "active_sessions": len(active_sessions),
             "model": runtime_state["last_active_model"],
             "voice": runtime_state["last_voice"],
+            "speech_speed": runtime_state["speech_speed"],
             "battery_pct": runtime_state["last_battery_pct"],
             "battery_v": runtime_state["last_battery_v"],
             "has_photo": bool(dashboard_state["latest_jpeg_bytes"]),
@@ -2416,13 +2664,42 @@ async def api_caregiver_message(request: Request):
     return JSONResponse({"ok": True, "delivered": entry["delivered"], "status": status_text, "entry": entry})
 
 
+@app.post("/api/speech-speed")
+async def api_set_speech_speed(request: Request):
+    """ปรับความเร็วเสียงพูดของน้องซีสด ๆ จากหน้า Dashboard (0.85x - 2.0x) มีผลทันทีและบันทึกลงแว่นถาวร!"""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "invalid json"})
+    new_spd = normalize_speech_speed(body.get("speed", 1.0))
+    runtime_state["speech_speed"] = new_spd
+    applied = 0
+    for sess in list(active_sessions):
+        fn = sess.get("set_speed_live")
+        if fn:
+            try:
+                fn(new_spd, True)
+                applied += 1
+            except Exception as exc:
+                logger.warning("อัปเดตความเร็วเสียงให้เซสชันไม่สำเร็จ: %s", exc)
+    logger.info("⚡ Dashboard ปรับความเร็วเสียงเป็น %.2fx (ซิงค์เข้าแว่น %d เครื่อง)", new_spd, applied)
+    return JSONResponse({
+        "ok": True,
+        "speed": new_spd,
+        "label": format_speed_label(new_spd),
+        "applied_sessions": applied,
+    })
+
+
 @app.post("/api/test-sos")
 async def api_test_sos():
     """ทดสอบส่ง SOS เข้าแอป ntfy / ช่องทางผู้ดูแลที่ตั้งไว้จากหน้า Dashboard ได้ทันที 1 แตะ"""
+    last_v = runtime_state.get("last_battery_v")
+    bat_mv = int(round(last_v * 1000)) if last_v else None
     res = await tool_send_sos_alert(
         "ทดสอบส่งสัญญาณแจ้งเตือน SOS จากแว่น SeeSpeak",
         runtime_state.get("last_battery_pct"),
-        None,
+        bat_mv,
         "",
         sos_cfg=dashboard_state.get("caregiver"),
         public_base_url=PUBLIC_BASE_URL or "https://seespeak-relay.onrender.com",
@@ -2482,21 +2759,37 @@ async def live_dashboard():
   .btn-chip:hover { background: rgba(168,85,247,.28); border-color: #A855F7; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0 9px; }
   .row-act { display: flex; align-items: center; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+  .spd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; background: #1E293B;
+             border: 1px solid rgba(56,189,248,.4); border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; }
+  .spd-btn { padding: 5px 11px; border-radius: 999px; border: 1px solid #475569; background: #0F172A;
+             color: #E2E8F0; font-size: .82rem; font-weight: 700; cursor: pointer; }
+  .spd-btn.active { background: linear-gradient(135deg,#0284C7,#2563EB); border-color: #38BDF8; color: #FFF; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>🧠 SeeSpeak V4.4 Health Care Pro — Live Dashboard</h1>
+      <h1>🧠 SeeSpeak V4.5 Health Care Pro — Live Dashboard</h1>
       <div class="muted" id="sub">กำลังเชื่อมต่อข้อมูลสดจากแว่นตา...</div>
     </div>
     <div class="pills">
       <span class="pill off" id="pOnline">⚪ รอแว่นเชื่อมต่อ</span>
       <span class="pill ok" id="pBat">🔋 แบต --%</span>
       <span class="pill" id="pVoice">🎙️ เสียง --</span>
+      <span class="pill" id="pSpeed">⚡ ความเร็ว 1.0x</span>
       <span class="pill" id="pStats">🔍 ค้นเว็บ 0 • 💊 เช็กยา 0</span>
     </div>
+  </div>
+  <div class="spd-bar">
+    <span style="font-weight:700;color:#7DD3FC;font-size:.88rem;">⚡ ความเร็วเสียงพูด (รองรับผู้พิการทางสายตา):</span>
+    <button type="button" class="spd-btn" data-spd="0.85" onclick="setSpeed(0.85)">0.85x ช้า</button>
+    <button type="button" class="spd-btn" data-spd="1" onclick="setSpeed(1.0)">1.0x ปกติ</button>
+    <button type="button" class="spd-btn" data-spd="1.25" onclick="setSpeed(1.25)">1.25x เร็ว</button>
+    <button type="button" class="spd-btn" data-spd="1.5" onclick="setSpeed(1.5)">1.5x แนะนำ</button>
+    <button type="button" class="spd-btn" data-spd="1.75" onclick="setSpeed(1.75)">1.75x เร็วมาก</button>
+    <button type="button" class="spd-btn" data-spd="2" onclick="setSpeed(2.0)">2.0x สูงสุด</button>
+    <span class="muted" id="spdStatus"></span>
   </div>
   <div class="grid">
     <div class="card talk">
@@ -2619,6 +2912,24 @@ async function testSosNow(btn){
   }catch(e){ msg.textContent='ส่งไม่สำเร็จ'; }
   btn.disabled=false; btn.textContent='🧪 ทดสอบส่ง SOS เข้ามือถือตอนนี้';
 }
+function syncSpeedUi(spd){
+  const v = Number(spd || 1.0);
+  document.getElementById('pSpeed').textContent = '⚡ ความเร็ว ' + v.toFixed(v%1===0?1:2).replace(/0$/,'') + 'x';
+  document.querySelectorAll('.spd-btn').forEach(b=>{
+    const bs = Number(b.getAttribute('data-spd'));
+    b.classList.toggle('active', Math.abs(bs - v) < 0.04);
+  });
+}
+async function setSpeed(spd){
+  const st = document.getElementById('spdStatus');
+  st.textContent = '⏳ กำลังปรับ...';
+  syncSpeedUi(spd);
+  try{
+    const r = await fetch('/api/speech-speed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({speed:spd})});
+    const d = await r.json();
+    st.textContent = d.ok ? ('✅ ปรับเป็น ' + d.speed + 'x แล้ว!') : '❌ ปรับไม่สำเร็จ';
+  }catch(e){ st.textContent = '❌ เชื่อมต่อไม่สำเร็จ'; }
+}
 async function refresh(){
   try{
     const r = await fetch('/api/dashboard-data?t='+Date.now());
@@ -2629,6 +2940,7 @@ async function refresh(){
     po.className = 'pill ' + (d.glasses_online ? 'ok' : 'off');
     document.getElementById('pBat').textContent = '🔋 แบต '+(d.battery_pct!=null?d.battery_pct+'%':'--')+(d.battery_v?' ('+d.battery_v+'V)':'');
     document.getElementById('pVoice').textContent = '🎙️ '+(d.voice||'Leda');
+    syncSpeedUi(d.speech_speed);
     document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 💊 เช็กยา '+(d.stats.med_checks||0);
 
     if(!senderLoadedOnce && d.sos_channels && d.sos_channels.caregiver_name){
@@ -2733,13 +3045,20 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     active_voice = req_voice if (req_voice in ALLOWED_VOICES) else GEMINI_VOICE_NAME
     use_adpcm = esp_ws.query_params.get("codec", "").strip().lower() == "adpcm"
     runtime_state["last_codec"] = "adpcm" if use_adpcm else "pcm16"
+    if "speed" in esp_ws.query_params:
+        init_speed = normalize_speech_speed(esp_ws.query_params.get("speed"))
+    else:
+        init_speed = normalize_speech_speed(runtime_state.get("speech_speed", 1.0))
+    runtime_state["speech_speed"] = init_speed
 
     runtime_state["sessions_served"] += 1
     logger.info(
-        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, voice=%s, codec=%s) -> กำลังเปิดท่อ Gemini Live V4.4...",
+        "แว่น SeeSpeak ขอเชื่อมต่อเข้ามา (%s, bat=%s%%, mv=%s, voice=%s, speed=%.2fx, codec=%s) -> กำลังเปิดท่อ Gemini Live V4.5...",
         esp_ws.client,
         init_bat_pct,
+        init_bat_mv,
         active_voice,
+        init_speed,
         "adpcm" if use_adpcm else "pcm16",
     )
 
@@ -2777,7 +3096,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         except Exception:
             pass
         return
-    logger.info("เปิดท่อคุยสด SeeSpeak V4.4 <-> %s (เสียง %s, 15 Tools + Medication Guard + Caregiver Talkback) เรียบร้อยแล้ว!", active_model, active_voice)
+    logger.info(
+        "เปิดท่อคุยสด SeeSpeak V4.5 <-> %s (เสียง %s, ความเร็ว %.2fx, %d Tools) เรียบร้อยแล้ว!",
+        active_model,
+        active_voice,
+        init_speed,
+        len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
+    )
 
     req_host = (esp_ws.headers.get("host") or "").strip()
     derived_base_url = PUBLIC_BASE_URL or (f"https://{req_host}" if req_host else "")
@@ -2787,6 +3112,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         "ws": initial_ws,
         "model": active_model,
         "voice": active_voice,
+        "speed": init_speed,
         "handle": None,
         "go_away_pending": False,
         "bat_pct": init_bat_pct,
@@ -2805,8 +3131,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     adpcm_step_state = [0]
     out_pcm_chunk_bytes = ADPCM_PCM_CHUNK_BYTES if use_adpcm else OUTBOUND_PCM_CHUNK_BYTES
     latest_jpeg_b64: str = ""
+    latest_jpeg_ts: float = 0.0
+    pipe_has_image: bool = False
     recent_history: list[str] = []
     downsampler = StatefulDownsampler24to16()
+    stretcher = StatefulTimeStretcher(init_speed)
 
     ai_is_speaking = False
     user_activity_open = False
@@ -2846,12 +3175,29 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return drained
 
     def flush_pcm_accum(gen: int) -> None:
+        tail = stretcher.flush()
+        if tail and not drop_current_turn_audio and gen == turn_gen:
+            pcm_tx_accum.extend(tail)
+            while len(pcm_tx_accum) >= out_pcm_chunk_bytes:
+                chunk = bytes(pcm_tx_accum[:out_pcm_chunk_bytes])
+                del pcm_tx_accum[:out_pcm_chunk_bytes]
+                enqueue_outbound(pack_audio_frame(chunk), gen)
         if len(pcm_tx_accum) >= 2 and not drop_current_turn_audio and gen == turn_gen:
             usable = len(pcm_tx_accum) - (len(pcm_tx_accum) % 2)
             if usable >= 2:
                 enqueue_outbound(pack_audio_frame(bytes(pcm_tx_accum[:usable])), gen)
         pcm_tx_accum.clear()
         adpcm_step_state[0] = 0
+
+    def set_speed_live(new_speed: float, sync_esp: bool = True) -> float:
+        spd = normalize_speech_speed(new_speed)
+        session["speed"] = spd
+        stretcher.set_speed(spd)
+        runtime_state["speech_speed"] = spd
+        if sync_esp and not esp_closed.is_set():
+            spd_byte = max(85, min(200, int(round(spd * 100))))
+            enqueue_outbound(bytes([MSG_AI_SET_SPEED, spd_byte]), turn_gen, critical=True)
+        return spd
 
     def enqueue_outbound(frame: bytes, gen: int, critical: bool = False) -> None:
         try:
@@ -2876,13 +3222,14 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return "\n".join(recent_history[-4:])
 
     async def reconnect_upstream(reason: str) -> bool:
-        nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
+        nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio, pipe_has_image
         nonlocal turn_audio_bytes, turn_peak_rms
         nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         async with gemini_reconnect_lock:
             if esp_closed.is_set():
                 return False
             upstream_ready.clear()
+            pipe_has_image = False
             old_ws = session["ws"]
             if old_ws is not None:
                 try:
@@ -2917,6 +3264,18 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_clipped_samples = 0
                     turn_total_samples = 0
                     downsampler.reset()
+                    stretcher.reset()
+                    # ส่งภาพล่าสุดให้ท่อใหม่ทันที (แก้ปัญหาท่อใหม่ตาบอดหลังรีเฟรชทุก 10 เทิร์น / goAway!)
+                    if latest_jpeg_b64 and (time.time() - latest_jpeg_ts < 60.0):
+                        try:
+                            await new_ws.send(json.dumps(
+                                {"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}},
+                                ensure_ascii=False,
+                            ))
+                            pipe_has_image = True
+                            logger.info("📷 ซิงค์ภาพล่าสุดขึ้นท่อใหม่ทันทีหลังรีเฟรช (กันอาการมองไม่เห็น 100%)!")
+                        except Exception as exc:
+                            logger.debug("Resend latest image on reconnect skipped: %s", exc)
                     upstream_ready.set()
                     runtime_state["upstream_resumes"] += 1
                     logger.info("ต่อท่อ Gemini ใหม่สำเร็จแบบไร้รอยต่อ (%s, เสียง %s)!", new_model, session["voice"])
@@ -3101,6 +3460,30 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     regular_meds=str(args.get("regular_meds", "")),
                     source="voice",
                 )
+            if fn_name == "set_speech_speed":
+                act = str(args.get("action", "get")).strip().lower()
+                cur_spd = normalize_speech_speed(session.get("speed", 1.0))
+                if act == "get":
+                    return {
+                        "ok": True,
+                        "speed": cur_spd,
+                        "summary_thai": f"ความเร็วเสียงปัจจุบันอยู่ที่ {format_speed_label(cur_spd)}",
+                    }
+                if act in ("normal", "reset", "default"):
+                    new_spd = set_speed_live(1.0, sync_esp=True)
+                elif act in ("faster", "up", "increase"):
+                    new_spd = set_speed_live(step_speech_speed(cur_spd, +1), sync_esp=True)
+                elif act in ("slower", "down", "decrease"):
+                    new_spd = set_speed_live(step_speech_speed(cur_spd, -1), sync_esp=True)
+                else:
+                    req_s = args.get("speed", cur_spd)
+                    new_spd = set_speed_live(req_s, sync_esp=True)
+                logger.info("⚡ ผู้ใช้สั่งปรับความเร็วเสียงด้วยเสียง -> %.2fx (%s)", new_spd, act)
+                return {
+                    "ok": True,
+                    "speed": new_spd,
+                    "summary_thai": f"ปรับความเร็วเสียงพูดเป็น {format_speed_label(new_spd)} และบันทึกลงแว่นถาวรเรียบร้อยแล้ว",
+                }
             if fn_name == "send_sos_alert":
                 res = await asyncio.wait_for(
                     tool_send_sos_alert(
@@ -3132,7 +3515,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     async def esp_to_gemini():
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
-        nonlocal latest_jpeg_b64, turn_audio_bytes, turn_peak_rms, turn_gen
+        nonlocal latest_jpeg_b64, latest_jpeg_ts, pipe_has_image, turn_audio_bytes, turn_peak_rms, turn_gen
         nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         try:
             while not esp_closed.is_set():
@@ -3159,6 +3542,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     drop_current_turn_audio = True
                     ai_is_speaking = False
                     downsampler.reset()
+                    stretcher.reset()
                     runtime_state["cancels_handled"] += 1
                     logger.info("ได้รับคำสั่งหยุดเสียง AI (0x06) -> ล้างคิวทิ้ง %d แพ็กเก็ตทันที!", drained)
                     enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
@@ -3215,10 +3599,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                 elif opcode == MSG_ESP_WELCOME:
                     w_mode = payload[0] if payload else 1
-                    welcome_prompt = build_welcome_prompt(w_mode, session["bat_pct"], session["voice"])
+                    welcome_prompt = build_welcome_prompt(w_mode, session["bat_pct"], session["voice"], session["bat_mv"])
                     turn_gen += 1
                     drain_outbound_queue()
                     downsampler.reset()
+                    stretcher.reset()
                     drop_current_turn_audio = False
                     runtime_state["welcomes_spoken"] += 1
                     logger.info("ส่งบทพูดต้อนรับเปิดเครื่อง (mode=%d, voice=%s, bat=%s%%)", w_mode, session["voice"], session["bat_pct"])
@@ -3264,21 +3649,26 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         jpeg_buffer.extend(payload)
                     if len(jpeg_buffer) > 500:
                         raw_jpg = bytes(jpeg_buffer)
+                        lum_b, lum_a = -1, -1
                         if HAS_PIL:
-                            raw_jpg = await asyncio.to_thread(correct_ov5640_purple_cast, raw_jpg)
+                            raw_jpg, lum_b, lum_a = await asyncio.to_thread(correct_ov5640_purple_cast, raw_jpg)
                         img_b64 = base64.b64encode(raw_jpg).decode("ascii")
                         latest_jpeg_b64 = img_b64
+                        latest_jpeg_ts = time.time()
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
                         dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
                         runtime_state["images_forwarded"] += 1
-                        logger.info("ส่งภาพกล้องสด (%d bytes) ขึ้น %s", len(raw_jpg), session["model"])
-                        await send_gemini_json(
+                        logger.info("ส่งภาพกล้องสด (%d bytes, lum=%d->%d) ขึ้น %s", len(raw_jpg), lum_b, lum_a, session["model"])
+                        sent_ok = await send_gemini_json(
                             {
                                 "realtimeInput": {
                                     "video": {"mimeType": "image/jpeg", "data": img_b64}
                                 }
-                            }
+                            },
+                            wait_ready=True,
                         )
+                        if sent_ok:
+                            pipe_has_image = True
                         flash_photo_event.set()
                     jpeg_buffer.clear()
 
@@ -3289,6 +3679,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         turn_gen += 1
                         drain_outbound_queue()
                         downsampler.reset()
+                        stretcher.reset()
                         if user_activity_open:
                             user_activity_open = False
                             turn_audio_bytes = 0
@@ -3387,6 +3778,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         turn_total_samples = 0
                         if is_real_speech:
                             drop_current_turn_audio = False
+                            if not pipe_has_image and latest_jpeg_b64:
+                                ok_img = await send_gemini_json(
+                                    {"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}},
+                                    wait_ready=True,
+                                )
+                                if ok_img:
+                                    pipe_has_image = True
                             await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                         else:
                             runtime_state["noise_turns_dropped"] += 1
@@ -3453,9 +3851,11 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 cur_gen = turn_gen
                                 cue_pcm = get_cached_cue_pcm(cue_to_play, session["voice"])
                                 if cue_pcm:
+                                    cue_pcm = stretch_pcm16_oneshot(cue_pcm, session["speed"])
                                     if not ai_is_speaking:
                                         ai_is_speaking = True
                                         downsampler.reset()
+                                        stretcher.reset()
                                         adpcm_step_state[0] = 0
                                         enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
                                     for off in range(0, len(cue_pcm), out_pcm_chunk_bytes):
@@ -3548,6 +3948,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 if not ai_is_speaking:
                                     ai_is_speaking = True
                                     downsampler.reset()
+                                    stretcher.reset()
                                     pcm_tx_accum.clear()
                                     adpcm_step_state[0] = 0
                                     enqueue_outbound(bytes([MSG_AI_SPEAK_START]), cur_gen, critical=True)
@@ -3557,6 +3958,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     pcm16k = raw_pcm
                                 else:
                                     pcm16k = downsampler.process(raw_pcm)
+                                if pcm16k:
+                                    pcm16k = stretcher.process(pcm16k)
                                 if pcm16k:
                                     pcm_tx_accum.extend(pcm16k)
                                     while len(pcm_tx_accum) >= out_pcm_chunk_bytes:
@@ -3610,6 +4013,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             pcm_tx_accum.clear()
                         drop_current_turn_audio = False
                         downsampler.reset()
+                        stretcher.reset()
                         if ai_is_speaking and not was_dropped:
                             ai_is_speaking = False
                             enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
@@ -3662,7 +4066,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 if op == MSG_RELAY_ERROR:
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     break
-                if op in (MSG_AI_CAPTURE_FLASH, MSG_AI_SEND_NTFY, MSG_AI_VIBRATE_ALERT):
+                if op in (MSG_AI_CAPTURE_FLASH, MSG_AI_SEND_NTFY, MSG_AI_VIBRATE_ALERT, MSG_AI_SET_SPEED):
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     continue
                 if op == MSG_AI_SPEAK_START:
@@ -3740,7 +4144,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             await deliver_caregiver_msg(item.get("sender", "ผู้ดูแล"), item.get("message", ""))
             await asyncio.sleep(4.0)
 
-    session_entry = {"deliver_caregiver_msg": deliver_caregiver_msg, "session": session}
+    session_entry = {"deliver_caregiver_msg": deliver_caregiver_msg, "set_speed_live": set_speed_live, "session": session}
     active_sessions.append(session_entry)
     flush_task = asyncio.create_task(_flush_pending_caregiver_msgs())
 
