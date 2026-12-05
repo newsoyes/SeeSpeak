@@ -60,7 +60,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.0"
+RELAY_VERSION = "4.5.1"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -2049,7 +2049,7 @@ def calc_pcm16_stats(pcm_bytes: bytes) -> tuple[float, int, int]:
 
 _GHOST_NOISE_EXACT = {
     "falo", "alegria", "alegría", "cama", "hula", "hula hula",
-    "tá", "ta", "de", "so", "a", "ah", "oh", "eh", "mm", "mmm", "hmm",
+    "tá", "ta", "de", "so", "a", "ah", "aha", "oh", "eh", "uh", "um", "mm", "mmm", "hmm",
     "que", "qué", "donde vive", "dónde vive", "gracias", "hola",
 }
 
@@ -2059,11 +2059,15 @@ def _has_thai_char(text: str) -> bool:
 
 
 def _is_instant_ghost_transcript(text: str) -> bool:
-    """ตรวจจับคำหลอนสเปน/โปรตุเกสที่ Gemini ชอบแปลงจากเสียงกระแทก/เสียงรอบห้อง (ไม่เคยกระทบภาษาไทย!)"""
+    """ตรวจจับคำหลอนสเปน/โปรตุเกส/จีน 1-2 ตัวที่ Gemini ชอบแปลงจากเสียงกระแทก/มอเตอร์สั่น (ไม่เคยกระทบภาษาไทย!)"""
     s = (text or "").strip()
     if not s or _has_thai_char(s):
         return False
     if "¿" in s or "¡" in s:
+        return True
+    # เสียงมอเตอร์สั่นหรือกระแทกเคสมักถูกแปลงเป็นอักษรจีน/ญี่ปุ่นสั้นๆ 1-2 ตัว (เช่น "啊。")
+    stripped_punct = re.sub(r"[\s\.\,\!\?\u3000-\u303f\uff00-\uffef]+", "", s)
+    if 1 <= len(stripped_punct) <= 2 and all(ord(c) >= 0x3040 for c in stripped_punct):
         return True
     cleaned = re.sub(r"[^a-zA-Z\u00C0-\u024F0-9 ]+", " ", s).strip().lower()
     cleaned = re.sub(r"\s+", " ", cleaned)
@@ -3140,6 +3144,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     ai_is_speaking = False
     user_activity_open = False
     drop_current_turn_audio = False
+    pending_system_reply_until = 0.0  # ป้องกันเสียงสั่น/เสียงแทรกจากไมค์มาตัดบทต้อนรับ ปุ่มกด หรือเสียงฝากจากญาติ!
     turn_audio_bytes = 0
     turn_peak_rms = 0.0
     turn_rms_sum = 0.0
@@ -3317,7 +3322,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         fire_at = time.time() + sec
 
         async def _timer_worker():
-            nonlocal drop_current_turn_audio
+            nonlocal drop_current_turn_audio, pending_system_reply_until
             try:
                 await asyncio.sleep(sec)
                 # รอจังหวะเงียบสูงสุด 15 วิ ไม่ให้แทรกกลางคำพูด
@@ -3330,6 +3335,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 p = "ครับ" if (session["voice"] in MALE_VOICES) else "ค่ะ"
                 pe = "ครับ" if (session["voice"] in MALE_VOICES) else "คะ"
                 drop_current_turn_audio = False
+                pending_system_reply_until = time.time() + 6.0
                 alert_text = (
                     f"พูดแจ้งเตือนผู้ใช้งานอย่างสดใสชัดเจนเป็นภาษาไทยตรงตัวว่า: "
                     f"\"แจ้งเตือน{p} ครบเวลาสำหรับ {lbl} แล้วนะ{pe}\""
@@ -3514,7 +3520,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             return {"ok": False, "summary_thai": f"เครื่องมือ {fn_name} ขัดข้องชั่วคราว ให้แจ้งผู้ใช้เป็นภาษาไทย"}
 
     async def esp_to_gemini():
-        nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
+        nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio, pending_system_reply_until
         nonlocal latest_jpeg_b64, latest_jpeg_ts, pipe_has_image, turn_audio_bytes, turn_peak_rms, turn_gen
         nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         try:
@@ -3541,6 +3547,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     drained = drain_outbound_queue()
                     drop_current_turn_audio = True
                     ai_is_speaking = False
+                    pending_system_reply_until = 0.0
                     downsampler.reset()
                     stretcher.reset()
                     runtime_state["cancels_handled"] += 1
@@ -3605,6 +3612,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     downsampler.reset()
                     stretcher.reset()
                     drop_current_turn_audio = False
+                    pending_system_reply_until = time.time() + 6.0
                     runtime_state["welcomes_spoken"] += 1
                     logger.info("ส่งบทพูดต้อนรับเปิดเครื่อง (mode=%d, voice=%s, bat=%s%%)", w_mode, session["voice"], session["bat_pct"])
                     await send_gemini_json(
@@ -3618,6 +3626,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     )
 
                 elif opcode == MSG_ESP_AUDIO_PCM and payload:
+                    # ปิด Barge-In + ป้องกันเสียงมอเตอร์สั่นแทรกมาตัดบทต้อนรับ/ปุ่มกด/ข้อความจากญาติ!
+                    if ai_is_speaking or (time.time() < pending_system_reply_until):
+                        continue
                     blk_rms, blk_clip, blk_n = calc_pcm16_stats(payload)
                     if blk_rms > turn_peak_rms:
                         turn_peak_rms = blk_rms
@@ -3690,6 +3701,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             turn_total_samples = 0
                             await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                         drop_current_turn_audio = False
+                        pending_system_reply_until = time.time() + 6.0
                         runtime_state["button_cmds_handled"] += 1
                         if latest_jpeg_b64:
                             logger.info("คำสั่งปุ่มกดโหมด %d ผ่าน Gemini Live -> ส่งภาพคมชัดสูง+Prompt ทันที!", mode_id)
@@ -3801,7 +3813,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def gemini_to_queue():
-        nonlocal ai_is_speaking, drop_current_turn_audio, turn_gen
+        nonlocal ai_is_speaking, drop_current_turn_audio, pending_system_reply_until, turn_gen
         current_user_parts: list[str] = []
         current_reply_parts: list[str] = []
         voice_turns_on_pipe = 0
@@ -4012,6 +4024,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         else:
                             pcm_tx_accum.clear()
                         drop_current_turn_audio = False
+                        pending_system_reply_until = 0.0
                         downsampler.reset()
                         stretcher.reset()
                         if ai_is_speaking and not was_dropped:
@@ -4096,7 +4109,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def deliver_caregiver_msg(sender: str, message: str) -> None:
-        nonlocal drop_current_turn_audio
+        nonlocal drop_current_turn_audio, pending_system_reply_until
         async with caregiver_deliver_lock:
             if esp_closed.is_set():
                 return
@@ -4121,6 +4134,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 f"ห้ามพูดเพิ่ม ห้ามแปลเป็นภาษาอื่น และห้ามตัดทอนข้อความ:\n\"{speak_txt}\""
             )
             drop_current_turn_audio = False
+            pending_system_reply_until = time.time() + 6.0
             session["pending_chat_label"] = f"📢 ข้อความเสียงจาก{who}: {message}"
             # สั่นเตือนนุ่มนวล 2 จังหวะ (0x15, pattern=2) แล้วส่งเสียงพูดเข้าหูแว่นทันที!
             enqueue_outbound(bytes([MSG_AI_VIBRATE_ALERT, 2]), turn_gen, critical=True)

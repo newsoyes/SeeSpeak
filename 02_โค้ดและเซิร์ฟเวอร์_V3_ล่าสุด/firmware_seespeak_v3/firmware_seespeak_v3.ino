@@ -218,6 +218,8 @@ bool          liveBootGreeted        = false;
 bool          bootWelcomeSent        = false;
 uint8_t       pendingGreetMode       = 0;     // 1=บูตเต็ม(คุยสดเปิด), 2=ตื่น/เปิดคุยสด, 3=พักไมค์คุยสด, 4=บูต(ไมค์พักอยู่)
 unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render Free Tier ตื่นสูงสุด 38 วิ ก่อนสลับไป TTS สำรอง
+unsigned long bootWelcomeSentMs      = 0;     // จับเวลาตั้งแต่ส่ง 0x0A กันไมค์แทรกระหว่างรอเสียงต้อนรับ!
+unsigned long lastHapticEndMs        = 0;     // พักไมค์ 500ms หลังมอเตอร์สั่นหยุด กันเสียงสั่นเคส 14,000 RMS หลุดเข้าไมค์!
 const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 38000;
 String        cachedWifiScanJson     = "[]";  // เก็บรายชื่อ Wi-Fi 2.4 GHz ที่สแกนได้ก่อนเปิด SoftAP เพื่อแสดงทันที 0 ms!
 unsigned long lastLiveKeepaliveMs    = 0;     // จับเวลาส่ง Keepalive 18 วิ
@@ -618,15 +620,17 @@ void serviceHapticAsync() {
     if ((long)(now - hapticNextMs) < 0) return;
     if (hapticPinHigh) {
         digitalWrite(PIN_VIB_MOTOR, LOW);
-        hapticPinHigh = false;
+        hapticPinHigh   = false;
+        lastHapticEndMs = now;
         hapticPulsesLeft--;
         if (hapticPulsesLeft > 0) {
             hapticNextMs = now + (unsigned long)hapticOffMs;
         }
     } else if (hapticPulsesLeft > 0) {
         digitalWrite(PIN_VIB_MOTOR, HIGH);
-        hapticPinHigh = true;
-        hapticNextMs  = now + (unsigned long)hapticOnMs;
+        hapticPinHigh   = true;
+        lastHapticEndMs = now;
+        hapticNextMs    = now + (unsigned long)hapticOnMs;
     }
 }
 
@@ -642,6 +646,7 @@ void vibrate(int count, int durationMs = 120, int pauseMs = 100) {
             delay(4);
         }
         digitalWrite(PIN_VIB_MOTOR, LOW);
+        lastHapticEndMs = millis();
         if (i < count - 1) {
             unsigned long endOff = millis() + (unsigned long)pauseMs;
             while ((long)(millis() - endOff) < 0) {
@@ -2562,7 +2567,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.0 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.1 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2574,13 +2579,15 @@ void onLiveSessionReady() {
     sendLiveSosConfig();         // 2. ซิงค์ข้อมูลผู้ดูแล & ช่องทาง SOS จากหน้าตั้งค่าขึ้น Relay ทันที
     sendLiveJpegFrame(false);    // 3. ส่งภาพมุมมองแรก VGA ขึ้นไปล่วงหน้า
     if (!liveBootGreeted && pendingGreetMode > 0 && !bootWelcomeSent) {
-        bootWelcomeSent = true;
+        bootWelcomeSent   = true;
+        bootWelcomeSentMs = millis();
         uint8_t greetPkt[2] = { MSG_ESP_WELCOME, pendingGreetMode };
         if (liveWS.sendBIN(greetPkt, 2)) {
             Serial.printf("[Live 2B] สั่งพูดบทต้อนรับเปิดเครื่องผ่านเสียงจริง Gemini Live (mode=%u, voice=%s)\n",
                           pendingGreetMode, savedVoice.c_str());
         } else {
-            bootWelcomeSent = false;
+            bootWelcomeSent   = false;
+            bootWelcomeSentMs = 0;
         }
     }
 }
@@ -2986,7 +2993,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.0 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.1 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3129,6 +3136,26 @@ void serviceLiveHandsFreeLoop() {
         liveVoiceHitCount = 0;
         preRollFilled     = 0;
         preRollIdx        = 0;
+        return;
+    }
+
+    // V4.2.1: ปิดไมค์ระหว่างมอเตอร์สั่น + 500ms หลังหยุดสั่น (แก้เสียงสั่นเคส 14,000 RMS หลุดเข้าไมค์จนตัดบทต้อนรับ 100%!)
+    if (hapticPinHigh || hapticPulsesLeft > 0 || (millis() - lastHapticEndMs < 500)) {
+        preRollFilled     = 0;
+        preRollIdx        = 0;
+        liveVoiceHitCount = 0;
+        for (int i = 0; i < 6; i++) liveWS.loop();
+        return;
+    }
+
+    // V4.2.1: ขณะรอเสียงบทต้อนรับเปิดเครื่อง (0x0A) หรือรอคำตอบปุ่มกด 1-3 (0x08) -> พักไมค์ชั่วคราว (สูงสุด 6 วิ) ไม่ให้เสียงแทรกไปตัดบท!
+    bool waitingWelcome = (bootWelcomeSent && !liveBootGreeted && (millis() - bootWelcomeSentMs < 6000));
+    bool waitingBtnResp = (pendingBtnMode != 0 && (millis() - pendingBtnSentMs < 6000));
+    if (waitingWelcome || waitingBtnResp) {
+        preRollFilled     = 0;
+        preRollIdx        = 0;
+        liveVoiceHitCount = 0;
+        for (int i = 0; i < 12; i++) liveWS.loop();
         return;
     }
 
