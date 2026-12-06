@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.5"
+RELAY_VERSION = "4.5.6"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -201,13 +201,13 @@ SEESPEAK_SYSTEM_PROMPT = (
     "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส ขี้เล่น อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน! "
     "(ข้อยกเว้นเดียวที่อนุญาตให้พูดคำภาษาต่างประเทศสั้น ๆ ได้คือเมื่อผู้ใช้งานสั่งตรง ๆ ว่า 'ช่วยแปลเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' เท่านั้น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
     "3. [ปรับความยาวคำตอบอัจฉริยะ — ตอบไว กระชับ ทันใจ!] "
-    "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต/ปรับความเร็ว: ตอบกระชับ ไว สนุก ตรงประเด็น 1-3 ประโยค "
+    "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต/ปรับความเร็ว: ตอบสั้น กระชับ ไว สนุก ตรงประเด็นที่สุด 1-2 ประโยค (ไม่พูดเยิ่นเย้อ!) "
     "- แต่หากผู้ใช้งานชวนคุยเล่นยาวๆ ขอฟังมุขตลก ถามความรู้เชิงลึก ถามประวัติบุคคล เล่าเรื่อง หรือสรุปเอกสาร: "
-    "ให้พูดคุยอย่างสนุกสนาน ละเอียด เป็นธรรมชาติ 4-8 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
+    "ให้พูดคุยอย่างสนุกสนาน ละเอียด เป็นธรรมชาติ 4-6 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
     "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + อธิบายสิ่งที่เห็นก่อนเสมอ!] "
     "ทุกครั้งที่มีภาพใหม่ส่งเข้ามา ให้ยึดเฉพาะภาพล่าสุดที่เพิ่งได้รับเป็นหลัก ห้ามจำสับสนกับภาพวัตถุจากรอบก่อนหน้าเด็ดขาด! "
-    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ต้องอธิบายทุกสิ่งของและสภาพแวดล้อมที่พอเห็นในภาพออกมาก่อนเสมอ (เช่น จอคอมพิวเตอร์ โต๊ะ เมาส์ กำแพง คน แสงไฟ หรือวัตถุรอบข้าง) ห้ามตอบปัดว่า 'มองไม่เห็นเลยค่ะ' หากยังพอเห็นเค้าโครงวัตถุในภาพ! "
-    "และถ้าภาพมืดมากจริงๆ จนมองรายละเอียดหรือตัวหนังสือไม่ออก ห้ามขอโทษเฉยๆ ให้เรียก take_flash_photo ทันทีเพื่อให้แว่นเปิดแฟลชถ่ายภาพสว่างใหม่แล้วค่อยอธิบายทันที! "
+    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ให้รีบอธิบายสิ่งของและสภาพแวดล้อมที่เห็นในภาพทันที 1-2 ประโยค (แม้แสงจะสลัวเล็กน้อย หากยังพอมองเห็นหน้าจอ คอมพิวเตอร์ โต๊ะ เมาส์ สิ่งของในมือ หรือวัตถุได้ ให้อธิบายทันทีโดยไม่ต้องเสียเวลาเปิดแฟลช!) "
+    "ให้เรียก take_flash_photo เฉพาะเมื่อผู้ใช้สั่งให้เปิดแฟลช หรือภาพมืดสนิทจนมองอะไรไม่ออกจริงๆ หรือต้องอ่านตัวหนังสือเล็กมากๆ ที่มองไม่ชัดเท่านั้น! "
     "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
     "(เช่นเสียงรบกวนที่ฟังเพี้ยนเป็น ¿Qué?, falo, alegría, No, cama, hula) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
     "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยสนุกๆ ทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
@@ -2259,8 +2259,8 @@ def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str, bat
     else:
         script = (
             f"สวัสดี{p} น้องซีพร้อมลุยแล้ว{bat_str}{p} "
-            f"เปิดคุยสดแล้ว เรียกน้องซีดูของ เช็กยา ปรับความเร็วเสียง ค้นข่าว หรือชวนคุยเล่นได้เลย "
-            f"ปุ่มลัด กด 1 ครั้งอ่านข้อความหรือหยุดเสียง กด 2 ครั้งบอกวัตถุ กด 3 ครั้งนับเงิน กด 4 ครั้งตั้งค่า และกดค้างเปิดพักคุยสดนะ{pe}"
+            f"เปิดคุยสดแล้ว เรียกคุยได้เลย ปุ่มลัด กด 1 ครั้งอ่านข้อความหรือหยุดเสียง "
+            f"กด 2 ครั้งบอกวัตถุ กด 3 ครั้งนับเงิน กด 4 ครั้งตั้งค่า และกดค้างเปิดพักคุยสดนะ{pe}"
         )
     return (
         "อ่านออกเสียงเฉพาะข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวแบบกระชับ ไว สดใส ขี้เล่น ชัดเจน เป็นภาษาไทยเท่านั้น "
@@ -3403,12 +3403,15 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     await asyncio.wait_for(flash_photo_event.wait(), timeout=6.0)
                     return {
                         "ok": True,
-                        "summary_thai": "เปิดแฟลชถ่ายภาพความละเอียดสูง (XGA) ส่งเข้ามาใหม่เรียบร้อยแล้ว ให้อธิบายจากภาพสว่างใหม่ล่าสุดนี้เป็นภาษาไทยทันที",
+                        "flash_captured": True,
+                        "summary_thai": "เปิดแฟลชถ่ายภาพใหม่เรียบร้อย กำลังส่งภาพแฟลชล่าสุดตามไปในข้อความถัดไป",
                     }
                 except asyncio.TimeoutError:
+                    awaiting_flash_photo = False
                     return {
                         "ok": False,
-                        "summary_thai": "แว่นยังไม่รองรับคำสั่งเปิดแฟลชระยะไกลหรือส่งภาพไม่ทัน ให้ตอบจากภาพที่มีอยู่และแนะนำให้กดปุ่ม 1 หรือ 2 ครั้งเพื่อเปิดแฟลช",
+                        "flash_captured": False,
+                        "summary_thai": "แว่นส่งภาพแฟลชไม่ทัน ให้อธิบายจากภาพที่มีอยู่สั้นๆ 1-2 ประโยคได้เลย",
                     }
             if fn_name == "check_medication_safety":
                 inc_web = args.get("include_web_info", True)
@@ -3632,21 +3635,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
                         dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
                         runtime_state["images_forwarded"] += 1
-                        # เฉพาะกรณี AI เรียก take_flash_photo -> ส่งภาพแฟลชสว่างใหม่เข้าท่อทันทีเพื่อให้ toolResponse อ่านเห็น!
                         if awaiting_flash_photo:
                             awaiting_flash_photo = False
-                            await send_gemini_json(
-                                {
-                                    "clientContent": {
-                                        "turns": [{
-                                            "role": "user",
-                                            "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}],
-                                        }],
-                                        "turnComplete": False,
-                                    }
-                                },
-                                wait_ready=True,
-                            )
                         flash_photo_event.set()
                     jpeg_buffer.clear()
 
@@ -3797,6 +3787,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         current_reply_parts: list[str] = []
         voice_turns_on_pipe = 0
         voice_anchor_refresh_due = False
+        awaiting_tool_followup = False
+        tool_followup_got_audio = False
+        turn_finalized = False
         while not esp_closed.is_set():
             ws = session["ws"]
             if ws is None:
@@ -3805,6 +3798,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     break
                 voice_turns_on_pipe = 0
                 voice_anchor_refresh_due = False
+                awaiting_tool_followup = False
+                tool_followup_got_audio = False
+                turn_finalized = False
                 continue
             try:
                 async for raw_msg in ws:
@@ -3814,10 +3810,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         raw_msg = raw_msg.decode("utf-8", errors="ignore")
                     packet = json.loads(raw_msg)
 
-                    # จัดการ 12 SuperBrain Function Calls แบบเรียลไทม์ + เล่นเสียงคั่นทันที ("กำลังค้นหาข้อมูลให้สักครู่นะคะ")!
+                    # จัดการ 16 SuperBrain Function Calls แบบเรียลไทม์ + เล่นเสียงคั่นทันที ("กำลังค้นหาข้อมูลให้สักครู่นะคะ")!
                     if "toolCall" in packet:
                         calls = packet["toolCall"].get("functionCalls", [])
                         if calls:
+                            awaiting_tool_followup = True
+                            tool_followup_got_audio = False
+                            turn_finalized = False
                             # ตรวจว่ามีเครื่องมือที่ใช้เวลาค้นหาเน็ตหรือไม่ -> ถ้ามีให้ส่งเสียงพูดคั่นลงแว่นทันที 0ms (ไม่ปล่อยเงียบ!)
                             cue_to_play = None
                             for fc in calls:
@@ -3857,6 +3856,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                         enqueue_outbound(pack_audio_frame(cue_pcm[off : off + out_pcm_chunk_bytes]), cur_gen)
 
                             responses = []
+                            flash_captured = False
                             for fc in calls:
                                 fn_name = fc.get("name", "")
                                 fc_id = fc.get("id", "")
@@ -3864,6 +3864,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 runtime_state["tool_calls_handled"] += 1
                                 result = await execute_tool_call(fn_name, fc_args)
                                 if isinstance(result, dict):
+                                    if fn_name == "take_flash_photo" and result.get("flash_captured"):
+                                        flash_captured = True
                                     result["reply_language"] = (
                                         "ตอบผลลัพธ์นี้ให้ผู้ใช้งานเป็นภาษาไทย 100% เท่านั้น ห้ามตอบเป็นภาษาอังกฤษเด็ดขาด "
                                         "และเข้าประเด็นคำตอบทันทีโดยไม่ต้องพูดซ้ำว่ากำลังค้นหาข้อมูล"
@@ -3871,6 +3873,23 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 logger.info("🛠️ ToolCall %s(%s) -> %s", fn_name, str(fc_args)[:80], str(result.get("summary_thai", ""))[:100])
                                 responses.append({"id": fc_id, "name": fn_name, "response": result})
                             await send_gemini_json({"toolResponse": {"functionResponses": responses}}, wait_ready=True)
+                            # V4.5.6: ส่งภาพแฟลชใหม่หลัง toolResponse ใน clientContent แบบ Atomic เพื่อให้ gemini-3.8-live เห็นภาพแฟลชใหม่ 100%!
+                            if flash_captured and latest_jpeg_b64:
+                                await send_gemini_json(
+                                    {
+                                        "clientContent": {
+                                            "turns": [{
+                                                "role": "user",
+                                                "parts": [
+                                                    {"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}},
+                                                    {"text": "นี่คือภาพแฟลชใหม่ล่าสุด อธิบายสิ่งที่เห็นในภาพใหม่นี้ให้ผู้ใช้เป็นภาษาไทยกระชับ 1-2 ประโยคทันที"},
+                                                ],
+                                            }],
+                                            "turnComplete": True,
+                                        }
+                                    },
+                                    wait_ready=True,
+                                )
                         continue
 
                     if "goAway" in packet:
@@ -3938,6 +3957,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 continue
                             mime = inline_data.get("mimeType", "")
                             if mime.startswith("audio/pcm"):
+                                turn_finalized = False
+                                if awaiting_tool_followup:
+                                    tool_followup_got_audio = True
                                 if not ai_is_speaking:
                                     ai_is_speaking = True
                                     turn_audio_pkts = 0
@@ -3968,11 +3990,27 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                         enqueue_outbound(pack_audio_frame(chunk), cur_gen)
                                         turn_audio_pkts += 1
 
-                    if server_content.get("turnComplete") or server_content.get("interrupted"):
+                    is_gen_done = bool(server_content.get("generationComplete"))
+                    is_turn_done = bool(server_content.get("turnComplete") or server_content.get("interrupted"))
+
+                    if is_gen_done or is_turn_done:
+                        # V4.5.6: gemini-3.8-live ส่ง dummy generationComplete/turnComplete ว่างเปล่า 1ms หลัง toolCall เสมอ -> ข้ามไปรอคำตอบจริงหลัง toolResponse!
+                        if awaiting_tool_followup and not tool_followup_got_audio and not current_reply_parts:
+                            continue
+                        # หากปิดจบรอบไปตั้งแต่ generationComplete แล้ว เมื่อ turnComplete ตามมาทีหลัง 2-4 วิ ให้ข้ามไม่นับซ้ำ!
+                        if is_turn_done and turn_finalized and not ai_is_speaking and not current_reply_parts:
+                            turn_finalized = False
+                            continue
+                        # หากเป็น generationComplete ที่ยังไม่มีเสียง/ข้อความเลย ให้รอ turnComplete
+                        if is_gen_done and not is_turn_done and not ai_is_speaking and not current_reply_parts:
+                            continue
+
                         user_text = "".join(current_user_parts).strip()
                         reply_text = "".join(current_reply_parts).strip()
                         current_user_parts.clear()
                         current_reply_parts.clear()
+                        awaiting_tool_followup = False
+                        tool_followup_got_audio = False
 
                         if user_text:
                             runtime_state["last_user_transcript"] = user_text
@@ -4018,6 +4056,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
                         else:
                             ai_is_speaking = False
+                        turn_finalized = is_gen_done and not is_turn_done
 
                         if (session["go_away_pending"] or voice_anchor_refresh_due) and not user_activity_open:
                             break
@@ -4037,6 +4076,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         reason = "upstream closed cleanly"
                     voice_turns_on_pipe = 0
                     voice_anchor_refresh_due = False
+                    awaiting_tool_followup = False
+                    tool_followup_got_audio = False
+                    turn_finalized = False
                     ok = await reconnect_upstream(reason)
                     if not ok:
                         break
@@ -4050,6 +4092,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
                 voice_turns_on_pipe = 0
                 voice_anchor_refresh_due = False
+                awaiting_tool_followup = False
+                tool_followup_got_audio = False
+                turn_finalized = False
                 ok = await reconnect_upstream(str(exc))
                 if not ok:
                     break
