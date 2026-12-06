@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.9"
+RELAY_VERSION = "4.6.0"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -88,6 +88,13 @@ LINE_CHANNEL_ACCESS_TOKEN = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
 LINE_TARGET_ID = os.getenv("LINE_TARGET_ID", "").strip()
 SOS_WEBHOOK_URL = os.getenv("SOS_WEBHOOK_URL", "").strip()
 PUBLIC_BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+
+# เครื่องมือค้นหา Google Search / Google Maps แท้ (ใส่คีย์ฟรีใน Render Env เพื่อค้นเบอร์โทร/ร้านค้า/ข้อมูลได้แม่นเหมือน Google.com 100%!)
+SERPER_API_KEY = os.getenv("SERPER_API_KEY", "").strip()          # ฟรี 2,500 ครั้ง (Google Search + Google Maps Places — ไม่ใช้บัตรเครดิตที่ serper.dev)
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()          # ฟรี 1,000 ครั้ง/เดือนตลอดชีพ (tavily.com)
+BRAVE_API_KEY = os.getenv("BRAVE_API_KEY", "").strip()            # ฟรี 2,000 ครั้ง/เดือน (brave.com/search/api)
+GOOGLE_CSE_API_KEY = os.getenv("GOOGLE_CSE_API_KEY", "").strip()  # Google Custom Search API (ฟรี 100 ครั้ง/วัน)
+GOOGLE_CSE_CX = os.getenv("GOOGLE_CSE_CX", "").strip()
 
 DATA_DIR = os.getenv("SEESPEAK_DATA_DIR", "/tmp").strip() or "/tmp"
 NOTES_FILE = os.path.join(DATA_DIR, "seespeak_v4_notes.json")
@@ -216,7 +223,7 @@ SEESPEAK_SYSTEM_PROMPT = (
     "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
     "(เช่นเสียงรบกวนที่ฟังเพี้ยนเป็น ¿Qué?, falo, alegría, No, cama, hula) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
     "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยสนุกๆ ทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
-    "   - ถามข่าววันนี้ ราคาทอง ราคาน้ำมัน ผลกีฬา ข้อมูลยา/ผลข้างเคียง หรือข้อมูลล่าสุดบนเว็บ -> เรียก search_web_and_news เสมอ! (ถ้าถามข่าวเด่นวันนี้ส่ง topic='top_news')\n"
+    "   - ถามเบอร์โทร ที่อยู่ เวลาเปิด-ปิด ร้านอาหาร คาเฟ่ สถานที่ โรงพยาบาล คลินิก ข่าววันนี้ ราคาทอง ราคาน้ำมัน ผลกีฬา ข้อมูลยา/ผลข้างเคียง หรือข้อมูลล่าสุดบนเว็บ -> เรียก search_web_and_news เสมอ! (ถ้าถามข่าวเด่นวันนี้ส่ง topic='top_news')\n"
     "   - ถามอากาศ ฝนตกไหม กี่องศา -> เรียก get_thai_weather เสมอ!\n"
     "   - ถามเวลา/วันที่ -> เรียก get_thai_datetime เสมอ!\n"
     "   - ถามแบตเตอรี่ หรือ ถามแรงดันไฟฟ้า/กี่โวลต์ -> เรียก get_battery_status เสมอ แล้วแจ้งทั้งเปอร์เซ็นต์แบตเตอรี่และแรงดันไฟฟ้า (โวลต์) ให้ชัดเจนครบถ้วน!\n"
@@ -257,17 +264,17 @@ LIVE_TOOLS_DECLARATION = [
             },
             {
                 "name": "search_web_and_news",
-                "description": "ค้นหาข้อมูลสดจาก Google News ประเทศไทย, Wikipedia และเว็บเบื้องต้น สำหรับข่าววันนี้ ราคาทอง ราคาน้ำมัน ความรู้ ข้อมูลยา ผลข้างเคียง สถานที่ หรือเหตุการณ์ปัจจุบัน",
+                "description": "ค้นหาข้อมูลสดจาก Google Search, Google Maps/สถานที่ในไทย, ราคาทองคำไทย, ข่าว Google News และ Wikipedia สำหรับเบอร์โทร ที่อยู่ เวลาเปิด-ปิด ร้านอาหาร สถานที่ โรงพยาบาล ข่าววันนี้ ราคาทอง ราคาน้ำมัน ข้อมูลยา และความรู้ทุกเรื่อง",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
                         "query": {
                             "type": "STRING",
-                            "description": "คำค้นหาภาษาไทยหรืออังกฤษที่กระชับตรงประเด็น เช่น 'ราคาทองวันนี้', 'ราคาน้ำมันวันนี้', 'ยาพาราเซตามอล ผลข้างเคียง'",
+                            "description": "คำค้นหาภาษาไทยหรืออังกฤษที่กระชับตรงประเด็น เช่น 'เบอร์โทร ครัวสาย 2 ลพบุรี', 'โรงพยาบาลพระนารายณ์มหาราช เบอร์โทร', 'ราคาทองวันนี้', 'ยาพาราเซตามอล ผลข้างเคียง'",
                         },
                         "topic": {
                             "type": "STRING",
-                            "description": "ระบุ 'top_news' หากถามข่าวเด่น/ข่าวด่วนวันนี้ในไทย หรือ 'general' สำหรับค้นหาทั่วไป",
+                            "description": "ระบุ 'top_news' หากถามข่าวเด่น/ข่าวด่วนวันนี้ในไทย, 'place' หากค้นหาร้านค้า/สถานที่/เบอร์โทร/ที่อยู่, หรือ 'general' สำหรับค้นหาทั่วไป",
                         },
                     },
                     "required": ["query"],
@@ -548,10 +555,26 @@ dashboard_state: dict[str, Any] = {
 # รายการเซสชันแว่นที่กำลังออนไลน์อยู่ (ใช้สำหรับส่งเสียงจากญาติ 📢 และอัปเดตโปรไฟล์สุขภาพสดทันที!)
 active_sessions: list[dict[str, Any]] = []
 
-# Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที) และ Cache เสียงคั่น "กำลังค้นหาข้อมูลให้สักครู่นะคะ" (เสียงจริง Gemini ตาม voice ที่เลือก!)
+# Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที), Cache ผลค้นหาเว็บ (5 นาที) และ Cache เสียงคั่นธรรมชาติ
 _fx_cache: dict[str, Any] = {"ts": 0.0, "rates": None}
+_search_cache: dict[str, tuple[float, dict]] = {}
+_wongnai_cache: dict[str, tuple[float, list[str]]] = {}
 _voice_cue_cache: dict[tuple[str, str], bytes] = {}
 _voice_cue_warming: set[str] = set()
+
+
+def get_active_search_engines() -> list[str]:
+    engines = []
+    if SERPER_API_KEY:
+        engines.append("GoogleSearch+Maps(Serper)")
+    if TAVILY_API_KEY:
+        engines.append("TavilyWeb")
+    if BRAVE_API_KEY:
+        engines.append("BraveSearch")
+    if GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX:
+        engines.append("GoogleCSE")
+    engines.extend(["ThaiGoldAPI", "OSM-Thailand", "Wongnai-TH", "GoogleNews-TH", "Wikipedia-TH/EN"])
+    return engines
 
 
 def _make_soft_chime_pcm() -> bytes:
@@ -1210,33 +1233,304 @@ def _fetch_wikipedia_summary(query: str, lang: str = "th") -> str:
         sdata = json.loads(_http_get_bytes(sum_url, timeout=4.0).decode("utf-8", errors="ignore"))
         extract = (sdata.get("extract") or "").strip()
         if extract:
-            return f"[วิกิพีเดีย: {page_title}] {extract[:450]}"
+            return f"[วิกิพีเดีย: {page_title}] {extract[:900]}"
         return ""
     except Exception as exc:
         logger.debug("Wikipedia %s err: %s", lang, exc)
         return ""
 
 
-def _fetch_bing_rss(query: str) -> list[str]:
+_PLACE_STOP_PHRASES = (
+    "ช่วยค้นหาข้อมูล", "ช่วยค้นหา", "ค้นหาข้อมูล", "เบอร์โทรศัพท์", "หมายเลขโทรศัพท์",
+    "เวลาเปิด-ปิด", "เวลาเปิดปิด", "เปิดกี่โมง", "ปิดกี่โมง", "อยู่ที่ไหน",
+    "หาข้อมูล", "เบอร์โทร", "ร้านอาหาร", "ของร้าน", "ค้นหา", "ที่ตั้ง", "ที่อยู่",
+    "พิกัด", "อยู่ไหน", "เบอร์", "หน่อย", "ครับ", "ค่ะ", "นะคะ", "ของ", "ขอ",
+)
+
+
+def _clean_place_query(query: str) -> str:
+    s = (query or "").strip()
+    for w in _PLACE_STOP_PHRASES:
+        s = s.replace(w, " ")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _is_place_or_phone_query(query: str, topic: str = "") -> bool:
+    if (topic or "").strip().lower() == "place":
+        return True
+    q = (query or "").lower()
+    return any(
+        w in q
+        for w in (
+            "เบอร์", "โทร", "ที่อยู่", "ที่ตั้ง", "เปิดกี่โมง", "ปิดกี่โมง", "เวลาเปิด",
+            "พิกัด", "อยู่ไหน", "อยู่ที่ไหน", "ร้าน", "ครัว", "คาเฟ่", "โรงพยาบาล",
+            "คลินิก", "โรงเรียน", "วิทยาลัย", "มหาวิทยาลัย", "ห้าง", "ตลาด", "สถานี", "วัด", "เซียร์",
+        )
+    )
+
+
+def _fetch_thai_gold_price() -> str:
     try:
-        q = urllib.parse.quote(query.strip())
-        url = f"https://www.bing.com/search?q={q}&format=rss&mkt=th-TH"
-        raw = _http_get_bytes(url, timeout=4.0)
-        root = ET.fromstring(raw)
+        raw = _http_get_bytes("https://api.chnwt.dev/thai-gold-api/latest", timeout=4.5)
+        d = json.loads(raw.decode("utf-8", errors="ignore"))
+        resp = d.get("response") or {}
+        pr = resp.get("price") or {}
+        bar = pr.get("gold_bar") or {}
+        orn = pr.get("gold") or {}
+        if bar.get("sell") or orn.get("sell"):
+            return (
+                f"[ราคาทองคำสมาคมค้าทองคำล่าสุด {resp.get('update_date', '')} {resp.get('update_time', '')}] "
+                f"ทองคำแท่ง รับซื้อ {bar.get('buy', '-')} บาท / ขายออก {bar.get('sell', '-')} บาท | "
+                f"ทองรูปพรรณ รับซื้อ {orn.get('buy', '-')} บาท / ขายออก {orn.get('sell', '-')} บาท"
+            )
+    except Exception as exc:
+        logger.debug("Thai Gold API err: %s", exc)
+    return ""
+
+
+def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
+    """ค้นหา Google Search + Google Maps Places แท้ผ่าน Serper.dev (ฟรี 2,500 ครั้ง — ไว ~250ms, แม่น 100% เหมือน Google.com!)"""
+    if not SERPER_API_KEY:
+        return []
+    out: list[str] = []
+
+    def _post_serper(endpoint: str, q_str: str) -> dict:
+        req = urllib.request.Request(
+            f"https://google.serper.dev/{endpoint}",
+            data=json.dumps({"q": q_str, "gl": "th", "hl": "th", "num": 5}, ensure_ascii=False).encode("utf-8"),
+            headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5.5) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+    try:
+        sd = _post_serper("search", query)
+        ab = sd.get("answerBox") or {}
+        if ab.get("answer") or ab.get("snippet"):
+            out.append(f"[คำตอบตรงจาก Google] {ab.get('title', '')} {ab.get('answer', '')} {ab.get('snippet', '')}".strip())
+        kg = sd.get("knowledgeGraph") or {}
+        if kg.get("title"):
+            attrs = kg.get("attributes") or {}
+            attr_txt = " | ".join(f"{k}: {v}" for k, v in list(attrs.items())[:6])
+            out.append(f"[Google Knowledge Graph: {kg.get('title')}] {kg.get('description', '')} {attr_txt}".strip())
+        for pl in (sd.get("places") or [])[:3]:
+            out.append(
+                f"[Google Maps] {pl.get('title', '')} | ที่อยู่: {pl.get('address', '-')} | "
+                f"โทร: {pl.get('phoneNumber', '-')} | เรตติ้ง: {pl.get('rating', '-')}"
+            )
+        for org in (sd.get("organic") or [])[:4]:
+            title = (org.get("title") or "").strip()
+            snip = (org.get("snippet") or "").strip()
+            if title or snip:
+                out.append(f"- {title}: {snip}")
+    except Exception as exc:
+        logger.warning("Serper search err: %s", exc)
+
+    if is_place and not any("[Google Maps]" in x for x in out):
+        try:
+            cq = _clean_place_query(query) or query
+            pd = _post_serper("places", cq)
+            for pl in (pd.get("places") or [])[:3]:
+                hrs = pl.get("openingHours") or {}
+                hrs_txt = ", ".join(f"{k}:{v}" for k, v in list(hrs.items())[:3]) if isinstance(hrs, dict) else str(hrs or "")
+                out.insert(
+                    0,
+                    f"[Google Maps] {pl.get('title', '')} ({pl.get('category', '')}) | "
+                    f"ที่อยู่: {pl.get('address', '-')} | โทร: {pl.get('phoneNumber', '-')} | "
+                    f"เวลาเปิด-ปิด: {hrs_txt or '-'} | คะแนน: {pl.get('rating', '-')}",
+                )
+        except Exception as exc:
+            logger.debug("Serper places err: %s", exc)
+    return out
+
+
+def _fetch_tavily_search(query: str) -> list[str]:
+    if not TAVILY_API_KEY:
+        return []
+    try:
+        req = urllib.request.Request(
+            "https://api.tavily.com/search",
+            data=json.dumps({
+                "api_key": TAVILY_API_KEY,
+                "query": query,
+                "search_depth": "basic",
+                "include_answer": True,
+                "max_results": 4,
+            }, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=6.0) as resp:
+            d = json.loads(resp.read().decode("utf-8", errors="ignore"))
         out = []
-        for it in root.findall(".//item")[:3]:
-            title = _strip_html(it.findtext("title") or "")
-            desc = _strip_html(it.findtext("description") or "")
-            if title:
-                out.append(f"{title}: {desc[:160]}" if desc else title)
+        if d.get("answer"):
+            out.append(f"[สรุปผลเว็บ Tavily] {d['answer']}")
+        for r in (d.get("results") or [])[:4]:
+            out.append(f"- {r.get('title', '')}: {(r.get('content') or '')[:260]}")
         return out
     except Exception as exc:
-        logger.debug("Bing RSS err: %s", exc)
+        logger.warning("Tavily search err: %s", exc)
+        return []
+
+
+def _fetch_brave_search(query: str) -> list[str]:
+    if not BRAVE_API_KEY:
+        return []
+    try:
+        url = f"https://api.search.brave.com/res/v1/web/search?q={urllib.parse.quote(query)}&country=TH&search_lang=th&count=5"
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "X-Subscription-Token": BRAVE_API_KEY})
+        with urllib.request.urlopen(req, timeout=5.5) as resp:
+            d = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        out = []
+        for r in ((d.get("web") or {}).get("results") or [])[:4]:
+            out.append(f"- {r.get('title', '')}: {_strip_html(r.get('description', ''))[:240]}")
+        return out
+    except Exception as exc:
+        logger.warning("Brave search err: %s", exc)
+        return []
+
+
+def _fetch_google_cse(query: str) -> list[str]:
+    if not (GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX):
+        return []
+    try:
+        url = (
+            "https://www.googleapis.com/customsearch/v1?"
+            + urllib.parse.urlencode({"key": GOOGLE_CSE_API_KEY, "cx": GOOGLE_CSE_CX, "q": query, "gl": "th", "hl": "th", "num": 4})
+        )
+        d = json.loads(_http_get_bytes(url, timeout=5.5).decode("utf-8", errors="ignore"))
+        return [f"- {it.get('title', '')}: {it.get('snippet', '')}" for it in (d.get("items") or [])[:4]]
+    except Exception as exc:
+        logger.warning("Google CSE err: %s", exc)
+        return []
+
+
+def _fetch_osm_thailand_poi(query: str) -> list[str]:
+    """ค้นหาสถานที่ในไทยฟรีผ่าน OpenStreetMap Nominatim (โรงพยาบาล, วิทยาลัย, ห้าง, สถานที่ราชการ พร้อมเบอร์โทร/ที่อยู่!)"""
+    cq = _clean_place_query(query)
+    if len(cq) < 2:
+        return []
+    try:
+        url = (
+            "https://nominatim.openstreetmap.org/search?"
+            + urllib.parse.urlencode({
+                "q": cq,
+                "format": "json",
+                "addressdetails": 1,
+                "extratags": 1,
+                "limit": 3,
+                "countrycodes": "th",
+            })
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "SeeSpeakGlasses/4.6 (Thailand Assistive Vision Project)"})
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            items = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        out = []
+        for it in (items or [])[:2]:
+            dname = (it.get("display_name") or "").strip()
+            ex = it.get("extratags") or {}
+            phone = ex.get("phone") or ex.get("contact:phone") or ""
+            hrs = ex.get("opening_hours") or ""
+            web = ex.get("website") or ex.get("contact:website") or ""
+            extra_parts = []
+            if phone:
+                extra_parts.append(f"โทร: {phone}")
+            if hrs:
+                extra_parts.append(f"เวลาเปิด-ปิด: {hrs}")
+            if web:
+                extra_parts.append(f"เว็บ: {web}")
+            if dname:
+                out.append(f"[แผนที่ประเทศไทย OSM] {dname}" + (f" | {' | '.join(extra_parts)}" if extra_parts else ""))
+        return out
+    except Exception as exc:
+        logger.debug("OSM Thailand err: %s", exc)
+        return []
+
+
+def _fetch_wongnai_place(query: str) -> list[str]:
+    """ค้นหาร้านอาหาร/ร้านค้าไทยฟรีจาก Wongnai Structured JSON (มีแคช 10 นาทีกัน 403)"""
+    cq = _clean_place_query(query)
+    if len(cq) < 2:
+        return []
+    now = time.time()
+    cached = _wongnai_cache.get(cq.lower())
+    if cached and (now - cached[0] < 600.0):
+        return cached[1]
+    try:
+        url = f"https://www.wongnai.com/restaurants?q={urllib.parse.quote(cq)}&rerank=false&domain=1"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                "Accept-Language": "th-TH,th;q=0.9",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            txt = resp.read().decode("utf-8", errors="ignore")
+        dec = json.JSONDecoder()
+        pos = 0
+        found: list[tuple[int, str]] = []
+        q_compact = cq.replace(" ", "").lower()
+        while True:
+            idx = txt.find('"entities":[', pos)
+            if idx < 0:
+                break
+            arr_start = idx + len('"entities":')
+            try:
+                arr, end_pos = dec.raw_decode(txt, arr_start)
+                pos = end_pos
+                if isinstance(arr, list) and arr and isinstance(arr[0], dict) and isinstance(arr[0].get("contact"), dict):
+                    for ent in arr:
+                        if not isinstance(ent, dict) or not isinstance(ent.get("contact"), dict):
+                            continue
+                        c = ent["contact"]
+                        name = (ent.get("displayName") or ent.get("name") or "").strip()
+                        if not name:
+                            continue
+                        addr = c.get("address") or {}
+                        addr_str = " ".join(
+                            p.strip()
+                            for p in (
+                                addr.get("street") or "",
+                                addr.get("hint") or "",
+                                (addr.get("district") or {}).get("name") or "",
+                                (addr.get("city") or {}).get("name") or "",
+                            )
+                            if p and p.strip()
+                        )
+                        phones = c.get("callablePhoneNumbers") or []
+                        phone_str = ", ".join(phones) if phones else (c.get("phoneno") or c.get("callablePhoneno") or "")
+                        hrs = ""
+                        hlist = ent.get("hours") or []
+                        if isinstance(hlist, list) and hlist and isinstance(hlist[0], dict):
+                            hrs = f"{hlist[0].get('from', '')}-{hlist[0].get('to', '')}".strip("-")
+                        if not hrs and isinstance(ent.get("workingHoursStatus"), dict):
+                            hrs = ent["workingHoursStatus"].get("message") or ""
+                        favs = [f.get("name", "") for f in (ent.get("topFavourites") or [])[:3] if isinstance(f, dict) and f.get("name")]
+                        n_compact = name.replace(" ", "").lower()
+                        score = (10 if q_compact in n_compact else 0) + (3 if phone_str else 0)
+                        line = (
+                            f"[Wongnai] ร้าน {name} | โทร: {phone_str or '-'} | "
+                            f"ที่อยู่: {addr_str or '-'} | เวลา: {hrs or '-'}"
+                            + (f" | เมนูแนะนำ: {', '.join(favs)}" if favs else "")
+                        )
+                        found.append((score, line))
+                    if found:
+                        break
+            except Exception:
+                pos = arr_start + 1
+        found.sort(key=lambda x: x[0], reverse=True)
+        res = [line for _, line in found[:3]]
+        _wongnai_cache[cq.lower()] = (now, res)
+        return res
+    except Exception as exc:
+        logger.debug("Wongnai search skipped: %s", exc)
         return []
 
 
 async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
-    """ค้นหาข้อมูลสดจากหลายแหล่งพร้อมกันแบบขนาน (< 0.8 วินาที, ฟรี ไม่ติดโควตา API)"""
+    """SuperSearch V4.6.0: Google Search+Maps (Serper/Tavily/Brave/CSE) + ราคาทองไทยสด + OSM Thailand + Wongnai + Google News + Wikipedia!"""
     runtime_state["web_searches"] += 1
     q = (query or "").strip()
     is_top = (topic or "").strip().lower() == "top_news" or any(
@@ -1252,41 +1546,106 @@ async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
             "summary_thai": "ข่าวเด่นประเทศไทยวันนี้:\n- " + "\n- ".join(headlines) if headlines else "ไม่สามารถดึงข่าวล่าสุดได้ชั่วคราว",
         }
 
-    # แยกคำถามข่าว/ราคาเรียลไทม์ (ไม่ต้องดึงวิกิพีเดียมาปน) กับคำถามความรู้ทั่วไป/ยา/ประวัติศาสตร์
-    is_realtime_q = any(w in q for w in ("วันนี้", "ล่าสุด", "ราคา", "ข่าว", "ผลบอล", "หวย", "สลาก", "พยากรณ์", "หุ้น", "น้ำมัน"))
-    news_task = asyncio.to_thread(_fetch_google_news_th, q, False)
-    bing_task = asyncio.to_thread(_fetch_bing_rss, q)
-    if is_realtime_q:
-        news_hits, bing_hits = await asyncio.gather(news_task, bing_task)
-        wiki_hit = ""
-    else:
-        wiki_task = asyncio.to_thread(_fetch_wikipedia_summary, q, "th")
-        news_hits, wiki_hit, bing_hits = await asyncio.gather(news_task, wiki_task, bing_task)
-        if not wiki_hit and not news_hits:
+    # ตรวจแคช 5 นาที (ตอบ 0ms สำหรับคำถามซ้ำและประหยัดโควตา!)
+    cache_key = f"{(topic or 'general').lower()}::{q.lower()}"
+    now = time.time()
+    cached = _search_cache.get(cache_key)
+    if cached and (now - cached[0] < 300.0):
+        return cached[1]
+
+    parts: list[str] = []
+    sources_used: list[str] = []
+    is_place = _is_place_or_phone_query(q, topic)
+    is_gold = any(w in q for w in ("ราคาทอง", "ทองคำ", "ทองรูปพรรณ", "ทองแท่ง"))
+    is_realtime_q = is_gold or any(w in q for w in ("วันนี้", "ล่าสุด", "ราคา", "ข่าว", "ผลบอล", "หวย", "สลาก", "พยากรณ์", "หุ้น", "น้ำมัน"))
+
+    # ชั้น 0: ราคาทองคำไทยสมาคมฯ สด (0.2 วิ แม่นถึงหลักบาท!)
+    if is_gold:
+        gold_txt = await asyncio.to_thread(_fetch_thai_gold_price)
+        if gold_txt:
+            parts.append(gold_txt)
+            sources_used.append("ThaiGoldAPI")
+
+    # ชั้น 1: Official Real Google Search / Google Maps API (ถ้าตั้งคีย์ไว้ใน Render Env)
+    tier1_hits: list[str] = []
+    if SERPER_API_KEY:
+        tier1_hits = await asyncio.to_thread(_fetch_serper_google, q, is_place)
+        if tier1_hits:
+            sources_used.append("GoogleSearch+Maps(Serper)")
+    if not tier1_hits and TAVILY_API_KEY:
+        tier1_hits = await asyncio.to_thread(_fetch_tavily_search, q)
+        if tier1_hits:
+            sources_used.append("TavilyWeb")
+    if not tier1_hits and BRAVE_API_KEY:
+        tier1_hits = await asyncio.to_thread(_fetch_brave_search, q)
+        if tier1_hits:
+            sources_used.append("BraveSearch")
+    if not tier1_hits and GOOGLE_CSE_API_KEY and GOOGLE_CSE_CX:
+        tier1_hits = await asyncio.to_thread(_fetch_google_cse, q)
+        if tier1_hits:
+            sources_used.append("GoogleCSE")
+
+    if tier1_hits:
+        parts.append("ผลค้นหา Google Search / เว็บล่าสุด:\n" + "\n".join(tier1_hits[:6]))
+
+    # ชั้น 2: ฟรีไม่ใช้คีย์ (ทำงานคู่ขนานเมื่อไม่มี Tier 1 หรือหาข้อมูลเสริมสถานที่/ข่าว/วิกิพีเดีย!)
+    if not tier1_hits:
+        tasks = [asyncio.to_thread(_fetch_google_news_th, q, False)]
+        task_names = ["news"]
+        if is_place:
+            tasks.append(asyncio.to_thread(_fetch_osm_thailand_poi, q))
+            task_names.append("osm")
+            tasks.append(asyncio.to_thread(_fetch_wongnai_place, q))
+            task_names.append("wongnai")
+        if not is_realtime_q:
+            tasks.append(asyncio.to_thread(_fetch_wikipedia_summary, q, "th"))
+            task_names.append("wiki_th")
+
+        results = await asyncio.gather(*tasks)
+        res_map = dict(zip(task_names, results))
+
+        if res_map.get("wongnai"):
+            parts.append("ข้อมูลร้านอาหาร/สถานที่ในไทย (Wongnai):\n" + "\n".join(res_map["wongnai"]))
+            sources_used.append("Wongnai-TH")
+        if res_map.get("osm"):
+            parts.append("ข้อมูลแผนที่และสถานที่ในไทย (OpenStreetMap):\n" + "\n".join(res_map["osm"]))
+            sources_used.append("OSM-Thailand")
+        if res_map.get("news"):
+            parts.append("ข่าว/ข้อมูลอัปเดตล่าสุดจาก Google News:\n- " + "\n- ".join(res_map["news"][:5]))
+            sources_used.append("GoogleNews-TH")
+        if res_map.get("wiki_th"):
+            parts.append(res_map["wiki_th"])
+            sources_used.append("Wikipedia-TH")
+        elif not is_realtime_q and not parts:
             en_hit = await asyncio.to_thread(_fetch_wikipedia_summary, q, "en")
             if en_hit:
-                wiki_hit = "[ข้อมูลอ้างอิงภาษาอังกฤษ — กรุณาแปลและสรุปตอบเป็นภาษาไทยเท่านั้น ห้ามพูดภาษาอังกฤษ]: " + en_hit
-
-    parts = []
-    if news_hits:
-        parts.append("ข่าว/ข้อมูลอัปเดตล่าสุดจาก Google News:\n- " + "\n- ".join(news_hits[:5]))
-    if wiki_hit:
-        parts.append(wiki_hit)
-    if bing_hits:
-        parts.append("ผลค้นหาเว็บ:\n- " + "\n- ".join(bing_hits[:2]))
+                parts.append("[ข้อมูลอ้างอิงภาษาอังกฤษ — กรุณาแปลและสรุปตอบเป็นภาษาไทยเท่านั้น ห้ามพูดภาษาอังกฤษ]: " + en_hit)
+                sources_used.append("Wikipedia-EN")
 
     if not parts:
+        extra_hint = (
+            "" if (SERPER_API_KEY or TAVILY_API_KEY or BRAVE_API_KEY)
+            else " (หมายเหตุระบบ: ยังไม่ได้ใส่คีย์ฟรี SERPER_API_KEY ใน Render สำหรับค้นร้านค้ารายย่อยบน Google Maps)"
+        )
         return {
             "ok": False,
             "query": q,
-            "summary_thai": f"ไม่พบข้อมูลออนไลน์ที่ตรงกับ '{q}' ในขณะนี้ ให้ตอบจากความรู้ที่มีโดยบอกผู้ใช้ตามตรง",
+            "sources": sources_used,
+            "summary_thai": f"ไม่พบข้อมูลออนไลน์ที่ตรงกับ '{q}' ในขณะนี้{extra_hint} ให้แจ้งผู้ใช้ตามตรงอย่างสุภาพเป็นภาษาไทย ห้ามเดาเบอร์โทรหรือที่อยู่เด็ดขาด",
         }
-    return {
+
+    final_res = {
         "ok": True,
         "query": q,
+        "sources": sources_used,
         "date_thai": format_thai_datetime()["date_thai"],
-        "summary_thai": "\n\n".join(parts)[:1800],
+        "summary_thai": "\n\n".join(parts)[:2200],
     }
+    _search_cache[cache_key] = (now, final_res)
+    if len(_search_cache) > 80:
+        oldest_k = next(iter(_search_cache))
+        _search_cache.pop(oldest_k, None)
+    return final_res
 
 
 def _fetch_weather_sync(location: str) -> dict:
@@ -2488,6 +2847,7 @@ async def health_check():
             },
             "cues_cached": len(_voice_cue_cache),
             "color_fix_enabled": ENABLE_SERVER_IMAGE_POSTPROCESS,
+            "search_engines": get_active_search_engines(),
             "tools_count": len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
             "notes_count": len(personal_notes),
             "voice": GEMINI_VOICE_NAME,
@@ -2543,6 +2903,14 @@ async def test_api_key():
             status_code=502,
             content={"ok": False, "version": RELAY_VERSION, "region": SERVER_REGION, "error": str(exc)},
         )
+
+
+@app.get("/api/test-search")
+async def api_test_search(q: str = "ราคาทองวันนี้", topic: str = "general"):
+    """ทดสอบระบบ SuperSearch สดจากเบราว์เซอร์ (เช่น /api/test-search?q=เบอร์โทร+ครัวสาย+2)"""
+    res = await tool_search_web_and_news(q, topic)
+    res["search_engines"] = get_active_search_engines()
+    return JSONResponse(res)
 
 
 @app.get("/latest-photo.jpg")
