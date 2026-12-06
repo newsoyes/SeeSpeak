@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.6"
+RELAY_VERSION = "4.5.7"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -200,14 +200,19 @@ SEESPEAK_SYSTEM_PROMPT = (
     "(เช่น วอร์เรน บัฟเฟตต์, อีลอน มัสก์, ไอโฟน) ห้ามเปลี่ยนไปพูดประโยคภาษาอังกฤษเด็ดขาด! ให้แปลและสรุปตอบเป็นภาษาไทยธรรมชาติทั้งหมด "
     "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส ขี้เล่น อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน! "
     "(ข้อยกเว้นเดียวที่อนุญาตให้พูดคำภาษาต่างประเทศสั้น ๆ ได้คือเมื่อผู้ใช้งานสั่งตรง ๆ ว่า 'ช่วยแปลเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' เท่านั้น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
-    "3. [ปรับความยาวคำตอบอัจฉริยะ — ตอบไว กระชับ ทันใจ!] "
-    "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต/ปรับความเร็ว: ตอบสั้น กระชับ ไว สนุก ตรงประเด็นที่สุด 1-2 ประโยค (ไม่พูดเยิ่นเย้อ!) "
-    "- แต่หากผู้ใช้งานชวนคุยเล่นยาวๆ ขอฟังมุขตลก ถามความรู้เชิงลึก ถามประวัติบุคคล เล่าเรื่อง หรือสรุปเอกสาร: "
-    "ให้พูดคุยอย่างสนุกสนาน ละเอียด เป็นธรรมชาติ 4-6 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
-    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + อธิบายสิ่งที่เห็นก่อนเสมอ!] "
+    "3. [อธิบายละเอียด ความรู้แน่น เข้าใจง่าย และมีประโยชน์สุดๆ!] "
+    "- เมื่อผู้ใช้ให้ดูวัตถุ สิ่งของ อุปกรณ์อิเล็กทรอนิกส์ ยา อาหาร หรือเอกสารตรงหน้า: "
+    "ห้ามตอบสั้นๆ แค่ชื่อสิ่งของอย่างเดียว! ให้บอกครบทั้ง (1) สิ่งที่เห็นคืออะไร พร้อมรายละเอียดชัดเจน เช่น สี รูปทรง ตำแหน่ง ข้อความ/ตัวเลขหรือสเปกบนฉลาก "
+    "(2) หน้าที่ ประโยชน์ วิธีใช้งาน หรือเกร็ดความรู้ที่น่าสนใจเกี่ยวกับสิ่งนั้น และ (3) ข้อควรระวังหรือคำแนะนำที่เป็นประโยชน์ (ประมาณ 3-5 ประโยคที่ฟังสนุก อัดแน่นด้วยสาระ!) "
+    "- เมื่อผู้ใช้ถามความรู้ทั่วไป วิทยาศาสตร์ เทคโนโลยี อิเล็กทรอนิกส์ สุขภาพ ยา ข่าว ประวัติศาสตร์ หรือชวนคุยเชิงลึก: "
+    "ให้จัดเต็มความรู้แบบแน่นๆ ชัดเจน อธิบายเหตุผล กลไกการทำงาน ยกตัวอย่างจริง และให้คำแนะนำที่ใช้ได้จริง 5-8 ประโยคอย่างสนุกสนานเป็นธรรมชาติ ห้ามตัดจบห้วนๆ! "
+    "- เฉพาะคำสั่งด่วนเร่งรีบ (เช่น เช็กเวลา เช็กแบต ปรับความเร็วเสียง จับเวลา คิดเลข นับเงิน หรือเตือนอันตราย/สิ่งกีดขวางตรงหน้า): "
+    "ให้บอกคำตอบสำคัญขึ้นประโยคแรกให้ชัดทันที (1-3 ประโยค) แล้วเสริมเกร็ดสั้นๆ ที่เป็นประโยชน์ได้!\n"
+    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + ฟังให้จบประโยค!] "
     "ทุกครั้งที่มีภาพใหม่ส่งเข้ามา ให้ยึดเฉพาะภาพล่าสุดที่เพิ่งได้รับเป็นหลัก ห้ามจำสับสนกับภาพวัตถุจากรอบก่อนหน้าเด็ดขาด! "
-    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ให้รีบอธิบายสิ่งของและสภาพแวดล้อมที่เห็นในภาพทันที 1-2 ประโยค (แม้แสงจะสลัวเล็กน้อย หากยังพอมองเห็นหน้าจอ คอมพิวเตอร์ โต๊ะ เมาส์ สิ่งของในมือ หรือวัตถุได้ ให้อธิบายทันทีโดยไม่ต้องเสียเวลาเปิดแฟลช!) "
+    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ให้รีบอธิบายสิ่งของ รายละเอียด ลักษณะ และเกร็ดความรู้ที่เห็นในภาพทันที 3-5 ประโยค (แม้แสงจะสลัวเล็กน้อย หากยังพอมองเห็นหน้าจอ คอมพิวเตอร์ โต๊ะ สิ่งของในมือ หรือวัตถุได้ ให้อธิบายทันทีโดยไม่ต้องเสียเวลาเปิดแฟลช!) "
     "ให้เรียก take_flash_photo เฉพาะเมื่อผู้ใช้สั่งให้เปิดแฟลช หรือภาพมืดสนิทจนมองอะไรไม่ออกจริงๆ หรือต้องอ่านตัวหนังสือเล็กมากๆ ที่มองไม่ชัดเท่านั้น! "
+    "และหากคำพูดของผู้ใช้ฟังดูเหมือนยังพูดค้างไม่จบประโยค (เช่น พูดว่า 'น้องซีครับ ช่วยดูให้หน่อยว่า...' แล้วเงียบไปก่อน) ให้ตอบสั้นๆ อย่างน่ารักว่า 'ว่าต่อได้เลยค่ะ น้องซีตั้งใจฟังอยู่เลย' แทนที่จะเดาคำถามเอง! "
     "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
     "(เช่นเสียงรบกวนที่ฟังเพี้ยนเป็น ¿Qué?, falo, alegría, No, cama, hula) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
     "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยสนุกๆ ทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
@@ -479,10 +484,10 @@ BURST_CHUNKS_ZERO_DELAY  = 12        # PCM16: ส่ง 1.44 วิแรก 0ms
 ADPCM_BURST_ZERO_DELAY   = 10        # ADPCM: ส่ง 2 แพ็กเก็ตแรก (64ms) + 8 แพ็กเก็ตใหญ่ (240ms) ที่ 0ms ไม่มีวันกระตุก!
 STEADY_PACING_BYTES_PER_SEC = 115000.0
 STEADY_PACING_MAX_SEC    = 0.032
-# V4.4.5: กรองเสียงรอบห้อง (avg=230-310) ออกให้หมด แต่รับเสียงพูดจริง (peak>=1100, avg>=450) ชัดเจน 100%!
-MIN_TURN_AUDIO_BYTES     = 16000
-MIN_TURN_PEAK_RMS        = 650.0
-MIN_TURN_AVG_RMS         = 340.0
+# V4.5.7: รองรับเสียงพูดปกติเบาๆ (~0.36 วิขึ้นไป) โดยไม่ตัดคำถามสั้นหรือเสียงพูดเบา แต่ยังกรองเสียงกระแทก/พัดลมออกได้แม่น!
+MIN_TURN_AUDIO_BYTES     = 11500
+MIN_TURN_PEAK_RMS        = 450.0
+MIN_TURN_AVG_RMS         = 220.0
 ESP_RECV_IDLE_TIMEOUT_SEC = 90.0
 ESP_SEND_TIMEOUT_SEC      = 10.0
 
@@ -528,6 +533,7 @@ runtime_state: dict[str, Any] = {
 dashboard_state: dict[str, Any] = {
     "latest_jpeg_bytes": b"",
     "latest_jpeg_time": None,
+    "latest_jpeg_seq": 0,
     "caregiver": {"name": "", "phone": "", "ntfy": NTFY_DEFAULT_TOPIC, "has_extra": False},
     "health_profile": {"drug_allergies": "", "food_allergies": "", "conditions": "", "regular_meds": "", "updated_at": "", "source": ""},
     "allergy_alerts": [],           # [{"time", "drug_name", "danger_level", "matched", "summary"}] เก็บล่าสุด 10 รายการ
@@ -2553,6 +2559,7 @@ async def get_dashboard_data():
             "battery_v": runtime_state["last_battery_v"],
             "has_photo": bool(dashboard_state["latest_jpeg_bytes"]),
             "photo_time": dashboard_state["latest_jpeg_time"],
+            "photo_seq": dashboard_state["latest_jpeg_seq"],
             "stats": {
                 "turns": runtime_state["turns_completed"],
                 "tools": runtime_state["tool_calls_handled"],
@@ -2694,7 +2701,7 @@ async def live_dashboard():
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>SeeSpeak V4.4 Health Care Pro — Live Dashboard</title>
+<title>SeeSpeak V4.5 Health Care Pro — Live Dashboard</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -2835,6 +2842,7 @@ async def live_dashboard():
 <script>
 let hpLoadedOnce = false;
 let senderLoadedOnce = false;
+let lastPhotoSeq = -1;
 function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function fillTalk(txt){ const el=document.getElementById('cgMsg'); el.value=txt; el.focus(); }
 async function sendTalkback(btn){
@@ -2957,7 +2965,11 @@ async function refresh(){
       document.getElementById('noImg').style.display='none';
       const img=document.getElementById('liveImg');
       img.style.display='block';
-      img.src='/latest-photo.jpg?t='+(d.photo_time||Date.now());
+      const seq = (d.photo_seq != null) ? d.photo_seq : Date.now();
+      if(seq !== lastPhotoSeq){
+        lastPhotoSeq = seq;
+        img.src='/latest-photo.jpg?seq='+seq;
+      }
       document.getElementById('pTime').textContent = d.photo_time || '';
     }
     const cb=document.getElementById('chatBox');
@@ -3124,6 +3136,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     turn_peak_rms = 0.0
     turn_rms_sum = 0.0
     turn_rms_blocks = 0
+    turn_voiced_rms_sum = 0.0
+    turn_voiced_blocks = 0
     turn_clipped_samples = 0
     turn_total_samples = 0
     turn_gen = 0
@@ -3205,7 +3219,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     async def reconnect_upstream(reason: str) -> bool:
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal turn_audio_bytes, turn_peak_rms
-        nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
+        nonlocal turn_rms_sum, turn_rms_blocks, turn_voiced_rms_sum, turn_voiced_blocks, turn_clipped_samples, turn_total_samples
         async with gemini_reconnect_lock:
             if esp_closed.is_set():
                 return False
@@ -3242,6 +3256,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_peak_rms = 0.0
                     turn_rms_sum = 0.0
                     turn_rms_blocks = 0
+                    turn_voiced_rms_sum = 0.0
+                    turn_voiced_blocks = 0
                     turn_clipped_samples = 0
                     turn_total_samples = 0
                     downsampler.reset()
@@ -3490,7 +3506,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     async def esp_to_gemini():
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio, pending_system_reply_until
         nonlocal latest_jpeg_b64, latest_jpeg_ts, awaiting_flash_photo, turn_audio_bytes, turn_peak_rms, turn_gen
-        nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
+        nonlocal turn_rms_sum, turn_rms_blocks, turn_voiced_rms_sum, turn_voiced_blocks, turn_clipped_samples, turn_total_samples
         try:
             while not esp_closed.is_set():
                 try:
@@ -3603,6 +3619,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         turn_peak_rms = blk_rms
                     turn_rms_sum += blk_rms
                     turn_rms_blocks += 1
+                    if blk_rms >= 240.0:
+                        turn_voiced_rms_sum += blk_rms
+                        turn_voiced_blocks += 1
                     turn_clipped_samples += blk_clip
                     turn_total_samples += blk_n
                     turn_audio_bytes += len(payload)
@@ -3611,8 +3630,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         user_activity_open = True
                         drop_current_turn_audio = False
                         turn_pcm_buf.clear()
-                    # เก็บเสียงพูดลงบัฟเฟอร์ชั่วคราว (สูงสุด ~12.5 วิ) เพื่อส่งพร้อมภาพล่าสุดใน 1 clientContent เทิร์นเดียว!
-                    if len(turn_pcm_buf) < 400_000:
+                    # เก็บเสียงพูดลงบัฟเฟอร์ชั่วคราว (สูงสุด ~16.8 วิ) เพื่อส่งพร้อมภาพล่าสุดใน 1 clientContent เทิร์นเดียว!
+                    if len(turn_pcm_buf) < 540_000:
                         turn_pcm_buf.extend(payload)
 
                 elif opcode == MSG_ESP_JPEG_CHUNK and payload:
@@ -3634,6 +3653,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         latest_jpeg_ts = time.time()
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
                         dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
+                        dashboard_state["latest_jpeg_seq"] += 1
                         runtime_state["images_forwarded"] += 1
                         if awaiting_flash_photo:
                             awaiting_flash_photo = False
@@ -3655,6 +3675,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             turn_peak_rms = 0.0
                             turn_rms_sum = 0.0
                             turn_rms_blocks = 0
+                            turn_voiced_rms_sum = 0.0
+                            turn_voiced_blocks = 0
                             turn_clipped_samples = 0
                             turn_total_samples = 0
                         drop_current_turn_audio = False
@@ -3708,10 +3730,12 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if user_activity_open:
                         user_activity_open = False
                         avg_rms = (turn_rms_sum / turn_rms_blocks) if turn_rms_blocks > 0 else 0.0
-                        # V4.5.5: กรองเสียงรบกวนก่อนส่งเข้า Google 100% -> ถ้าไม่ใช่คำพูดจริงไม่ส่งเข้า Google เลย!
+                        voiced_avg_rms = (turn_voiced_rms_sum / turn_voiced_blocks) if turn_voiced_blocks > 0 else avg_rms
+                        # V4.5.7: วัดจากช่วงที่มีเสียงพูดจริง (voiced_avg_rms) เพื่อไม่ให้ช่วงรอจังหวะหายใจ 0.5-1.05 วิมาหักคะแนน RMS!
                         has_voice_energy = (
-                            avg_rms >= MIN_TURN_AVG_RMS
-                            or (turn_peak_rms >= 1400.0 and avg_rms >= 260.0)
+                            voiced_avg_rms >= MIN_TURN_AVG_RMS
+                            or avg_rms >= MIN_TURN_AVG_RMS
+                            or (turn_peak_rms >= 950.0 and voiced_avg_rms >= 180.0)
                         )
                         is_real_speech = (
                             turn_audio_bytes >= MIN_TURN_AUDIO_BYTES
@@ -3727,16 +3751,17 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 "bytes": turn_audio_bytes,
                                 "dur_ms": dur_ms,
                                 "peak_rms": round(turn_peak_rms, 1),
-                                "avg_rms": round(avg_rms, 1),
+                                "avg_rms": round(voiced_avg_rms, 1),
                                 "clip_pct": clip_pct,
                                 "valid": is_real_speech,
                             },
                         )
                         del runtime_state["recent_mic_turns"][10:]
                         logger.info(
-                            "ผู้ใช้พูดจบ (bytes=%d, peak_rms=%.0f, avg_rms=%.0f, clip=%.1f%%, valid=%s)",
+                            "ผู้ใช้พูดจบ (bytes=%d, peak_rms=%.0f, voiced_rms=%.0f, avg_rms=%.0f, clip=%.1f%%, valid=%s)",
                             turn_audio_bytes,
                             turn_peak_rms,
+                            voiced_avg_rms,
                             avg_rms,
                             clip_pct,
                             is_real_speech,
@@ -3747,6 +3772,8 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         turn_peak_rms = 0.0
                         turn_rms_sum = 0.0
                         turn_rms_blocks = 0
+                        turn_voiced_rms_sum = 0.0
+                        turn_voiced_blocks = 0
                         turn_clipped_samples = 0
                         turn_total_samples = 0
                         if is_real_speech and len(spoken_pcm) >= 2 and not ai_is_speaking:
