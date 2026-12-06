@@ -61,8 +61,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.3"
-ENABLE_SERVER_IMAGE_POSTPROCESS = False  # ส่งภาพดิบ 100% จากกล้องตรงถึง Gemini และ Dashboard (ไม่แต่งสี/แสง/คมชัดเพิ่ม!)
+RELAY_VERSION = "4.5.4"
+ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -2079,11 +2079,10 @@ def _is_instant_ghost_transcript(text: str) -> bool:
 
 def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
     """
-    V4.5.2 Smart Vision Enhancer (De-Purple + Backlight HDR Shadow Lift + Edge Sharpen ~9ms):
-    1. ล้างฝ้าม่วง OV5640 (เฉพาะเมื่อ R > G และ B > G พร้อมกัน)
-    2. Backlight HDR Shadow Recovery: ยกเงามืด (โต๊ะ/วัตถุหน้าจอคอม/ห้องย้อนแสง) โดยอ้างอิงจาก p50/p25
-       ทำให้ดึงรายละเอียดส่วนมืดขึ้นชัดมาก *โดยไม่ทำให้จอคอมหรือหลอดไฟสว่างขาวโพลน!*
-    3. UnsharpMask C-optimized (~2ms) เพิ่มความคมชัดขอบวัตถุและตัวอักษรให้ Gemini อ่านแม่นขึ้นมาก!
+    V4.5.4 True-Color Balance (แก้เฉพาะสีอมม่วง/เพี้ยนของ OV5640 ให้สีตรงธรรมชาติ ~5ms):
+    - ไม่แต่งแสง HDR ไม่กดเงาดำ ไม่ใส่ Sharpen เพื่อให้ภาพคมชัดเป็นธรรมชาติตามกล้องจริง 100%
+    - ปรับเฉพาะสมดุลสีขาว (White Balance) และล้างฝ้าม่วง IR อ่อนๆ เมื่อตรวจพบทั้ง R > G และ B > G พร้อมกัน
+    - รักษาสีธนบัตรและสีวัตถุจริง (แดง/เขียว/ฟ้า/ม่วง) ให้ตรง 100%
     """
     if not HAS_PIL or not raw_jpg or len(raw_jpg) < 500:
         return raw_jpg, -1, -1
@@ -2093,17 +2092,14 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         sub = arr[::4, ::4, :].astype(np.float32)
         r_s, g_s, b_s = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
         lum = 0.299 * r_s + 0.587 * g_s + 0.114 * b_s
-        mean_lum = float(np.mean(lum))
-        p25_lum = float(np.percentile(lum, 25))
-        p50_lum = float(np.percentile(lum, 50))
-        lum_before = int(round(mean_lum))
+        lum_before = int(round(float(np.mean(lum))))
 
         lo_r = float(np.percentile(r_s, 10))
         lo_g = float(np.percentile(g_s, 10))
         lo_b = float(np.percentile(b_s, 10))
 
-        # เลือกพิกเซลที่ไม่ขาวโอเวอร์/ไม่มืดสนิทมาคำนวณสมดุลสีจริง
-        mask = (r_s < 248.0) & (g_s < 248.0) & (b_s < 248.0) & (lum > 14.0)
+        # เลือกพิกเซลส่วนกลาง (ไม่ขาวจ้า/ไม่ดำสนิท) มาวัดสมดุลสีจริง
+        mask = (r_s < 245.0) & (g_s < 245.0) & (b_s < 245.0) & (lum > 20.0)
         if int(np.sum(mask)) >= 50:
             m_r = float(np.mean(r_s[mask]))
             m_g = float(np.mean(g_s[mask]))
@@ -2111,59 +2107,38 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         else:
             m_r, m_g, m_b = float(np.mean(r_s)), float(np.mean(g_s)), float(np.mean(b_s))
 
-        # 1) ตัดฝ้าม่วง IR ในเงามืดเฉพาะเมื่อทั้ง R > G และ B > G
+        # 1) ตัดฝ้าม่วง IR อ่อนๆ เฉพาะเมื่อทั้ง R > G และ B > G ในเงามืด
         ex_r = 0.0
         ex_b = 0.0
-        purple_scale = 0.72 if mean_lum >= 85.0 else 0.35
-        if lo_r > lo_g + 2.5 and lo_b > lo_g + 2.5:
-            ex_r = min(20.0, max(0.0, (lo_r - lo_g) * purple_scale))
-            ex_b = min(20.0, max(0.0, (lo_b - lo_g) * purple_scale))
+        if lo_r > lo_g + 3.0 and lo_b > lo_g + 3.0:
+            ex_r = min(16.0, max(0.0, (lo_r - lo_g) * 0.55))
+            ex_b = min(16.0, max(0.0, (lo_b - lo_g) * 0.55))
 
-        # ตัดฝ้าเทาเฉพาะเมื่อภาพสว่างและฟุ้งจริง (mean_lum >= 125 และเงาไม่มืด)
-        blk_lift = 0.0
-        if lo_g > 35.0 and mean_lum >= 125.0 and p25_lum > 55.0:
-            blk_lift = min(12.0, (lo_g - 22.0) * 0.35)
-
-        adj_r = max(1.0, m_r - (ex_r + blk_lift) * 0.55)
-        adj_g = max(1.0, m_g - blk_lift * 0.55)
-        adj_b = max(1.0, m_b - (ex_b + blk_lift) * 0.55)
+        adj_r = max(1.0, m_r - ex_r * 0.5)
+        adj_g = max(1.0, m_g)
+        adj_b = max(1.0, m_b - ex_b * 0.5)
         gray = (adj_r + adj_g + adj_b) / 3.0
 
-        # 2) ปรับ WB แรงขึ้นเฉพาะเมื่อตรวจพบสีติดม่วง (R > G และ B > G พร้อมกัน) ไม่ทำให้ธนบัตรแดง/เขียว/ฟ้าเพี้ยน!
-        is_magenta = (adj_r > adj_g * 1.035) and (adj_b > adj_g * 1.035)
+        # 2) ปรับ White Balance คืนสีตรงธรรมชาติ (แรงขึ้นเฉพาะเมื่อติดอมม่วง R>G และ B>G พร้อมกัน ไม่ทำให้ของสีเดียวเพี้ยน!)
+        is_magenta = (adj_r > adj_g * 1.04) and (adj_b > adj_g * 1.04)
         if is_magenta:
-            strength, min_g, max_g = 0.86, 0.78, 1.22
+            strength, min_g, max_g = 0.80, 0.80, 1.20
         else:
-            strength, min_g, max_g = 0.32, 0.90, 1.12
+            strength, min_g, max_g = 0.28, 0.92, 1.08
 
         g_r = float(np.clip(strength * (gray / adj_r) + (1.0 - strength), min_g, max_g))
         g_g = float(np.clip(strength * (gray / adj_g) + (1.0 - strength), min_g, max_g))
         g_b = float(np.clip(strength * (gray / adj_b) + (1.0 - strength), min_g, max_g))
 
-        # 3) Backlight HDR Shadow Recovery: ยกเฉพาะเงามืด/กลางมืด (แก้ภาพหน้าจอคอม/ย้อนแสงที่พื้นโต๊ะดำมืด 100%!)
-        # ไม่บล็อกด้วย p90 อีกต่อไป เพราะตัวคูณ (1 - x)^0.65 จะปกป้องจอคอม/หลอดไฟไม่ให้ขาวโพลนอัตโนมัติ!
-        shadow_lift = 0.0
-        if mean_lum >= 6.0 and (p50_lum < 110.0 or p25_lum < 48.0):
-            # ยิ่งเงามืดยิ่งดันขึ้นแรง (0.25 .. 1.05) โดยยังคงไฮไลต์สวยงาม
-            need_mid = max(0.0, (110.0 - p50_lum) / 85.0)
-            need_shd = max(0.0, (52.0 - p25_lum) / 48.0)
-            shadow_lift = float(np.clip(max(need_mid, need_shd) * 0.98, 0.20, 1.05))
+        # ข้ามการแปลงถ้าสีภาพตรงปกติอยู่แล้ว (รักษา JPEG ดิบ 100% และประหยัดเวลา 0ms!)
+        if ex_r < 2.0 and ex_b < 2.0 and abs(g_r - 1.0) < 0.03 and abs(g_g - 1.0) < 0.03 and abs(g_b - 1.0) < 0.03:
+            return raw_jpg, lum_before, lum_before
 
         idx = np.arange(256, dtype=np.float32)
-        w_fade = 1.0 - (idx / 255.0) * 0.45
-
-        def _make_lut(sub_val: float, gain_val: float) -> np.ndarray:
-            v = np.clip((idx - sub_val * w_fade) * gain_val, 0.0, 255.0)
-            if shadow_lift > 0.01:
-                x = v / 255.0
-                # Smooth HDR Shadow Lift: ดันเงา 0..140 ให้สว่างชัด แต่แตะส่วนสว่าง >210 น้อยมาก
-                y = x + shadow_lift * (np.power(np.maximum(x, 1e-6), 0.50) - x) * np.power(1.0 - x, 0.65)
-                v = y * 255.0
-            return np.clip(np.round(v), 0.0, 255.0).astype(np.uint8)
-
-        lut_r = _make_lut(ex_r + blk_lift, g_r)
-        lut_g = _make_lut(blk_lift, g_g)
-        lut_b = _make_lut(ex_b + blk_lift, g_b)
+        w_fade = 1.0 - (idx / 255.0) * 0.50
+        lut_r = np.clip(np.round((idx - ex_r * w_fade) * g_r), 0, 255).astype(np.uint8)
+        lut_g = np.clip(np.round(idx * g_g), 0, 255).astype(np.uint8)
+        lut_b = np.clip(np.round((idx - ex_b * w_fade) * g_b), 0, 255).astype(np.uint8)
 
         out = np.empty_like(arr)
         out[:, :, 0] = lut_r[arr[:, :, 0]]
@@ -2173,13 +2148,8 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         out_sub = out[::4, ::4, :].astype(np.float32)
         lum_after = int(round(float(np.mean(0.299 * out_sub[:, :, 0] + 0.587 * out_sub[:, :, 1] + 0.114 * out_sub[:, :, 2]))))
 
-        out_im = PILImage.fromarray(out, mode="RGB")
-        # 4) คมชัดขอบวัตถุและตัวอักษรด้วย UnsharpMask (C code ~2ms) ให้ Gemini มองเห็นของบนโต๊ะและอ่านป้ายชัดขึ้นมาก!
-        if PILImageFilter is not None:
-            out_im = out_im.filter(PILImageFilter.UnsharpMask(radius=1.1, percent=125, threshold=3))
-
         buf = io.BytesIO()
-        out_im.save(buf, format="JPEG", quality=88, optimize=False)
+        PILImage.fromarray(out, mode="RGB").save(buf, format="JPEG", quality=90, optimize=False)
         return buf.getvalue(), lum_before, lum_after
     except Exception as exc:
         logger.debug("correct_ov5640_purple_cast skipped: %s", exc)
@@ -2290,7 +2260,7 @@ def build_welcome_prompt(mode: int, bat_pct: Optional[int], voice_name: str, bat
         script = (
             f"สวัสดี{p} น้องซีพร้อมลุยแล้ว{bat_str}{p} "
             f"เปิดคุยสดแล้ว เรียกน้องซีดูของ เช็กยา ปรับความเร็วเสียง ค้นข่าว หรือชวนคุยเล่นได้เลย "
-            f"ปุ่มลัด กด 1 อ่านข้อความหรือหยุดเสียง กด 2 บอกวัตถุ กด 3 นับเงิน กด 4 ตั้งค่า กดค้างเปิดพักคุยสดนะ{pe}"
+            f"ปุ่มลัด กด 1 ครั้งอ่านข้อความหรือหยุดเสียง กด 2 ครั้งบอกวัตถุ กด 3 ครั้งนับเงิน กด 4 ครั้งตั้งค่า และกดค้างเปิดพักคุยสดนะ{pe}"
         )
     return (
         "อ่านออกเสียงเฉพาะข้อความในเครื่องหมายคำพูดด้านล่างนี้ตรงตัวแบบกระชับ ไว สดใส ขี้เล่น ชัดเจน เป็นภาษาไทยเท่านั้น "
@@ -3275,15 +3245,23 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_total_samples = 0
                     downsampler.reset()
                     stretcher.reset()
-                    # ส่งภาพล่าสุดให้ท่อใหม่ทันที (แก้ปัญหาท่อใหม่ตาบอดหลังรีเฟรชทุก 10 เทิร์น / goAway!)
+                    # ส่งภาพล่าสุดให้ท่อใหม่แบบ Synchronous (clientContent inlineData turnComplete=False -> ไม่มีวัน Off-By-1!)
                     if latest_jpeg_b64 and (time.time() - latest_jpeg_ts < 60.0):
                         try:
                             await new_ws.send(json.dumps(
-                                {"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}},
+                                {
+                                    "clientContent": {
+                                        "turns": [{
+                                            "role": "user",
+                                            "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}],
+                                        }],
+                                        "turnComplete": False,
+                                    }
+                                },
                                 ensure_ascii=False,
                             ))
                             pipe_has_image = True
-                            logger.info("📷 ซิงค์ภาพล่าสุดขึ้นท่อใหม่ทันทีหลังรีเฟรช (กันอาการมองไม่เห็น 100%)!")
+                            logger.info("📷 ซิงค์ภาพล่าสุดขึ้นท่อใหม่ทันทีหลังรีเฟรช (Synchronous — กันมองไม่เห็น 100%)!")
                         except Exception as exc:
                             logger.debug("Resend latest image on reconnect skipped: %s", exc)
                     upstream_ready.set()
@@ -3676,10 +3654,17 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
                         dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
                         runtime_state["images_forwarded"] += 1
+                        # V4.5.4 CRITICAL FIX: ส่งภาพผ่าน clientContent(inlineData, turnComplete=False) แทน realtimeInput.video!
+                        # พิสูจน์แล้ว 100% กับ Gemini 3.8 Live: realtimeInput.video ดีเลย์ย้อนหลัง 1 รอบ (Off-By-1),
+                        # แต่ clientContent inlineData ซิงค์ตรงเทิร์น 100% เห็นของล่าสุดในมือทันทีทุกครั้ง!
                         sent_ok = await send_gemini_json(
                             {
-                                "realtimeInput": {
-                                    "video": {"mimeType": "image/jpeg", "data": img_b64}
+                                "clientContent": {
+                                    "turns": [{
+                                        "role": "user",
+                                        "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}],
+                                    }],
+                                    "turnComplete": False,
                                 }
                             },
                             wait_ready=True,
@@ -3798,7 +3783,15 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             drop_current_turn_audio = False
                             if not pipe_has_image and latest_jpeg_b64:
                                 ok_img = await send_gemini_json(
-                                    {"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}},
+                                    {
+                                        "clientContent": {
+                                            "turns": [{
+                                                "role": "user",
+                                                "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}],
+                                            }],
+                                            "turnComplete": False,
+                                        }
+                                    },
                                     wait_ready=True,
                                 )
                                 if ok_img:

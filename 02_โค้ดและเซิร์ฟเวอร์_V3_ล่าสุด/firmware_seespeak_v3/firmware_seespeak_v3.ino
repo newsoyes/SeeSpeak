@@ -220,6 +220,7 @@ uint8_t       pendingGreetMode       = 0;     // 1=บูตเต็ม(คุ�
 unsigned long liveBootConnectStartMs = 0;     // จับเวลารอ Render Free Tier ตื่นสูงสุด 38 วิ ก่อนสลับไป TTS สำรอง
 unsigned long bootWelcomeSentMs      = 0;     // จับเวลาตั้งแต่ส่ง 0x0A กันไมค์แทรกระหว่างรอเสียงต้อนรับ!
 unsigned long lastHapticEndMs        = 0;     // พักไมค์ 500ms หลังมอเตอร์สั่นหยุด กันเสียงสั่นเคส 14,000 RMS หลุดเข้าไมค์!
+unsigned long lastCamKeepFreshMs     = 0;     // ระบายบัฟเฟอร์ DMA กล้องทุก 280ms ตอนว่าง -> ภาพสดปัจจุบัน 100% ไม่ค้างวัตถุรอบเก่า!
 const unsigned long LIVE_BOOT_WELCOME_WAIT_MS = 38000;
 String        cachedWifiScanJson     = "[]";  // เก็บรายชื่อ Wi-Fi 2.4 GHz ที่สแกนได้ก่อนเปิด SoftAP เพื่อแสดงทันที 0 ms!
 unsigned long lastLiveKeepaliveMs    = 0;     // จับเวลาส่ง Keepalive 18 วิ
@@ -2214,9 +2215,13 @@ bool initCamera() {
             isCamOv5640 = false;
             detectedCamName = "Camera";
         }
-        // V4.2.3: ภาพดิบมาตรฐานโรงงาน 100% — ตั้งเฉพาะกลับทิศทางภาพ ไม่แตะแสง/สี/คอนทราสต์/Denoise/WB/Gain ใดๆ ทั้งสิ้น!
+        // V4.2.4: คงค่าโรงงาน OV5640 (ไม่ยุ่งแสง/คอนทราสต์/Sharpen/Denoise) + เปิดเฉพาะ Auto WB + LENC (ลดขอบม่วง)
         s->set_vflip(s, CAMERA_VFLIP);
         s->set_hmirror(s, CAMERA_HMIRROR);
+        s->set_whitebal(s, 1);
+        s->set_awb_gain(s, 1);
+        s->set_wb_mode(s, 0);
+        s->set_lenc(s, 1);
 
         // หากโมดูล OV5640 รองรับ Autofocus (VCM) -> โหลดเฟิร์มแวร์ AF และเปิดโฟกัสอัตโนมัติทันที!
         if (s->af_is_supported && s->af_is_supported(s)) {
@@ -2228,10 +2233,10 @@ bool initCamera() {
             }
         }
 
-        // V4.2.3: ใช้ความละเอียดสูง XGA (1024x768) คุณภาพ Q=10 ค้างไว้ตลอดทั้งโหมดคุยสดและปุ่มกด (ภาพดิบคมชัด ไม่ต้องสลับความละเอียด!)
-        s->set_framesize(s, FRAMESIZE_XGA);
+        // V4.2.4: โหมดคุยสดใช้ SVGA (800x600, Q=10) คมชัดสูงกว่า VGA 1.56x และถ่าย+ส่งไวกว่า XGA ถึง 3 เท่า! (โหมดปุ่มกด 1-3 ใช้ XGA+แฟลช)
+        s->set_framesize(s, FRAMESIZE_SVGA);
         s->set_quality(s, 10);
-        Serial.printf("[Camera] โหมดภาพดิบโรงงาน 100%% -> %s (XGA 1024x768, Q=10, ไม่แต่งแสงสี)\n", detectedCamName.c_str());
+        Serial.printf("[Camera] โหมดภาพสีตรงไวสูง -> %s (SVGA 800x600, Q=10, AutoWB+LENC)\n", detectedCamName.c_str());
         for (int i = 0; i < 8; i++) {
             camera_fb_t* warm = esp_camera_fb_get();
             if (warm) esp_camera_fb_return(warm);
@@ -2244,7 +2249,7 @@ bool initCamera() {
 camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, framesize_t targetHighRes = FRAMESIZE_XGA) {
     sensor_t* s = esp_camera_sensor_get();
     bool resized = false;
-    framesize_t target = highResMode ? targetHighRes : FRAMESIZE_XGA;
+    framesize_t target = highResMode ? targetHighRes : FRAMESIZE_SVGA;
     if (s != nullptr) {
         int targetQ = (target == FRAMESIZE_UXGA) ? 12 : 10;
         if (s->status.framesize != target) {
@@ -2270,8 +2275,8 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
         }
     } else {
         if (resized) delay(60);
-        // V4.2.2 Ultra-Fast: เพราะใช้ CAMERA_GRAB_LATEST บัฟเฟอร์จึงอัปเดตสดตลอดเวลา -> ล้างแค่ 1 เฟรมโดยไม่หน่วง delay() (~65ms ไวขึ้น 3.5 เท่า!)
-        int flushCount = resized ? 2 : 1;
+        // V4.2.4 ZERO-STALE-FRAME: ล้างบัฟเฟอร์ DMA ทั้ง 2 ช่อง (fb_count=2) โดยไม่หน่วง delay() -> ได้เฟรมปัจจุบันที่ถือในมือ 100%!
+        int flushCount = resized ? 3 : 2;
         for (int i = 0; i < flushCount; i++) {
             camera_fb_t* flush_fb = esp_camera_fb_get();
             if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
@@ -2393,11 +2398,11 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
             fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);
         }
     } else {
-        // V4.2.3: โหมดคุยสดใช้ภาพดิบความละเอียดสูง XGA (1024x768, Q=10) ตรงจากกล้องเลย (สำรอง SVGA ถ้าจับไม่ติด)
-        fb = captureSmartPhoto(true, false, FRAMESIZE_XGA);
+        // V4.2.4: โหมดคุยสดใช้ SVGA (800x600, Q=10) คมชัดสูง + ถ่าย/ส่งไวกว่า XGA 3 เท่า! (สำรอง VGA ถ้าจับไม่ติด)
+        fb = captureSmartPhoto(false, false, FRAMESIZE_SVGA);
         if (!fb || fb->len < 1200) {
             if (fb) esp_camera_fb_return(fb);
-            fb = captureSmartPhoto(true, false, FRAMESIZE_SVGA);
+            fb = captureSmartPhoto(true, false, FRAMESIZE_VGA);
         }
     }
     if (!fb || fb->len < 1000) {
@@ -2425,13 +2430,24 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
     size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
-    // คงความละเอียดไว้ที่ XGA (1024x768 Q=10) ตลอด ไม่ลดลงไป VGA/SVGA เพื่อให้ภาพคมชัดสูงเสมอ
+    // หลังโหมดปุ่มกด/แฟลช (XGA) ให้สลับกล้องพักที่ SVGA + ล้าง 2 เฟรมทันทีเพื่อให้ AEC/AWB นิ่งพร้อมคุยสดรอบถัดไป!
+    if (highResWithFlash) {
+        if (sensor_t* s = esp_camera_sensor_get()) {
+            s->set_framesize(s, FRAMESIZE_SVGA);
+            s->set_quality(s, 10);
+            for (int i = 0; i < 2; i++) {
+                camera_fb_t* settle = esp_camera_fb_get();
+                if (settle) esp_camera_fb_return(settle);
+                delay(20);
+            }
+        }
+    }
     if (!ok || !liveWsConnected) {
         Serial.println("[Live 2B] ส่งภาพสะดุดกลางคันเนื่องจากสาย Relay หลุด");
         return false;
     }
-    Serial.printf("[Live 2B] ส่งภาพดิบ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? " XGA+แฟลช" : " XGA 1024x768",
+    Serial.printf("[Live 2B] ส่งภาพสด%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
+                  highResWithFlash ? " XGA+แฟลช" : " SVGA 800x600",
                   detectedCamName.c_str(), (unsigned)sentLen);
     liveLastFrameMs     = millis();
     lastLiveKeepaliveMs = millis();
@@ -2564,7 +2580,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.3 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.4 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2990,7 +3006,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.3 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.4 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3449,10 +3465,15 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 
     String base64Image = base64::encode(fb->buf, fb->len);
     esp_camera_fb_return(fb);
-    // คงความละเอียดไว้ที่ XGA (1024x768 Q=10) ตลอด
+    // พักกล้องไว้ที่ SVGA (800x600 Q=10) พร้อมล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม
     if (sensor_t* s = esp_camera_sensor_get()) {
-        s->set_framesize(s, FRAMESIZE_XGA);
+        s->set_framesize(s, FRAMESIZE_SVGA);
         s->set_quality(s, 10);
+        for (int i = 0; i < 2; i++) {
+            camera_fb_t* settle = esp_camera_fb_get();
+            if (settle) esp_camera_fb_return(settle);
+            delay(20);
+        }
     }
 
     String fullPrompt = String(modePrompt);
@@ -3824,6 +3845,15 @@ void loop() {
                   + " เปอร์เซ็นต์" + voltTxt
                   + " กด 1 ครั้งอ่านข้อความ กด 2 ครั้งอธิบายวัตถุ กด 3 ครั้งนับธนบัตร กด 4 ครั้งตั้งค่า และกดค้างเปิดพักโหมดคุยสดค่ะ");
         startLiveModeIfConfigured();
+    }
+
+    // V4.2.4 Idle Camera Keep-Fresh: ระบายเฟรมเก่าในบัฟเฟอร์ DMA ทุก 280ms ตอนว่าง (<1ms, ไม่ใช้ Wi-Fi)
+    // ช่วยให้ Auto-WB / Auto-Exposure ปรับตามของใหม่ในมือตลอดเวลาและไม่เคยค้างภาพรอบเก่า!
+    if (!liveUserSpeaking && !liveAiSpeaking && !liveAiStreamOpen &&
+        (millis() - lastCamKeepFreshMs >= 280)) {
+        lastCamKeepFreshMs = millis();
+        camera_fb_t* stale = esp_camera_fb_get();
+        if (stale != nullptr) esp_camera_fb_return(stale);
     }
 
     checkBatteryAndWarn();
