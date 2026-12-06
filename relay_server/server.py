@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.6.0"
+RELAY_VERSION = "4.6.1"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -1288,6 +1288,12 @@ def _fetch_thai_gold_price() -> str:
     return ""
 
 
+def _clean_phone_str(val: Any) -> str:
+    s = str(val or "").strip()
+    digits = re.sub(r"\D+", "", s)
+    return s if len(digits) >= 7 else ""
+
+
 def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
     """ค้นหา Google Search + Google Maps Places แท้ผ่าน Serper.dev (ฟรี 2,500 ครั้ง — ไว ~250ms, แม่น 100% เหมือน Google.com!)"""
     if not SERPER_API_KEY:
@@ -1297,15 +1303,20 @@ def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
     def _post_serper(endpoint: str, q_str: str) -> dict:
         req = urllib.request.Request(
             f"https://google.serper.dev/{endpoint}",
-            data=json.dumps({"q": q_str, "gl": "th", "hl": "th", "num": 5}, ensure_ascii=False).encode("utf-8"),
+            data=json.dumps({"q": q_str, "gl": "th", "hl": "th", "num": 6}, ensure_ascii=False).encode("utf-8"),
             headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=5.5) as resp:
             return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
+    cq = _clean_place_query(query)
+    cq_compact = cq.replace(" ", "").lower()
+
     try:
-        sd = _post_serper("search", query)
+        # ถ้าเป็นคำถามหาเบอร์/ที่อยู่/เวลาเปิดปิด ให้ใช้คำค้นที่กระชับตรงชื่อสถานที่+คำสำคัญ เพื่อให้ Google คืนผลแม่นสุด!
+        search_q = f"{cq} เบอร์โทร ที่อยู่ เวลาเปิดปิด" if (is_place and len(cq) >= 2 and len(query) > len(cq) + 18) else query
+        sd = _post_serper("search", search_q)
         ab = sd.get("answerBox") or {}
         if ab.get("answer") or ab.get("snippet"):
             out.append(f"[คำตอบตรงจาก Google] {ab.get('title', '')} {ab.get('answer', '')} {ab.get('snippet', '')}".strip())
@@ -1315,11 +1326,15 @@ def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
             attr_txt = " | ".join(f"{k}: {v}" for k, v in list(attrs.items())[:6])
             out.append(f"[Google Knowledge Graph: {kg.get('title')}] {kg.get('description', '')} {attr_txt}".strip())
         for pl in (sd.get("places") or [])[:3]:
+            title = (pl.get("title") or "").strip()
+            if cq_compact and cq_compact not in title.replace(" ", "").lower():
+                continue
+            phone = _clean_phone_str(pl.get("phoneNumber"))
             out.append(
-                f"[Google Maps] {pl.get('title', '')} | ที่อยู่: {pl.get('address', '-')} | "
-                f"โทร: {pl.get('phoneNumber', '-')} | เรตติ้ง: {pl.get('rating', '-')}"
+                f"[Google Maps] {title} | ที่อยู่: {pl.get('address') or '-'} | "
+                f"โทร: {phone or '-'} | เรตติ้ง: {pl.get('rating', '-')}"
             )
-        for org in (sd.get("organic") or [])[:4]:
+        for org in (sd.get("organic") or [])[:5]:
             title = (org.get("title") or "").strip()
             snip = (org.get("snippet") or "").strip()
             if title or snip:
@@ -1327,19 +1342,26 @@ def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
     except Exception as exc:
         logger.warning("Serper search err: %s", exc)
 
-    if is_place and not any("[Google Maps]" in x for x in out):
+    if is_place and len(cq) >= 2 and not any("[Google Maps]" in x for x in out):
         try:
-            cq = _clean_place_query(query) or query
             pd = _post_serper("places", cq)
-            for pl in (pd.get("places") or [])[:3]:
+            matched_places = []
+            for pl in (pd.get("places") or [])[:5]:
+                title = (pl.get("title") or "").strip()
+                t_compact = title.replace(" ", "").lower()
+                # คัดเฉพาะสถานที่ที่ชื่อตรงกับคำค้นจริง (ไม่เอาชื่อมั่วต่างจังหวัดมาบังผล Google Search!)
+                if cq_compact and cq_compact not in t_compact:
+                    continue
+                phone = _clean_phone_str(pl.get("phoneNumber"))
                 hrs = pl.get("openingHours") or {}
                 hrs_txt = ", ".join(f"{k}:{v}" for k, v in list(hrs.items())[:3]) if isinstance(hrs, dict) else str(hrs or "")
-                out.insert(
-                    0,
-                    f"[Google Maps] {pl.get('title', '')} ({pl.get('category', '')}) | "
-                    f"ที่อยู่: {pl.get('address', '-')} | โทร: {pl.get('phoneNumber', '-')} | "
-                    f"เวลาเปิด-ปิด: {hrs_txt or '-'} | คะแนน: {pl.get('rating', '-')}",
+                matched_places.append(
+                    f"[Google Maps] {title} ({pl.get('category', '')}) | "
+                    f"ที่อยู่: {pl.get('address') or '-'} | โทร: {phone or '-'} | "
+                    f"เวลาเปิด-ปิด: {hrs_txt or '-'} | คะแนน: {pl.get('rating', '-')}"
                 )
+            for line in reversed(matched_places[:2]):
+                out.insert(0, line)
         except Exception as exc:
             logger.debug("Serper places err: %s", exc)
     return out
@@ -1586,7 +1608,7 @@ async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
             sources_used.append("GoogleCSE")
 
     if tier1_hits:
-        parts.append("ผลค้นหา Google Search / เว็บล่าสุด:\n" + "\n".join(tier1_hits[:6]))
+        parts.append("ผลค้นหา Google Search / เว็บล่าสุด:\n" + "\n".join(tier1_hits[:8]))
 
     # ชั้น 2: ฟรีไม่ใช้คีย์ (ทำงานคู่ขนานเมื่อไม่มี Tier 1 หรือหาข้อมูลเสริมสถานที่/ข่าว/วิกิพีเดีย!)
     if not tier1_hits:
@@ -1639,7 +1661,7 @@ async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
         "query": q,
         "sources": sources_used,
         "date_thai": format_thai_datetime()["date_thai"],
-        "summary_thai": "\n\n".join(parts)[:2200],
+        "summary_thai": "\n\n".join(parts)[:2600],
     }
     _search_cache[cache_key] = (now, final_res)
     if len(_search_cache) > 80:
