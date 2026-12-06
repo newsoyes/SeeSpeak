@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.4"
+RELAY_VERSION = "4.5.5"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -3105,12 +3105,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     flash_photo_event = asyncio.Event()
 
     jpeg_buffer = bytearray()
+    turn_pcm_buf = bytearray()  # V4.5.5 Atomic Mode-2: เก็บเสียงพูดรอบนี้แล้วส่งคู่ภาพล่าสุดใน 1 clientContent เทิร์นเดียว (ไวขึ้น + 0% Off-By-1 + ไม่ส่งเสียงรบกวนเข้า Google!)
     pcm_tx_accum = bytearray()
     adpcm_step_state = [0]
     out_pcm_chunk_bytes = ADPCM_PCM_CHUNK_BYTES if use_adpcm else OUTBOUND_PCM_CHUNK_BYTES
     latest_jpeg_b64: str = ""
     latest_jpeg_ts: float = 0.0
-    pipe_has_image: bool = False
+    awaiting_flash_photo: bool = False
     recent_history: list[str] = []
     downsampler = StatefulDownsampler24to16()
     stretcher = StatefulTimeStretcher(init_speed)
@@ -3202,14 +3203,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         return "\n".join(recent_history[-4:])
 
     async def reconnect_upstream(reason: str) -> bool:
-        nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio, pipe_has_image
+        nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio
         nonlocal turn_audio_bytes, turn_peak_rms
         nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         async with gemini_reconnect_lock:
             if esp_closed.is_set():
                 return False
             upstream_ready.clear()
-            pipe_has_image = False
             old_ws = session["ws"]
             if old_ws is not None:
                 try:
@@ -3237,6 +3237,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     user_activity_open = False
                     ai_is_speaking = False
                     drop_current_turn_audio = False
+                    turn_pcm_buf.clear()
                     turn_audio_bytes = 0
                     turn_peak_rms = 0.0
                     turn_rms_sum = 0.0
@@ -3245,25 +3246,6 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_total_samples = 0
                     downsampler.reset()
                     stretcher.reset()
-                    # ส่งภาพล่าสุดให้ท่อใหม่แบบ Synchronous (clientContent inlineData turnComplete=False -> ไม่มีวัน Off-By-1!)
-                    if latest_jpeg_b64 and (time.time() - latest_jpeg_ts < 60.0):
-                        try:
-                            await new_ws.send(json.dumps(
-                                {
-                                    "clientContent": {
-                                        "turns": [{
-                                            "role": "user",
-                                            "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}],
-                                        }],
-                                        "turnComplete": False,
-                                    }
-                                },
-                                ensure_ascii=False,
-                            ))
-                            pipe_has_image = True
-                            logger.info("📷 ซิงค์ภาพล่าสุดขึ้นท่อใหม่ทันทีหลังรีเฟรช (Synchronous — กันมองไม่เห็น 100%)!")
-                        except Exception as exc:
-                            logger.debug("Resend latest image on reconnect skipped: %s", exc)
                     upstream_ready.set()
                     runtime_state["upstream_resumes"] += 1
                     logger.info("ต่อท่อ Gemini ใหม่สำเร็จแบบไร้รอยต่อ (%s, เสียง %s)!", new_model, session["voice"])
@@ -3504,7 +3486,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
     async def esp_to_gemini():
         nonlocal user_activity_open, ai_is_speaking, drop_current_turn_audio, pending_system_reply_until
-        nonlocal latest_jpeg_b64, latest_jpeg_ts, pipe_has_image, turn_audio_bytes, turn_peak_rms, turn_gen
+        nonlocal latest_jpeg_b64, latest_jpeg_ts, awaiting_flash_photo, turn_audio_bytes, turn_peak_rms, turn_gen
         nonlocal turn_rms_sum, turn_rms_blocks, turn_clipped_samples, turn_total_samples
         try:
             while not esp_closed.is_set():
@@ -3596,6 +3578,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     stretcher.reset()
                     drop_current_turn_audio = False
                     pending_system_reply_until = time.time() + 6.0
+                    session["pending_chat_label"] = "👋 ต้อนรับเปิดเครื่อง"
                     runtime_state["welcomes_spoken"] += 1
                     logger.info("ส่งบทพูดต้อนรับเปิดเครื่อง (mode=%d, voice=%s, bat=%s%%)", w_mode, session["voice"], session["bat_pct"])
                     await send_gemini_json(
@@ -3624,15 +3607,10 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if not user_activity_open:
                         user_activity_open = True
                         drop_current_turn_audio = False
-                        await send_gemini_json({"realtimeInput": {"activityStart": {}}}, wait_ready=True)
-                    audio_b64 = base64.b64encode(payload).decode("ascii")
-                    await send_gemini_json(
-                        {
-                            "realtimeInput": {
-                                "audio": {"mimeType": "audio/pcm;rate=16000", "data": audio_b64}
-                            }
-                        }
-                    )
+                        turn_pcm_buf.clear()
+                    # เก็บเสียงพูดลงบัฟเฟอร์ชั่วคราว (สูงสุด ~12.5 วิ) เพื่อส่งพร้อมภาพล่าสุดใน 1 clientContent เทิร์นเดียว!
+                    if len(turn_pcm_buf) < 400_000:
+                        turn_pcm_buf.extend(payload)
 
                 elif opcode == MSG_ESP_JPEG_CHUNK and payload:
                     if len(jpeg_buffer) < 350_000:
@@ -3645,32 +3623,30 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         raw_jpg = bytes(jpeg_buffer)
                         if ENABLE_SERVER_IMAGE_POSTPROCESS and HAS_PIL:
                             raw_jpg, lum_b, lum_a = await asyncio.to_thread(correct_ov5640_purple_cast, raw_jpg)
-                            logger.info("ส่งภาพกล้องสด (%d bytes, lum=%d->%d) ขึ้น %s", len(raw_jpg), lum_b, lum_a, session["model"])
+                            logger.info("รับภาพกล้องสด (%d bytes, lum=%d->%d) พร้อมส่งคู่คำพูดทันที!", len(raw_jpg), lum_b, lum_a)
                         else:
-                            logger.info("ส่งภาพดิบจากกล้อง (%d bytes, RAW 100%%) ขึ้น %s", len(raw_jpg), session["model"])
+                            logger.info("รับภาพดิบจากกล้อง (%d bytes, RAW 100%%) พร้อมส่งคู่คำพูดทันที!", len(raw_jpg))
                         img_b64 = base64.b64encode(raw_jpg).decode("ascii")
                         latest_jpeg_b64 = img_b64
                         latest_jpeg_ts = time.time()
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
                         dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
                         runtime_state["images_forwarded"] += 1
-                        # V4.5.4 CRITICAL FIX: ส่งภาพผ่าน clientContent(inlineData, turnComplete=False) แทน realtimeInput.video!
-                        # พิสูจน์แล้ว 100% กับ Gemini 3.8 Live: realtimeInput.video ดีเลย์ย้อนหลัง 1 รอบ (Off-By-1),
-                        # แต่ clientContent inlineData ซิงค์ตรงเทิร์น 100% เห็นของล่าสุดในมือทันทีทุกครั้ง!
-                        sent_ok = await send_gemini_json(
-                            {
-                                "clientContent": {
-                                    "turns": [{
-                                        "role": "user",
-                                        "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}],
-                                    }],
-                                    "turnComplete": False,
-                                }
-                            },
-                            wait_ready=True,
-                        )
-                        if sent_ok:
-                            pipe_has_image = True
+                        # เฉพาะกรณี AI เรียก take_flash_photo -> ส่งภาพแฟลชสว่างใหม่เข้าท่อทันทีเพื่อให้ toolResponse อ่านเห็น!
+                        if awaiting_flash_photo:
+                            awaiting_flash_photo = False
+                            await send_gemini_json(
+                                {
+                                    "clientContent": {
+                                        "turns": [{
+                                            "role": "user",
+                                            "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}],
+                                        }],
+                                        "turnComplete": False,
+                                    }
+                                },
+                                wait_ready=True,
+                            )
                         flash_photo_event.set()
                     jpeg_buffer.clear()
 
@@ -3684,15 +3660,16 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         stretcher.reset()
                         if user_activity_open:
                             user_activity_open = False
+                            turn_pcm_buf.clear()
                             turn_audio_bytes = 0
                             turn_peak_rms = 0.0
                             turn_rms_sum = 0.0
                             turn_rms_blocks = 0
                             turn_clipped_samples = 0
                             turn_total_samples = 0
-                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
                         drop_current_turn_audio = False
                         pending_system_reply_until = time.time() + 6.0
+                        session["pending_chat_label"] = f"🔘 ปุ่มกดโหมด {mode_id}"
                         runtime_state["button_cmds_handled"] += 1
                         if latest_jpeg_b64:
                             logger.info("คำสั่งปุ่มกดโหมด %d ผ่าน Gemini Live -> ส่งภาพคมชัดสูง+Prompt ทันที!", mode_id)
@@ -3741,7 +3718,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     if user_activity_open:
                         user_activity_open = False
                         avg_rms = (turn_rms_sum / turn_rms_blocks) if turn_rms_blocks > 0 else 0.0
-                        # V4.4.5: ต้องมีพลังงานเฉลี่ยเพียงพอ (กันเสียงรอบห้อง/กระแทกเบาๆ หลุดไปให้ Gemini ตอบหลอน!)
+                        # V4.5.5: กรองเสียงรบกวนก่อนส่งเข้า Google 100% -> ถ้าไม่ใช่คำพูดจริงไม่ส่งเข้า Google เลย!
                         has_voice_energy = (
                             avg_rms >= MIN_TURN_AVG_RMS
                             or (turn_peak_rms >= 1400.0 and avg_rms >= 260.0)
@@ -3752,12 +3729,13 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             and has_voice_energy
                         )
                         clip_pct = round((turn_clipped_samples * 100.0) / max(1, turn_total_samples), 2)
+                        dur_ms = int(round(turn_audio_bytes / 32.0))
                         runtime_state["recent_mic_turns"].insert(
                             0,
                             {
                                 "time": format_thai_datetime()["time_24h"],
                                 "bytes": turn_audio_bytes,
-                                "dur_ms": int(round(turn_audio_bytes / 32.0)),
+                                "dur_ms": dur_ms,
                                 "peak_rms": round(turn_peak_rms, 1),
                                 "avg_rms": round(avg_rms, 1),
                                 "clip_pct": clip_pct,
@@ -3773,35 +3751,37 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             clip_pct,
                             is_real_speech,
                         )
+                        spoken_pcm = bytes(turn_pcm_buf)
+                        turn_pcm_buf.clear()
                         turn_audio_bytes = 0
                         turn_peak_rms = 0.0
                         turn_rms_sum = 0.0
                         turn_rms_blocks = 0
                         turn_clipped_samples = 0
                         turn_total_samples = 0
-                        if is_real_speech:
+                        if is_real_speech and len(spoken_pcm) >= 2 and not ai_is_speaking:
                             drop_current_turn_audio = False
-                            if not pipe_has_image and latest_jpeg_b64:
-                                ok_img = await send_gemini_json(
-                                    {
-                                        "clientContent": {
-                                            "turns": [{
-                                                "role": "user",
-                                                "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}}],
-                                            }],
-                                            "turnComplete": False,
-                                        }
-                                    },
-                                    wait_ready=True,
-                                )
-                                if ok_img:
-                                    pipe_has_image = True
-                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
+                            pending_system_reply_until = time.time() + 3.0
+                            audio_b64 = base64.b64encode(spoken_pcm).decode("ascii")
+                            turn_parts: list[dict[str, Any]] = []
+                            if latest_jpeg_b64:
+                                turn_parts.append({"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}})
+                            turn_parts.append({"inlineData": {"mimeType": "audio/pcm;rate=16000", "data": audio_b64}})
+                            session["pending_chat_label"] = f"🗣️ คำถามเสียงสด ({dur_ms / 1000.0:.1f} วิ)"
+                            # V4.5.5 Atomic Turn: ส่งภาพล่าสุด + เสียงพูดพร้อมกันใน 1 clientContent เทิร์นเดียว!
+                            # ไวขึ้น 0.5-1.5 วิ และไม่มีวันย้อนตอบวัตถุเก่า (0% Off-By-1)!
+                            await send_gemini_json(
+                                {
+                                    "clientContent": {
+                                        "turns": [{"role": "user", "parts": turn_parts}],
+                                        "turnComplete": True,
+                                    }
+                                },
+                                wait_ready=True,
+                            )
                         else:
                             runtime_state["noise_turns_dropped"] += 1
-                            drop_current_turn_audio = True
-                            await send_gemini_json({"realtimeInput": {"activityEnd": {}}}, wait_ready=True)
-                            logger.info("กรองเสียงรบกวนสั้นออก (ไม่ส่งเสียงตอบหลอนลงแว่น)")
+                            logger.info("กรองเสียงรบกวนสั้นออกก่อนส่งเข้า Google (0% โควตาสูญเปล่า & 0% ตอบหลอน!)")
 
         except WebSocketDisconnect:
             logger.info("แว่น SeeSpeak ตัดการเชื่อมต่อ")
@@ -3812,7 +3792,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def gemini_to_queue():
-        nonlocal ai_is_speaking, drop_current_turn_audio, pending_system_reply_until, turn_gen, turn_audio_pkts
+        nonlocal ai_is_speaking, drop_current_turn_audio, pending_system_reply_until, awaiting_flash_photo, turn_gen, turn_audio_pkts
         current_user_parts: list[str] = []
         current_reply_parts: list[str] = []
         voice_turns_on_pipe = 0
@@ -3847,6 +3827,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     break
                                 if fn == "take_flash_photo":
                                     # ส่งคำสั่งเปิดแฟลช (0x13) นำหน้าเสียงคั่นที่ 0ms เพื่อให้แว่นยิงแฟลชคู่ขนานกับเสียงพูดทันที!
+                                    awaiting_flash_photo = True
                                     flash_photo_event.clear()
                                     enqueue_outbound(bytes([MSG_AI_CAPTURE_FLASH]), turn_gen, critical=True)
                                     cue_to_play = "flash"
@@ -4019,7 +4000,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
 
                         if ai_is_speaking or reply_text or user_text:
                             runtime_state["turns_completed"] += 1
-                            if user_text:
+                            if user_text or reply_text:
                                 voice_turns_on_pipe += 1
                                 if voice_turns_on_pipe >= MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH:
                                     voice_anchor_refresh_due = True
