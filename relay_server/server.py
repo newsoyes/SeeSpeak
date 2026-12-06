@@ -61,7 +61,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.2"
+RELAY_VERSION = "4.5.3"
+ENABLE_SERVER_IMAGE_POSTPROCESS = False  # ส่งภาพดิบ 100% จากกล้องตรงถึง Gemini และ Dashboard (ไม่แต่งสี/แสง/คมชัดเพิ่ม!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -2488,7 +2489,7 @@ async def health_check():
                 "webhook": bool(SOS_WEBHOOK_URL),
             },
             "cues_cached": len(_voice_cue_cache),
-            "color_fix_enabled": HAS_PIL,
+            "color_fix_enabled": ENABLE_SERVER_IMAGE_POSTPROCESS,
             "tools_count": len(LIVE_TOOLS_DECLARATION[0]["functionDeclarations"]),
             "notes_count": len(personal_notes),
             "voice": GEMINI_VOICE_NAME,
@@ -3664,16 +3665,17 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         jpeg_buffer.extend(payload)
                     if len(jpeg_buffer) > 500:
                         raw_jpg = bytes(jpeg_buffer)
-                        lum_b, lum_a = -1, -1
-                        if HAS_PIL:
+                        if ENABLE_SERVER_IMAGE_POSTPROCESS and HAS_PIL:
                             raw_jpg, lum_b, lum_a = await asyncio.to_thread(correct_ov5640_purple_cast, raw_jpg)
+                            logger.info("ส่งภาพกล้องสด (%d bytes, lum=%d->%d) ขึ้น %s", len(raw_jpg), lum_b, lum_a, session["model"])
+                        else:
+                            logger.info("ส่งภาพดิบจากกล้อง (%d bytes, RAW 100%%) ขึ้น %s", len(raw_jpg), session["model"])
                         img_b64 = base64.b64encode(raw_jpg).decode("ascii")
                         latest_jpeg_b64 = img_b64
                         latest_jpeg_ts = time.time()
                         dashboard_state["latest_jpeg_bytes"] = raw_jpg
                         dashboard_state["latest_jpeg_time"] = format_thai_datetime()["time_24h"]
                         runtime_state["images_forwarded"] += 1
-                        logger.info("ส่งภาพกล้องสด (%d bytes, lum=%d->%d) ขึ้น %s", len(raw_jpg), lum_b, lum_a, session["model"])
                         sent_ok = await send_gemini_json(
                             {
                                 "realtimeInput": {

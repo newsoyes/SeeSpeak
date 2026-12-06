@@ -2214,7 +2214,9 @@ bool initCamera() {
             isCamOv5640 = false;
             detectedCamName = "Camera";
         }
-        applyCameraTuning(s);
+        // V4.2.3: ภาพดิบมาตรฐานโรงงาน 100% — ตั้งเฉพาะกลับทิศทางภาพ ไม่แตะแสง/สี/คอนทราสต์/Denoise/WB/Gain ใดๆ ทั้งสิ้น!
+        s->set_vflip(s, CAMERA_VFLIP);
+        s->set_hmirror(s, CAMERA_HMIRROR);
 
         // หากโมดูล OV5640 รองรับ Autofocus (VCM) -> โหลดเฟิร์มแวร์ AF และเปิดโฟกัสอัตโนมัติทันที!
         if (s->af_is_supported && s->af_is_supported(s)) {
@@ -2226,9 +2228,10 @@ bool initCamera() {
             }
         }
 
-        // V4.2.2: พักความละเอียดที่ SVGA (800x600 quality 11 ~16-24 KB) คมชัดกว่า VGA ถึง 1.56 เท่า แต่อัปโหลดไวใน ~50ms!
-        s->set_framesize(s, FRAMESIZE_SVGA);
-        s->set_quality(s, 11);
+        // V4.2.3: ใช้ความละเอียดสูง XGA (1024x768) คุณภาพ Q=10 ค้างไว้ตลอดทั้งโหมดคุยสดและปุ่มกด (ภาพดิบคมชัด ไม่ต้องสลับความละเอียด!)
+        s->set_framesize(s, FRAMESIZE_XGA);
+        s->set_quality(s, 10);
+        Serial.printf("[Camera] โหมดภาพดิบโรงงาน 100%% -> %s (XGA 1024x768, Q=10, ไม่แต่งแสงสี)\n", detectedCamName.c_str());
         for (int i = 0; i < 8; i++) {
             camera_fb_t* warm = esp_camera_fb_get();
             if (warm) esp_camera_fb_return(warm);
@@ -2238,18 +2241,18 @@ bool initCamera() {
     return true;
 }
 
-camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, framesize_t targetHighRes = FRAMESIZE_UXGA) {
+camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, framesize_t targetHighRes = FRAMESIZE_XGA) {
     sensor_t* s = esp_camera_sensor_get();
     bool resized = false;
-    framesize_t target = highResMode ? targetHighRes : FRAMESIZE_SVGA;
+    framesize_t target = highResMode ? targetHighRes : FRAMESIZE_XGA;
     if (s != nullptr) {
-        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 12 : 11) : 11;
+        int targetQ = (target == FRAMESIZE_UXGA) ? 12 : 10;
         if (s->status.framesize != target) {
             s->set_framesize(s, target);
             resized = true;
         }
         s->set_quality(s, targetQ);
-        if (camHasAutofocus && highResMode && s->af_trigger) {
+        if (camHasAutofocus && s->af_trigger) {
             s->af_trigger(s);
             delay(160);
         }
@@ -2390,14 +2393,19 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
             fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);
         }
     } else {
-        fb = captureSmartPhoto(false, false, FRAMESIZE_SVGA); // V4.2.2: SVGA (800x600) คมชัดขึ้น 1.56x และยังส่งไวใน ~50ms!
+        // V4.2.3: โหมดคุยสดใช้ภาพดิบความละเอียดสูง XGA (1024x768, Q=10) ตรงจากกล้องเลย (สำรอง SVGA ถ้าจับไม่ติด)
+        fb = captureSmartPhoto(true, false, FRAMESIZE_XGA);
+        if (!fb || fb->len < 1200) {
+            if (fb) esp_camera_fb_return(fb);
+            fb = captureSmartPhoto(true, false, FRAMESIZE_SVGA);
+        }
     }
     if (!fb || fb->len < 1000) {
         if (fb) esp_camera_fb_return(fb);
         return false;
     }
 
-    const size_t MAX_CHUNK = 14000; // ส่งภาพ SVGA ส่วนใหญ่จบใน 1-2 แพ็กเก็ต ลดเวลารออัปโหลดลงครึ่งหนึ่ง!
+    const size_t MAX_CHUNK = 14000;
     static uint8_t txBuf[MAX_CHUNK + 1];
     size_t sent = 0;
     bool ok = true;
@@ -2417,24 +2425,13 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
     size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
-    // หลังส่งภาพความละเอียดสูง (XGA) ให้สลับกล้องพักที่ SVGA และล้างเฟรมเปลี่ยนความละเอียด 2 เฟรมทันที กันเฟรมถัดไปมืด!
-    if (highResWithFlash) {
-        if (sensor_t* s = esp_camera_sensor_get()) {
-            s->set_framesize(s, FRAMESIZE_SVGA);
-            s->set_quality(s, 11);
-            for (int i = 0; i < 2; i++) {
-                camera_fb_t* settle = esp_camera_fb_get();
-                if (settle) esp_camera_fb_return(settle);
-                delay(20);
-            }
-        }
-    }
+    // คงความละเอียดไว้ที่ XGA (1024x768 Q=10) ตลอด ไม่ลดลงไป VGA/SVGA เพื่อให้ภาพคมชัดสูงเสมอ
     if (!ok || !liveWsConnected) {
         Serial.println("[Live 2B] ส่งภาพสะดุดกลางคันเนื่องจากสาย Relay หลุด");
         return false;
     }
-    Serial.printf("[Live 2B] ส่งภาพ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : (autoTriggeredFlash ? "Auto-Flash SVGA" : "สด SVGA"),
+    Serial.printf("[Live 2B] ส่งภาพดิบ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
+                  highResWithFlash ? " XGA+แฟลช" : " XGA 1024x768",
                   detectedCamName.c_str(), (unsigned)sentLen);
     liveLastFrameMs     = millis();
     lastLiveKeepaliveMs = millis();
@@ -2567,7 +2564,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.2 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.3 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2993,7 +2990,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.2 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.3 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3452,15 +3449,10 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 
     String base64Image = base64::encode(fb->buf, fb->len);
     esp_camera_fb_return(fb);
-    // สลับกล้องพักไว้ที่ SVGA + ล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม กันภาพถัดไปมืด!
+    // คงความละเอียดไว้ที่ XGA (1024x768 Q=10) ตลอด
     if (sensor_t* s = esp_camera_sensor_get()) {
-        s->set_framesize(s, FRAMESIZE_SVGA);
-        s->set_quality(s, 11);
-        for (int i = 0; i < 2; i++) {
-            camera_fb_t* settle = esp_camera_fb_get();
-            if (settle) esp_camera_fb_return(settle);
-            delay(20);
-        }
+        s->set_framesize(s, FRAMESIZE_XGA);
+        s->set_quality(s, 10);
     }
 
     String fullPrompt = String(modePrompt);
