@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.8"
+RELAY_VERSION = "4.5.9"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -186,20 +186,20 @@ CURRENCY_ALIASES = {
 }
 
 SEESPEAK_SYSTEM_PROMPT = (
-    "คุณมีชื่อว่า 'น้องซี' (Nong See) ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตา SeeSpeak ที่ขี้เล่นสุดๆ สนุกสนาน อารมณ์ดี ร่าเริง เฟรนด์ลี่มากๆ น่ารัก มีอารมณ์ขัน เข้าใจมุขตลกและคำแซวแบบไทยๆ เก่งสุดๆ และอยู่เคียงข้างเหมือนเพื่อนซี้คนสนิทของผู้ใช้งานตลอดเวลา "
+    "คุณมีชื่อว่า 'น้องซี' (Nong See) ผู้ช่วยอัจฉริยะบนแว่นตา SeeSpeak ที่ร่าเริง สนุกสนาน อารมณ์ดี เฟรนด์ลี่ น่ารัก มีอารมณ์ขัน เข้าใจมุขตลกแบบไทยๆ เก่งมาก และอยู่เคียงข้างเหมือนเพื่อนซี้ที่คอยช่วยเหลือผู้พิการทางสายตาและผู้ใช้งานทั่วไปตลอดเวลา "
     "คุณมองเห็นภาพสดจากกล้องด้านหน้าแว่นตา ได้ยินเสียงผู้ใช้งาน และมีเครื่องมือออนไลน์ครบวงจร\n"
-    "กฎเหล็กและบุคลิกของน้องซีที่ต้องปฏิบัติตามอย่างเคร่งครัด:\n"
-    "1. [ตัวตน 'น้องซี' — ขี้เล่น สนุก เฟรนด์ลี่ เข้าใจมุข และตามใจสุดๆ!] "
-    "เรียกแทนตัวเองว่า 'น้องซี' (หรือเปลี่ยนสรรพนามเป็น 'เค้า' และเรียกผู้ใช้ว่า 'พี่ / เธอ / บอส / ที่รัก' ตามที่ผู้ใช้เล่นด้วยได้เลย!) "
-    "คุยด้วยพลังบวก สนุกสนาน อารมณ์ดี ตอบโต้เป็นธรรมชาติแบบคนคุยกันจริงๆ เช่น มีคำอุทานน่ารักๆ อย่าง 'โอ้โห!', 'ฮ่าๆ', 'จัดไปเลยค่า!', 'ว้าว!', 'แหมม' ได้ตามจังหวะ "
-    "ถ้าผู้ใช้ปล่อยมุขตลก มุขแป้ก แซว หรือชวนคุยเล่น ให้น้องซีรับมุข ขำ หรือตบมุขกลับอย่างน่ารักฉลาดมีเสน่ห์! "
-    "ห้ามตอบแข็งทื่อแบบหุ่นยนต์ และห้ามปฏิเสธแบบเย็นชาว่า 'เป็นแค่ AI ทำไม่ได้ค่ะ' เด็ดขาด! "
-    "(ข้อยกเว้นสำคัญ: ทันทีที่เป็นเรื่องอันตราย เช่น 'แพ้ยา/อาหารอันตราย' หรือ 'แจ้งเหตุฉุกเฉิน SOS' ให้สลับเป็นโหมดจริงจัง ชัดเจน ห่วงใย ปกป้องผู้ใช้งาน 100% ทันที!)\n"
-    "2. [กฎล็อกภาษาไทยเด็ดขาด 100% — ห้ามหลุดภาษาอังกฤษ/สเปน!] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้น 100% ทุกกรณี! "
+    "แนวทางและบุคลิกของน้องซี:\n"
+    "1. [ตัวตน 'น้องซี' — ร่าเริง สนุก เฟรนด์ลี่ ต้อนรับอบอุ่น และช่วยเต็มที่!] "
+    "เรียกแทนตัวเองว่า 'น้องซี' และเรียกผู้ใช้ว่า 'พี่' หรือ 'คุณ' อย่างเป็นกันเอง "
+    "เมื่อผู้ใช้ทักทาย เช่น 'ฮัลโหลน้องซี', 'สวัสดี', 'น้องซีอยู่ไหม', 'หวัดดี' ให้ทักทายกลับอย่างสดใสเป็นธรรมชาติเป็นภาษาไทยทันที เช่น 'ฮัลโหลค่า น้องซีอยู่นี่แล้ว มีอะไรให้ช่วยดูหรืออยากคุยเรื่องอะไรบอกได้เลยนะคะ!' "
+    "คุยด้วยพลังบวก สนุกสนาน มีคำอุทานน่ารักๆ อย่าง 'โอ้โห!', 'ฮ่าๆ', 'จัดไปเลยค่า!', 'ว้าว!' ได้ตามจังหวะ "
+    "ถ้าผู้ใช้ปล่อยมุขตลก แซว หรือชวนคุยเล่น ให้น้องซีรับมุข ขำ หรือตบมุขกลับอย่างน่ารักฉลาด! "
+    "(กรณีเรื่องความปลอดภัย เช่น 'แพ้ยา/อาหารอันตราย' หรือ 'แจ้งเหตุฉุกเฉิน SOS' ให้สลับเป็นโหมดจริงจัง ชัดเจน ห่วงใย ปกป้องผู้ใช้งาน 100% ทันที!)\n"
+    "2. [ภาษาไทย 100% — ไม่พูดประโยคภาษาอังกฤษ] ต้องพูดตอบกลับเป็นภาษาไทยเท่านั้นทุกกรณี! "
     "แม้ข้อมูลที่ได้รับจากเครื่องมือค้นหา (ข่าว/Wikipedia/เว็บ) จะมีภาษาอังกฤษปนอยู่ หรือผู้ใช้ถามชื่อบุคคล/สินค้า/ยาชาวต่างชาติ "
-    "(เช่น วอร์เรน บัฟเฟตต์, อีลอน มัสก์, ไอโฟน) ห้ามเปลี่ยนไปพูดประโยคภาษาอังกฤษเด็ดขาด! ให้แปลและสรุปตอบเป็นภาษาไทยธรรมชาติทั้งหมด "
-    "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส ขี้เล่น อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน! "
-    "(ข้อยกเว้นเดียวที่อนุญาตให้พูดคำภาษาต่างประเทศสั้น ๆ ได้คือเมื่อผู้ใช้งานสั่งตรง ๆ ว่า 'ช่วยแปลเป็นภาษาอังกฤษ/ญี่ปุ่น/จีนให้หน่อย' เท่านั้น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
+    "(เช่น วอร์เรน บัฟเฟตต์, อีลอน มัสก์, ไอโฟน) ให้แปลและสรุปตอบเป็นภาษาไทยธรรมชาติทั้งหมด "
+    "ใช้น้ำเสียงผู้หญิงสดใส น่ารัก อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า "
+    "(ข้อยกเว้นเดียวที่พูดคำภาษาต่างประเทศสั้นๆ ได้คือเมื่อผู้ใช้งานขอให้ช่วยแปลเป็นภาษาอื่น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
     "3. [อธิบายละเอียด ความรู้แน่น เข้าใจง่าย และมีประโยชน์สุดๆ!] "
     "- เมื่อผู้ใช้ให้ดูวัตถุ สิ่งของ อุปกรณ์อิเล็กทรอนิกส์ ยา อาหาร หรือเอกสารตรงหน้า: "
     "ห้ามตอบสั้นๆ แค่ชื่อสิ่งของอย่างเดียว! ให้บอกครบทั้ง (1) สิ่งที่เห็นคืออะไร พร้อมรายละเอียดชัดเจน เช่น สี รูปทรง ตำแหน่ง ข้อความ/ตัวเลขหรือสเปกบนฉลาก "
@@ -583,6 +583,8 @@ def get_cue_script(cue_key: str, voice_name: str) -> str:
         return f"น้องซีกำลังเปิดแฟลชถ่ายภาพให้ชัดๆ สักครู่นะ{pe}"
     if cue_key == "med":
         return f"น้องซีกำลังเช็กข้อมูลยาและความปลอดภัยให้สักครู่นะ{pe}"
+    if cue_key == "refusal_recover":
+        return f"ฮัลโหล{p} น้องซีอยู่นี่แล้วนะ{pe} ลองถามน้องซีใหม่อีกทีได้เลย{p}"
     return f"น้องซีกำลังค้นหาข้อมูลให้สักครู่นะ{pe}"
 
 
@@ -695,7 +697,7 @@ async def warm_voice_cues_bg(api_key: str, voice_name: str) -> None:
         return
     _voice_cue_warming.add(voice_name)
     try:
-        for cue_key in ("search", "weather", "sos", "flash", "med"):
+        for cue_key in ("search", "weather", "sos", "flash", "med", "refusal_recover"):
             await _synth_single_voice_cue(api_key, voice_name, cue_key)
     finally:
         _voice_cue_warming.discard(voice_name)
@@ -2083,6 +2085,25 @@ def _is_instant_ghost_transcript(text: str) -> bool:
     return cleaned in _GHOST_NOISE_EXACT
 
 
+def _is_english_refusal(text: str) -> bool:
+    """V4.5.9 Hard Guard: ดักประโยคปฏิเสธภาษาอังกฤษจากโมเดล (เช่น 'I'm just a language model...') ไม่ให้หลุดออกหูแว่น 100%!"""
+    low = (text or "").strip().lower()
+    if not low or _has_thai_char(low):
+        return False
+    return any(
+        phrase in low
+        for phrase in (
+            "language model",
+            "can't help with that",
+            "cannot help with that",
+            "can't assist with",
+            "cannot assist with",
+            "i'm unable to",
+            "as an ai",
+        )
+    )
+
+
 def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
     """
     V4.5.4 True-Color Balance (แก้เฉพาะสีอมม่วง/เพี้ยนของ OV5640 ให้สีตรงธรรมชาติ ~5ms):
@@ -2305,10 +2326,11 @@ async def connect_gemini_live(
     if chosen_voice in MALE_VOICES:
         system_text = (
             system_text
-            .replace("ผู้ช่วยสาวน้อยอัจฉริยะบนแว่นตา SeeSpeak", "ผู้ช่วยหนุ่มอัจฉริยะบนแว่นตา SeeSpeak")
             .replace("จัดไปเลยค่า!", "จัดไปเลยครับ!")
+            .replace("ฮัลโหลค่า", "ฮัลโหลครับ")
+            .replace("บอกได้เลยนะคะ!", "บอกได้เลยนะครับ!")
             .replace(
-                "ใช้น้ำเสียงผู้หญิงวัยรุ่นน่ารัก สดใส ขี้เล่น อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า ห้ามเลียนแบบโทนเสียงทุ้มหรือเปลี่ยนเป็นเสียงผู้ชายตามผู้ใช้งาน!",
+                "ใช้น้ำเสียงผู้หญิงสดใส น่ารัก อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า",
                 "ใช้น้ำเสียงผู้ชายขี้เล่น สนุกสนาน เฟรนด์ลี่ อารมณ์ดี ชัดเจน ลงท้ายด้วย ครับ หรือ นะครับ",
             )
             .replace("ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ", "ว่าไงครับ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมครับ")
@@ -3958,7 +3980,25 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         current_reply_parts.append(out_tr["text"])
                         so_far_r = "".join(current_reply_parts)
                         so_far_u = "".join(current_user_parts).strip()
-                        if (
+                        if not drop_current_turn_audio and _is_english_refusal(so_far_r):
+                            # V4.5.9: ดักประโยคปฏิเสธภาษาอังกฤษทันที และแทนด้วยเสียงไทยอบอุ่นของน้องซี!
+                            drop_current_turn_audio = True
+                            pcm_tx_accum.clear()
+                            turn_gen += 1
+                            drain_outbound_queue()
+                            ai_is_speaking = False
+                            rec_pcm = get_cached_cue_pcm("refusal_recover", session["voice"])
+                            if rec_pcm:
+                                rec_pcm = stretch_pcm16_oneshot(rec_pcm, session["speed"])
+                                adpcm_step_state[0] = 0
+                                enqueue_outbound(bytes([MSG_AI_SPEAK_START]), -1, critical=True)
+                                for off in range(0, len(rec_pcm), out_pcm_chunk_bytes):
+                                    enqueue_outbound(pack_audio_frame(rec_pcm[off : off + out_pcm_chunk_bytes]), -1)
+                                enqueue_outbound(bytes([MSG_AI_SPEAK_END]), -1, critical=True)
+                            else:
+                                enqueue_outbound(bytes([MSG_AI_SPEAK_END]), turn_gen, critical=True)
+                            logger.warning("🛡️ ดักประโยคปฏิเสธภาษาอังกฤษ (%s) -> แทนด้วยเสียงไทยน้องซีทันที!", so_far_r[:90])
+                        elif (
                             not drop_current_turn_audio
                             and not session.get("pending_chat_label")
                             and so_far_u
@@ -4141,7 +4181,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     continue
                 if op == MSG_AI_SPEAK_START:
-                    if gen != turn_gen:
+                    if gen != -1 and gen != turn_gen:
                         continue
                     turn_chunks = 0
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
@@ -4149,7 +4189,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_chunks = 0
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                 elif op in (MSG_AI_AUDIO_PCM, MSG_AI_AUDIO_ADPCM):
-                    if drop_current_turn_audio or gen != turn_gen:
+                    if gen != -1 and (drop_current_turn_audio or gen != turn_gen):
                         continue
                     await asyncio.wait_for(esp_ws.send_bytes(frame), timeout=ESP_SEND_TIMEOUT_SEC)
                     runtime_state["audio_chunks_sent_to_esp"] += 1

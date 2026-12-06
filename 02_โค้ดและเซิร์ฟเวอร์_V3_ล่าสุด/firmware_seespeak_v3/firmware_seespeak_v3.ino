@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://seespeak-relay.onrender.com/ws/see
 const char* RELAY_URL_SG             = "wss://seespeak-relay-sg.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 426;
+const int   CURRENT_CONFIG_VERSION   = 427;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -89,7 +89,18 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 // 2. กำหนดขาพินฮาร์ดแวร์ (Pinout บน XIAO ESP32S3 Sense)
 // ----------------------------------------------------------------------------
 #define PIN_BUTTON      1   // ขา D0 (GPIO1)
-#define PIN_FLASH_LED   2   // ขา D1 (GPIO2) -> ผ่าน R 220Ω -> S8050 -> SMD LED
+#define PIN_FLASH_LED   2   // ขา D1 (GPIO2) -> ผ่าน R 220Ω -> S8050 -> SMD LED (ควบคุมด้วย Soft PWM 5kHz ช่อง 2 ลดแสงสะท้อน!)
+#define FLASH_SOFT_PWM_DUTY 95 // 37% (95/255) แสงแฟลชนุ่มนวลกันแสงสะท้อนซองพลาสติก/กระดาษขาวโพลน + ลดไฟตก!
+bool flashLedIsOn = false;
+void initFlashLedPwm() {
+    ledcAttachChannel(PIN_FLASH_LED, 5000, 8, 2); // ช่อง 2 @ 5kHz ไม่ชน XCLK กล้อง (ช่อง 0) และไม่เกิดเส้นริ้วบนภาพ!
+    ledcWrite(PIN_FLASH_LED, 0);
+    flashLedIsOn = false;
+}
+void setFlashLed(uint8_t duty) {
+    ledcWrite(PIN_FLASH_LED, duty);
+    flashLedIsOn = (duty > 0);
+}
 #define PIN_VIB_MOTOR   3   // ขา D2 (GPIO3) -> ผ่าน R 220Ω -> S8050 -> มอเตอร์สั่น + 1N4148
 #define PIN_BAT_ADC     4   // ขา D3 (GPIO4) -> ต่อ R 100kΩ+100kΩ จาก BAT+ เพื่อวัดแบตจริง (ไม่ต่อก็ทำงานได้อัตโนมัติ)
 
@@ -1265,7 +1276,7 @@ void checkBatteryAndWarn() {
 
     // ป้องกันไฟตกชั่วขณะตอนเปิดแฟลช/กำลังพูด (Voltage Sag) ไม่ให้ตัดดับกลางงานแข่ง:
     // ต้องอ่านพบแรงดันต่ำต่อเนื่อง >= 3 รอบติดกัน (15 วินาที) ตอนไม่เปิดแฟลชและไม่กำลังพูดเท่านั้น!
-    if (hasHardwareBatAdc && !liveAiSpeaking && digitalRead(PIN_FLASH_LED) == LOW) {
+    if (hasHardwareBatAdc && !liveAiSpeaking && !flashLedIsOn) {
         uint32_t vBatMv = readHardwareBatteryMv();
         if (vBatMv > 2500 && vBatMv <= 3480) lowBatDebounceCount++;
         else lowBatDebounceCount = 0;
@@ -1536,7 +1547,7 @@ String buildSetupHtmlPage() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V4.2.6</title>
+<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V4.2.7</title>
 <link rel="icon" type="image/png" href="/seespeak.png">
 <style>
   * { box-sizing: border-box; }
@@ -1616,8 +1627,8 @@ String buildSetupHtmlPage() {
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V4.2.6" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V4.2.6</h1>
+    <img src="/seespeak.png" alt="SeeSpeak V4.2.7" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V4.2.7</h1>
     <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral(</div>
     <div class="dash-bar">
       <a class="btn-dash" href=")rawliteral" + escapeHtmlAttr(dashUrl) + R"rawliteral(" target="_blank" rel="noopener">📊 เปิดดู Live Dashboard (ภาพสด & SOS)</a>
@@ -2097,18 +2108,23 @@ void startSetupPortal() {
     server.on("/cam_test", HTTP_GET, []() {
         lastActivityTime = millis();
         bool useFlash = server.hasArg("flash") && server.arg("flash") == "1";
+        sensor_t* s = esp_camera_sensor_get();
         if (useFlash) {
-            digitalWrite(PIN_FLASH_LED, HIGH);
-            delay(110);
+            if (s) s->set_ae_level(s, -1);
+            setFlashLed(FLASH_SOFT_PWM_DUTY);
+            delay(140);
         }
-        int flushN = useFlash ? 3 : 2;
+        int flushN = useFlash ? 4 : 2;
         for (int i = 0; i < flushN; i++) {
             camera_fb_t* flush = esp_camera_fb_get();
             if (flush) esp_camera_fb_return(flush);
             delay(30);
         }
         camera_fb_t* fb = esp_camera_fb_get();
-        if (useFlash) digitalWrite(PIN_FLASH_LED, LOW);
+        if (useFlash) {
+            setFlashLed(0);
+            if (s) s->set_ae_level(s, 0);
+        }
         if (!fb) { server.send(500, "text/plain", "Camera error"); return; }
         server.sendHeader("Cache-Control", "no-store");
         server.send_P(200, "image/jpeg", (const char*)fb->buf, fb->len);
@@ -2317,11 +2333,13 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
     }
 
     if (useFlash) {
-        digitalWrite(PIN_FLASH_LED, HIGH);
-        Serial.println("[Camera] เปิดไฟแฟลช LED ถ่ายภาพคมชัดสูง...");
-        delay(resized ? 150 : 120);
-        // ล้าง 2 เฟรมแบบไวเพื่อให้แสงแฟลชนิ่งและไม่ดึงกระแสแบตนานเกินไป!
-        for (int i = 0; i < 2; i++) {
+        // V4.2.7 Soft Anti-Glare PWM Flash (37% duty + AE=-1 ชั่วคราว + ล้าง 4 เฟรม):
+        // ให้แสงสว่างนุ่มนวลในที่มืดโดยไม่สะท้อนซองพลาสติก/ฉลากยาจนขาวโพลนอ่านตัวหนังสือไม่ออก!
+        if (s != nullptr) s->set_ae_level(s, -1);
+        setFlashLed(FLASH_SOFT_PWM_DUTY);
+        Serial.println("[Camera] เปิดแฟลชนุ่มนวลลดแสงสะท้อน (Soft PWM 37% + AE=-1)...");
+        delay(resized ? 160 : 130);
+        for (int i = 0; i < 4; i++) {
             camera_fb_t* flush_fb = esp_camera_fb_get();
             if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
             delay(30);
@@ -2343,7 +2361,10 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
         delay(45);
         fb = esp_camera_fb_get();
     }
-    digitalWrite(PIN_FLASH_LED, LOW);
+    if (useFlash) {
+        setFlashLed(0);
+        if (s != nullptr) s->set_ae_level(s, 0);
+    }
     if (!fb || fb->len < 1200) {
         Serial.printf("[Camera] ถ่ายภาพ res=%d flash=%d ไม่สมบูรณ์ (fb=%s, len=%u)\n",
                       (int)target, useFlash ? 1 : 0, fb ? "OK" : "NULL", fb ? (unsigned)fb->len : 0U);
@@ -2426,32 +2447,30 @@ bool isSceneTooDark() {
     return tooDark;
 }
 
-bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = false) {
+bool sendLiveJpegFrame(bool highResMode = false, bool allowAutoFlash = false, bool forceFlash = false) {
     if (!liveWsConnected) return false;
-    bool autoTriggeredFlash = (!highResWithFlash && allowAutoFlash && isSceneTooDark());
+    bool useFlashNow = forceFlash || (allowAutoFlash && isSceneTooDark());
     camera_fb_t* fb = nullptr;
-    if (highResWithFlash) {
-        fb = captureSmartPhoto(true, true, FRAMESIZE_XGA);    // โหมดปุ่มกดหรือ AI สั่งแฟลช: XGA (1024x768) + แฟลชคมกริบ!
+    if (highResMode) {
+        // V4.2.7 Smart Anti-Glare XGA: ปุ่มกด 1-3 ถ่าย XGA คมกริบแบบไม่เปิดแฟลชในห้องสว่าง (กันแสงสะท้อนซอง/กระดาษ!)
+        // และเปิด Soft PWM Flash 37% อัตโนมัติเฉพาะเมื่อห้องมืดจริง หรือ AI สั่งเปิดแฟลช (0x13)!
+        fb = captureSmartPhoto(true, useFlashNow, FRAMESIZE_XGA);
         if (!fb || fb->len < 1200) {
             if (fb) esp_camera_fb_return(fb);
-            fb = captureSmartPhoto(true, true, FRAMESIZE_SVGA); // สำรองอัตโนมัติ 1: SVGA + แฟลช
+            fb = captureSmartPhoto(true, useFlashNow, FRAMESIZE_SVGA);
         }
         if (!fb || fb->len < 1000) {
             if (fb) esp_camera_fb_return(fb);
-            fb = captureSmartPhoto(false, true, FRAMESIZE_VGA); // สำรองอัตโนมัติ 2: VGA + แฟลช
+            fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);
         }
-        if (!fb || fb->len < 1000) {
-            if (fb) esp_camera_fb_return(fb);
-            fb = captureSmartPhoto(false, false, FRAMESIZE_VGA); // สำรองอัตโนมัติ 3: VGA ไม่เปิดแฟลช (กันกรณีไฟแฟลชดึงแบตตก)
-        }
-    } else if (autoTriggeredFlash) {
-        fb = captureSmartPhoto(true, true, FRAMESIZE_SVGA);   // ห้องมืดอัตโนมัติ: SVGA (800x600) + แฟลชสว่างชัดและส่งไวบน 4G!
+    } else if (useFlashNow) {
+        fb = captureSmartPhoto(true, true, FRAMESIZE_SVGA);
         if (!fb || fb->len < 1200) {
             if (fb) esp_camera_fb_return(fb);
             fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);
         }
     } else {
-        // V4.2.4: โหมดคุยสดใช้ SVGA (800x600, Q=10) คมชัดสูง + ถ่าย/ส่งไวกว่า XGA 3 เท่า! (สำรอง VGA ถ้าจับไม่ติด)
+        // V4.2.6: โหมดคุยสดใช้ SVGA (800x600, Q=14) คมชัดสูง + ไฟล์เล็กอัปโหลดไว 2.5x!
         fb = captureSmartPhoto(false, false, FRAMESIZE_SVGA);
         if (!fb || fb->len < 1200) {
             if (fb) esp_camera_fb_return(fb);
@@ -2484,7 +2503,7 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
     esp_camera_fb_return(fb);
 
     // หลังโหมดปุ่มกด/แฟลช (XGA) ให้สลับกล้องพักที่ SVGA Q=14 + ล้าง 2 เฟรมทันทีเพื่อให้ AEC/AWB นิ่งพร้อมคุยสดรอบถัดไป!
-    if (highResWithFlash) {
+    if (highResMode) {
         if (sensor_t* s = esp_camera_sensor_get()) {
             s->set_framesize(s, FRAMESIZE_SVGA);
             s->set_quality(s, 14);
@@ -2500,7 +2519,7 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
         return false;
     }
     Serial.printf("[Live 2B] ส่งภาพสด%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? " XGA+แฟลช" : " SVGA 800x600",
+                  highResMode ? (useFlashNow ? " XGA+แฟลชนุ่ม" : " XGA คมชัด(ไม่แฟลช)") : " SVGA 800x600",
                   detectedCamName.c_str(), (unsigned)sentLen);
     liveLastFrameMs     = millis();
     lastLiveKeepaliveMs = millis();
@@ -2633,7 +2652,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.6 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.7 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -3059,7 +3078,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.6 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.7 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3286,9 +3305,11 @@ void serviceLiveHandsFreeLoop() {
         ambientNoiseRms = constrain(ambientNoiseRms, 120.0f, 1400.0f);
     }
 
-    // V4.2.6: ไมค์ไวพูดสบายไม่ต้องตะโกน (NGate=380 + 1.60x+95) + holdThresh สูงเหนือพื้นเสียงห้องชัดเจน (0.72x / 1.40x+75) แก้อาการค้าง 16 วิ 100%!
+    // V4.2.7: ไมค์ไวพูดสบาย (NGate=380) + Peak-Tracking dynamicHold (14% ของพีคพูด สูงสุด 480)
+    // ตัดเสียงถุงพลาสติกกรอบแกรบ/ลมหายใจหลังพูดจบ ไม่ให้ไมค์ค้าง 4-6 วิ -> ตอบไวทันใจระดับ Gemini Live!
     float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.60f + 95.0f);
-    float holdThresh  = max((float)noiseGateRms * 0.72f, ambientNoiseRms * 1.40f + 75.0f);
+    float dynamicHold = liveUserSpeaking ? min(liveTurnPeakRms * 0.14f, 480.0f) : 0.0f;
+    float holdThresh  = max(max((float)noiseGateRms * 0.72f, ambientNoiseRms * 1.40f + 75.0f), dynamicHold);
     bool isSpeechNow  = liveUserSpeaking ? (rms >= holdThresh) : (rms >= startThresh);
 
     if (isSpeechNow) {
@@ -3528,11 +3549,11 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 
     rtcUsedMah += (base64AudioWav.length() > 0) ? 1.5f : 1.2f;
 
-    camera_fb_t* fb = captureSmartPhoto(true, true, FRAMESIZE_XGA);
+    bool needFlash = isSceneTooDark();
+    camera_fb_t* fb = captureSmartPhoto(true, needFlash, FRAMESIZE_XGA);
     if (!fb || fb->len < 1500) {
         if (fb) esp_camera_fb_return(fb);
-        // สำรอง 1: SVGA + แฟลช
-        fb = captureSmartPhoto(true, true, FRAMESIZE_SVGA);
+        fb = captureSmartPhoto(true, needFlash, FRAMESIZE_SVGA);
     }
     if (!fb || fb->len < 1200) {
         if (fb) esp_camera_fb_return(fb);
@@ -3652,7 +3673,8 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
         preRollIdx               = 0;
 
         rtcUsedMah += 0.9f;
-        if (sendLiveJpegFrame(true) && liveWsConnected) {
+        // V4.2.7: ปุ่มกด 1-3 ใช้ XGA คมชัด + Smart Auto-Flash (ห้องสว่างไม่ยิงแฟลชให้สะท้อนขาวโพลน! ห้องมืดเปิด Soft PWM Flash 37%)
+        if (sendLiveJpegFrame(true, true, false) && liveWsConnected) {
             uint8_t cmd[2] = { MSG_ESP_BUTTON_CMD, modeId };
             if (liveWS.sendBIN(cmd, 2)) {
                 liveWS.loop();
@@ -3661,7 +3683,7 @@ void triggerLiveButtonMode(uint8_t modeId, const char* fallbackPrompt) {
                 pendingBtnMode           = modeId;
                 pendingBtnFallbackPrompt = fallbackPrompt;
                 pendingBtnSentMs         = millis();
-                Serial.printf("[Live 2B] สั่งโหมดปุ่มกด %u ผ่าน Gemini Live (แฟลช+XGA เสียงเอไอจริง ไม่ตัดสาย!)\n", modeId);
+                Serial.printf("[Live 2B] สั่งโหมดปุ่มกด %u ผ่าน Gemini Live (XGA Smart Auto-Flash เสียงเอไอจริง ไม่ตัดสาย!)\n", modeId);
                 return;
             }
         }
@@ -3748,9 +3770,8 @@ void enterDeepSleep() {
 void setup() {
     Serial.begin(115200);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
-    pinMode(PIN_FLASH_LED, OUTPUT);
+    initFlashLedPwm();
     pinMode(PIN_VIB_MOTOR, OUTPUT);
-    digitalWrite(PIN_FLASH_LED, LOW);
     digitalWrite(PIN_VIB_MOTOR, LOW);
 
     if (esp_reset_reason() == ESP_RST_BROWNOUT) {
@@ -3832,12 +3853,12 @@ void loop() {
     serviceWiFiAutoFailover(); // เฝ้าสัญญาณ Wi-Fi ตลอดเวลา หลุดปุ๊บวิ่งเชื่อม หลัก -> สำรอง 1 -> สำรอง 2 อัตโนมัติ!
     serviceLiveHandsFreeLoop();
 
-    // 0. AI-Controlled On-Demand Flash (0x13): น้องซีสั่งเปิดแฟลชถ่ายภาพ XGA ชัดๆ ส่งขึ้นทันที!
+    // 0. AI-Controlled On-Demand Flash (0x13): น้องซีสั่งเปิดแฟลชนุ่มนวลถ่ายภาพ XGA ชัดๆ ส่งขึ้นทันที!
     if (pendingAiFlashCapture) {
         pendingAiFlashCapture = false;
         if (liveWsConnected) {
             startVibrateAsync(1, 45, 0);
-            sendLiveJpegFrame(true, false);
+            sendLiveJpegFrame(true, false, true);
         }
     }
 
