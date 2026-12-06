@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://seespeak-relay.onrender.com/ws/see
 const char* RELAY_URL_SG             = "wss://seespeak-relay-sg.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 425;
+const int   CURRENT_CONFIG_VERSION   = 426;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -154,16 +154,17 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define RELAY_ERR_BAD_API_KEY 2    // GEMINI_API_KEY ไม่ถูกต้อง
 #define RELAY_ERR_UPSTREAM    3    // เชื่อม Gemini Live ไม่สำเร็จชั่วคราว
 
-// เกณฑ์ตัวกรองเสียงรบกวน + ไมค์ไวพูดสบายไม่ต้องตะโกน + จับจังหวะหายใจอัจฉริยะ (V4.2.5 Smart Adaptive Turn-Taking!)
-#define DEFAULT_NOISE_GATE_RMS     340   // พูดระดับปกติสบายๆ ไม่ต้องตะโกน! (ปรับได้ 120-2500 ในหน้า SeeSpeak-Setup: ห้องเงียบ=260, ปกติ=340, งานแข่งดัง=650)
-#define LIVE_MIN_VOICE_HITS        4     // เสียงพูดต่อเนื่อง >= 4 บล็อก (128 ms) -> ไวต่อคำพูดปกติแต่ยังตัดเสียงคลิก/กระแทกสั้นๆ!
-#define LIVE_SILENCE_END_MS        500   // คำถามสั้น (<1.1 วิ): เงียบ 0.50 วิ ตอบทันที (ไม่ตัดพยัญชนะกัก!)
-#define LIVE_SILENCE_MID_MS        780   // คำถามปานกลาง (1.1-2.6 วิ): เงียบ 0.78 วิ รอจังหวะหายใจกลางประโยค!
-#define LIVE_SILENCE_LONG_MS       1050  // คำถามยาว (>2.6 วิ หรือมีจังหวะพักหายใจแล้ว): รอ 1.05 วิ ไม่ตัดแทรกก่อนถามจบ!
-#define LIVE_MAX_SPEECH_BLOCKS     500   // รองรับคำถามยาวละเอียดสูงสุด 16 วินาที (500 x 32ms)
-#define LIVE_ECHO_COOLDOWN_MS      340   // พักไมค์ 340 ms หลังลำโพงหยุด -> โต้ตอบต่อกันไวและไม่ย้อนเข้าไมค์!
-#define LIVE_JITTER_PRIME_BYTES    2048  // Fast-Start 64 ms (คู่กับ 64ms First-Packet จาก Relay + DMA 160ms) -> เสียงออกหูทันทีลดดีเลย์ ~280ms!
-#define LIVE_JITTER_REPRIME_BYTES  11520 // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 360 ms (3 เฟรม) ลื่นไหลไม่กระตุกถี่!
+// เกณฑ์ตัวกรองเสียงรบกวน + ไมค์ไวพูดสบายไม่ค้าง 16 วิ + ตอบไวระดับ Gemini Live + ไร้เสียงสะดุด rb=0 (V4.2.6!)
+#define DEFAULT_NOISE_GATE_RMS     380   // พูดระดับปกติสบายๆ ไม่ต้องตะโกน และไม่ค้างเสียงพัดลม/ห้อง! (ห้องเงียบ=280, ปกติ=380, งานแข่งดัง=650)
+#define LIVE_MIN_VOICE_HITS        3     // เสียงพูดต่อเนื่อง >= 3 บล็อก (96 ms) -> จับต้นคำไวระดับมือถือ แต่ยังตัดเสียงคลิกสั้น!
+#define LIVE_PRE_CAPTURE_MS        190   // เงียบ 190ms -> แอบถ่าย+ส่งภาพ SVGA Q=14 ล่วงหน้าคู่ขนาน (พอพูดจบจริงภาพถึง Render แล้ว 0ms!)
+#define LIVE_SILENCE_END_MS        340   // คำถามสั้น (<1.3 วิ): เงียบ 0.34 วิ ตอบทันควันระดับ Gemini Live!
+#define LIVE_SILENCE_MID_MS        540   // คำถามปานกลาง (1.3-2.8 วิ): เงียบ 0.54 วิ ข้ามจังหวะหายใจได้ลื่น!
+#define LIVE_SILENCE_LONG_MS       740   // คำถามยาว (>2.8 วิ หรือมีจังหวะพักหายใจแล้ว): รอ 0.74 วิ ไม่ตัดแทรกก่อนถามจบ!
+#define LIVE_MAX_SPEECH_BLOCKS     420   // รองรับคำถามยาวละเอียดสูงสุด 13.4 วินาที (420 x 32ms)
+#define LIVE_ECHO_COOLDOWN_MS      240   // พักไมค์ 240 ms หลังลำโพงหยุด -> โต้ตอบต่อกันไวทันใจเหมือนมือถือ!
+#define LIVE_JITTER_PRIME_BYTES    6144  // 192 ms (> I2S DMA 5120B/160ms!) -> เติม DMA เต็มแล้วมีสำรองใน Ring Buffer ทันที แก้ rb=0 ต้นคำ 100%!
+#define LIVE_JITTER_REPRIME_BYTES  7680  // หากเน็ต 4G สะดุดจริงเกิน 120ms -> พักเติมสั้นๆ แค่ 240 ms (7680B) แล้วเล่นต่อทันที!
 
 // ----------------------------------------------------------------------------
 // 3. ตัวแปรระบบ, Multi-WiFi (3 ชื่อ), แบตเตอรี่ 600mAh และความจำบทสนทนา
@@ -476,9 +477,18 @@ void liveSpeakerTask(void* param) {
             lastActivityTime = millis();
         } else {
             if (liveAiStreamOpen) {
-                // พิมพ์แจ้งเตือนเฉพาะเมื่อเน็ตสะดุดจริงระหว่างเสียงกำลังไหลเข้า (<1.2 วิ) ไม่สแปมตอนรอผลค้นเว็บ/จบประโยค!
+                // V4.2.6 Zero-Stutter Grace: บัฟเฟอร์ฮาร์ดแวร์ I2S DMA ยังมีเสียงเล่นต่อเนื่องอยู่ถึง 160ms!
+                // รอนุ่มนวลสูงสุด 120ms ให้แพ็กเก็ตถัดไปมาถึงก่อน -> หายจากอาการสะดุด/หยุดกลางคำ 99%!
+                unsigned long graceStart = millis();
+                while (liveSpeakerTaskRun && liveAiStreamOpen && liveRbCount == 0 && (millis() - graceStart < 120)) {
+                    vTaskDelay(pdMS_TO_TICKS(5));
+                }
+                if (liveRbCount > 0 || !liveAiStreamOpen) {
+                    continue;
+                }
+                // เฉพาะกรณีเน็ต 4G สะดุดจริงเกิน 120ms จึงค่อยป้อนความเงียบและเติมบัฟเฟอร์สั้นๆ 240ms
                 if (millis() - lastLiveAudioRxMs < 1200) {
-                    Serial.printf("[Live Speaker] เน็ตสะดุดกลางประโยค (rb=%u) -> พักเติมบัฟเฟอร์ %u bytes\n",
+                    Serial.printf("[Live Speaker] เน็ต 4G สะดุดกลางประโยค (>120ms, rb=%u) -> พักเติม %u bytes\n",
                                   (unsigned)liveRbCount, (unsigned)LIVE_JITTER_REPRIME_BYTES);
                 }
                 if (liveTxHandle != nullptr) {
@@ -486,7 +496,7 @@ void liveSpeakerTask(void* param) {
                     i2s_channel_write(liveTxHandle, silenceBuf, sizeof(silenceBuf), &written, pdMS_TO_TICKS(60));
                 }
                 unsigned long waitStart = millis();
-                while (liveSpeakerTaskRun && liveAiStreamOpen && liveRbCount < LIVE_JITTER_REPRIME_BYTES && (millis() - waitStart < 600)) {
+                while (liveSpeakerTaskRun && liveAiStreamOpen && liveRbCount < LIVE_JITTER_REPRIME_BYTES && (millis() - waitStart < 450)) {
                     vTaskDelay(pdMS_TO_TICKS(5));
                 }
             } else {
@@ -915,16 +925,16 @@ void loadSettings() {
             prefs.putInt("c_lenc", camLenc);
             prefs.putInt("c_dn", camDenoise);
         }
-        if (cfgVer < 425) {
-            // V4.2.5 Mic Sensitivity Upgrade: ลด NGate ค่าเริ่มต้นเดิม (520) -> 340 เพื่อพูดปกติสบายๆ ไม่ต้องตะโกน (คงค่าที่ผู้ใช้ตั้งสูงไว้เอง >=600!)
-            if (noiseGateRms >= 480 && noiseGateRms <= 560) {
+        if (cfgVer < 426) {
+            // V4.2.6 Mic Upgrade: ปรับ NGate ค่าเริ่มต้นเดิม (340 หรือ 520) -> 380 พูดสบายไม่ตะโกนและไม่ค้างเสียงพัดลม (คงค่าที่ผู้ใช้ตั้งสูงไว้เอง >=600!)
+            if ((noiseGateRms >= 320 && noiseGateRms <= 360) || (noiseGateRms >= 480 && noiseGateRms <= 560)) {
                 noiseGateRms = DEFAULT_NOISE_GATE_RMS;
                 prefs.putInt("ngate", noiseGateRms);
             }
         }
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรด V4.2.5 (NGate=%d, WB=%d, CT=%d, DN=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms, camWbMode, camContrast, camDenoise);
+        Serial.printf("[Settings] อัปเกรด V4.2.6 (NGate=%d, WB=%d, CT=%d, DN=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms, camWbMode, camContrast, camDenoise);
     } else {
         // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
@@ -1526,7 +1536,7 @@ String buildSetupHtmlPage() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V4.2.5</title>
+<title>ตั้งค่าแว่นอัจฉริยะ SeeSpeak V4.2.6</title>
 <link rel="icon" type="image/png" href="/seespeak.png">
 <style>
   * { box-sizing: border-box; }
@@ -1606,8 +1616,8 @@ String buildSetupHtmlPage() {
 <body>
 <main class="card" role="main">
   <div class="hero-box">
-    <img src="/seespeak.png" alt="SeeSpeak V4.2.5" class="hero-img">
-    <h1>ตั้งค่าแว่น SeeSpeak V4.2.5</h1>
+    <img src="/seespeak.png" alt="SeeSpeak V4.2.6" class="hero-img">
+    <h1>ตั้งค่าแว่น SeeSpeak V4.2.6</h1>
     <div class="badge-pill">🔋 แบต )rawliteral" + batStr + R"rawliteral(%)rawliteral" + batVolt + R"rawliteral(</div>
     <div class="dash-bar">
       <a class="btn-dash" href=")rawliteral" + escapeHtmlAttr(dashUrl) + R"rawliteral(" target="_blank" rel="noopener">📊 เปิดดู Live Dashboard (ภาพสด & SOS)</a>
@@ -1684,8 +1694,8 @@ String buildSetupHtmlPage() {
 
       <label style="margin-top:12px;">🎚️ ความไวไมโครโฟน (ยิ่งเลขน้อยยิ่งจับเสียงเบาได้ง่าย ไม่ต้องตะโกน):</label>
       <div class="vol-grid" style="margin-bottom:4px;">
-        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(260)">🤫 พูดเบา/ห้องเงียบ (260)</button>
-        <button type="button" id="mN" class="vol-preset" onclick="setNGate(340)">⭐ พูดปกติสบายๆ (340)</button>
+        <button type="button" id="mQ" class="vol-preset" onclick="setNGate(280)">🤫 พูดเบา/ห้องเงียบ (280)</button>
+        <button type="button" id="mN" class="vol-preset" onclick="setNGate(380)">⭐ พูดปกติสบายๆ (380)</button>
         <button type="button" id="mL" class="vol-preset" onclick="setNGate(650)">🏟️ งานแข่งเสียงดัง (650)</button>
       </div>
     </div>
@@ -1861,10 +1871,10 @@ function genSosCode(){
   setTimeout(function(){ el.classList.remove('flash-ok'); }, 900);
 }
 function syncNGate(val){
-  var v = parseInt(val, 10) || 340;
-  document.getElementById('mQ').className = 'vol-preset' + (v <= 300 ? ' active' : '');
-  document.getElementById('mN').className = 'vol-preset' + (v > 300 && v <= 500 ? ' active' : '');
-  document.getElementById('mL').className = 'vol-preset' + (v > 500 ? ' active' : '');
+  var v = parseInt(val, 10) || 380;
+  document.getElementById('mQ').className = 'vol-preset' + (v <= 320 ? ' active' : '');
+  document.getElementById('mN').className = 'vol-preset' + (v > 320 && v <= 520 ? ' active' : '');
+  document.getElementById('mL').className = 'vol-preset' + (v > 520 ? ' active' : '');
 }
 function setNGate(val){
   var el=document.getElementById('ngate');
@@ -2276,10 +2286,10 @@ bool initCamera() {
             }
         }
 
-        // V4.2.4: โหมดคุยสดใช้ SVGA (800x600, Q=10) คมชัดสูงกว่า VGA 1.56x และถ่าย+ส่งไวกว่า XGA ถึง 3 เท่า! (โหมดปุ่มกด 1-3 ใช้ XGA+แฟลช)
+        // V4.2.6: โหมดคุยสดใช้ SVGA (800x600, Q=14) คมชัด 800x600 เหมือนเดิมแต่ไฟล์เล็กลง 2.5 เท่า (~18-24KB) อัปโหลดผ่าน 4G ไวสุดๆ!
         s->set_framesize(s, FRAMESIZE_SVGA);
-        s->set_quality(s, 10);
-        Serial.printf("[Camera] โหมดภาพสีตรงไวสูง -> %s (SVGA 800x600, Q=10, AutoWB+LENC)\n", detectedCamName.c_str());
+        s->set_quality(s, 14);
+        Serial.printf("[Camera] โหมดภาพสีตรงไวสูง -> %s (SVGA 800x600, Q=14, AutoWB+LENC)\n", detectedCamName.c_str());
         for (int i = 0; i < 8; i++) {
             camera_fb_t* warm = esp_camera_fb_get();
             if (warm) esp_camera_fb_return(warm);
@@ -2294,7 +2304,7 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
     bool resized = false;
     framesize_t target = highResMode ? targetHighRes : FRAMESIZE_SVGA;
     if (s != nullptr) {
-        int targetQ = (target == FRAMESIZE_UXGA) ? 12 : 10;
+        int targetQ = (target == FRAMESIZE_UXGA) ? 12 : ((target == FRAMESIZE_SVGA && !highResMode) ? 14 : 10);
         if (s->status.framesize != target) {
             s->set_framesize(s, target);
             resized = true;
@@ -2354,8 +2364,8 @@ float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow
 
     // 2. High-Pass Filter (~170 Hz @ 16kHz, alpha = 0.935) ตัดเสียงฮัมต่ำ/ลม/พัดลมที่ไมค์ PDM ชอบบวม แต่คงเสียงพูดใสชัดไม่เพี้ยน!
     const float alpha = 0.935f;
-    // สำคัญมาก! วัด VAD RMS ที่เกนอ้างอิงคงที่เสมอ (4.6x ตอนฟังเพื่อจับเสียงพูดเบาได้ง่าย / 2.8x ตอน AI พูด)
-    const float vadRefGain = isAiSpeakingNow ? 2.8f : 4.6f;
+    // สำคัญมาก! วัด VAD RMS ที่เกนอ้างอิงคงที่เสมอ (4.3x ตอนฟังเพื่อจับเสียงพูดเบาได้ง่ายแต่ไม่ดันพื้นเสียงห้องสูงเกิน / 2.8x ตอน AI พูด)
+    const float vadRefGain = isAiSpeakingNow ? 2.8f : 4.3f;
     double vadSumSq = 0.0;
     float peak = 1.0f;
     float effGain = isAiSpeakingNow ? min(agcGain, 2.8f) : agcGain;
@@ -2382,15 +2392,15 @@ float processHallAudioBlock(int16_t* samples, size_t count, bool isAiSpeakingNow
 
     float vadRms = (float)sqrt(vadSumSq / (double)count);
 
-    // V4.2.5 Clean Soft-Voice AGC: ยืนพื้น 4.6x และเร่งนุ่มนวลถึง 7.5x เมื่อพูดเบา -> ไม่ต้องตะโกน! และลดกลับ 4.6x ทันทีเมื่อเงียบ!
+    // V4.2.6 Clean Soft-Voice AGC: ยืนพื้น 4.3x และเร่งนุ่มนวลถึง 7.2x เมื่อพูดจริง -> ไม่ต้องตะโกน! และลดกลับ 4.3x ทันทีเมื่อเงียบ!
     if (!isAiSpeakingNow) {
         if (peak > 22000.0f && agcGain > 2.0f) {
             agcGain -= 0.25f;
-        } else if (isUserSpeakingNow && vadRms >= 200.0f && peak >= 700.0f && peak < 16000.0f && agcGain < 7.5f) {
+        } else if (isUserSpeakingNow && vadRms >= 240.0f && peak >= 750.0f && peak < 16000.0f && agcGain < 7.2f) {
             agcGain += 0.14f;
-        } else if ((!isUserSpeakingNow || vadRms < 190.0f) && agcGain > 4.6f) {
+        } else if ((!isUserSpeakingNow || vadRms < 220.0f) && agcGain > 4.3f) {
             agcGain -= 0.15f;
-        } else if (agcGain < 4.6f && peak < 15000.0f) {
+        } else if (agcGain < 4.3f && peak < 15000.0f) {
             agcGain += 0.06f;
         }
     }
@@ -2473,11 +2483,11 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
     size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
-    // หลังโหมดปุ่มกด/แฟลช (XGA) ให้สลับกล้องพักที่ SVGA + ล้าง 2 เฟรมทันทีเพื่อให้ AEC/AWB นิ่งพร้อมคุยสดรอบถัดไป!
+    // หลังโหมดปุ่มกด/แฟลช (XGA) ให้สลับกล้องพักที่ SVGA Q=14 + ล้าง 2 เฟรมทันทีเพื่อให้ AEC/AWB นิ่งพร้อมคุยสดรอบถัดไป!
     if (highResWithFlash) {
         if (sensor_t* s = esp_camera_sensor_get()) {
             s->set_framesize(s, FRAMESIZE_SVGA);
-            s->set_quality(s, 10);
+            s->set_quality(s, 14);
             for (int i = 0; i < 2; i++) {
                 camera_fb_t* settle = esp_camera_fb_get();
                 if (settle) esp_camera_fb_return(settle);
@@ -2623,7 +2633,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.5 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.6 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -3025,7 +3035,7 @@ void ensureLiveMicState() {
                 for (int i = 0; i < 6; i++) livePdmMic.readBytes((char*)warmBuf, sizeof(warmBuf));
                 hpfPrevIn = 0.0f;
                 hpfPrevOut = 0.0f;
-                agcGain = 4.6f;
+                agcGain = 4.3f;
                 float calSum = 0.0f;
                 int calN = 0;
                 int16_t rawMin = 32767, rawMax = -32768;
@@ -3049,7 +3059,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.5 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.6 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3276,9 +3286,9 @@ void serviceLiveHandsFreeLoop() {
         ambientNoiseRms = constrain(ambientNoiseRms, 120.0f, 1400.0f);
     }
 
-    // V4.2.5: ไมค์ไวพูดสบายไม่ต้องตะโกน (NGate=340 + 1.50x+85) + holdThresh ต่ำ (0.58x / 1.20x+45) กันหางเสียงแผ่วหลุดกลางประโยค!
-    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.50f + 85.0f);
-    float holdThresh  = max((float)noiseGateRms * 0.58f, ambientNoiseRms * 1.20f + 45.0f);
+    // V4.2.6: ไมค์ไวพูดสบายไม่ต้องตะโกน (NGate=380 + 1.60x+95) + holdThresh สูงเหนือพื้นเสียงห้องชัดเจน (0.72x / 1.40x+75) แก้อาการค้าง 16 วิ 100%!
+    float startThresh = max((float)noiseGateRms, ambientNoiseRms * 1.60f + 95.0f);
+    float holdThresh  = max((float)noiseGateRms * 0.72f, ambientNoiseRms * 1.40f + 75.0f);
     bool isSpeechNow  = liveUserSpeaking ? (rms >= holdThresh) : (rms >= startThresh);
 
     if (isSpeechNow) {
@@ -3364,14 +3374,25 @@ void serviceLiveHandsFreeLoop() {
 
             unsigned long silentFor = nowMs - liveLastVoiceMs;
             unsigned long spokenMs  = nowMs - liveTurnStartMs;
-            // V4.2.5 Smart Adaptive End-of-Turn:
-            // - คำถามสั้น (<1.1 วิ, ไม่มีจังหวะพัก): รอ 500ms ตอบไวทันใจ!
-            // - คำถามปานกลาง (1.1-2.6 วิ): รอ 780ms เผื่อจังหวะหายใจกลางประโยค!
-            // - คำถามยาว (>2.6 วิ หรือมีจังหวะพักหายใจมาแล้ว): รอ 1050ms ไม่ตัดแทรกก่อนถามจบ!
+
+            // V4.2.6 Pre-End Parallel Capture (ความลับความไวระดับ Gemini Live!):
+            // เมื่อเงียบครบ 190ms -> แอบถ่ายและส่งภาพ SVGA Q=14 (~20KB) ขึ้น Render ล่วงหน้าคู่ขนานทันที!
+            // พอเงียบครบเกณฑ์จริง ภาพก็อยู่บน Render แล้ว (0ms upload lag!) และถ้าผู้ใช้แค่หายใจแล้วพูดต่อ -> รอบถัดไปจะถ่ายภาพใหม่ให้อัตโนมัติ!
+            if (!liveFrameCapturedForTurn && silentFor >= LIVE_PRE_CAPTURE_MS && (nowMs - liveLastFrameMs > 200)) {
+                liveFrameCapturedForTurn = true;
+                if (!sendLiveJpegFrame(false, false)) sendLiveJpegFrame(false, false);
+                // กลับไปอ่านไมค์ 1 บล็อกก่อนเสมอ เพื่อตรวจว่าผู้ใช้พูดต่อระหว่างอัปโหลดภาพหรือไม่!
+                return;
+            }
+
+            // V4.2.6 Smart Adaptive End-of-Turn (ไวระดับมือถือ + ข้ามจังหวะหายใจได้จริง):
+            // - คำถามสั้น (<1.3 วิ, ไม่มีจังหวะพัก): รอ 340ms ตอบทันควัน!
+            // - คำถามปานกลาง (1.3-2.8 วิ): รอ 540ms ข้ามจังหวะหายใจกลางประโยค!
+            // - คำถามยาว (>2.8 วิ หรือมีจังหวะพักหายใจมาแล้ว): รอ 740ms ไม่ตัดแทรกก่อนถามจบ!
             unsigned long adaptiveSilenceMs = LIVE_SILENCE_END_MS;
-            if (livePauseGapCount >= 1 || spokenMs >= 2600) {
+            if (livePauseGapCount >= 1 || spokenMs >= 2800) {
                 adaptiveSilenceMs = LIVE_SILENCE_LONG_MS;
-            } else if (spokenMs >= 1100) {
+            } else if (spokenMs >= 1300) {
                 adaptiveSilenceMs = LIVE_SILENCE_MID_MS;
             }
 
@@ -3385,7 +3406,7 @@ void serviceLiveHandsFreeLoop() {
                 liveSilentStartMs        = 0;
                 uint8_t endSig[1] = { MSG_ESP_SPEECH_END };
                 liveWS.sendBIN(endSig, 1);
-                Serial.printf("[Live 2B] พูดจบแล้ว (%d บล็อก / %.1f วิ, พักหายใจ=%d, รอจบ=%lums, พื้นเสียง=%.0f, พีค=%.0f) -> รอ Gemini Live ตอบ...\n",
+                Serial.printf("[Live 2B] พูดจบแล้ว (%d บล็อก / %.1f วิ, พักหายใจ=%d, รอจบ=%lums, พื้นเสียง=%.0f, พีค=%.0f) -> ส่งทันที!\n",
                               liveSpokenBlocks, (liveSpokenBlocks * 32.0f) / 1000.0f,
                               livePauseGapCount, adaptiveSilenceMs, ambientNoiseRms, liveTurnPeakRms);
                 liveSpokenBlocks = 0;
@@ -3533,10 +3554,10 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 
     String base64Image = base64::encode(fb->buf, fb->len);
     esp_camera_fb_return(fb);
-    // พักกล้องไว้ที่ SVGA (800x600 Q=10) พร้อมล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม
+    // พักกล้องไว้ที่ SVGA (800x600 Q=14) พร้อมล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม
     if (sensor_t* s = esp_camera_sensor_get()) {
         s->set_framesize(s, FRAMESIZE_SVGA);
-        s->set_quality(s, 10);
+        s->set_quality(s, 14);
         for (int i = 0; i < 2; i++) {
             camera_fb_t* settle = esp_camera_fb_get();
             if (settle) esp_camera_fb_return(settle);

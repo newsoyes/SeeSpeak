@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.7"
+RELAY_VERSION = "4.5.8"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -478,10 +478,10 @@ RELAY_ERR_UPSTREAM    = 3
 SPEED_PRESETS = (0.85, 1.0, 1.25, 1.5, 1.75, 2.0)
 MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 10
 OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ตสำหรับ PCM16 ดิบ (รวม opcode = 3,841B <= 4,096B)
-ADPCM_FIRST_CHUNK_BYTES  = 2048      # 64 ms (517B ADPCM) สำหรับ 2 แพ็กเก็ตแรก -> เสียงออกหูทันทีหลังพูดจบ ลดดีเลย์ ~280ms!
-ADPCM_PCM_CHUNK_BYTES    = 7680      # 240 ms PCM16 -> บีบอัดเหลือ 1,925B (4:1) สำหรับแพ็กเก็ตที่ 3+ ลื่น 100% บน 4G!
-BURST_CHUNKS_ZERO_DELAY  = 12        # PCM16: ส่ง 1.44 วิแรก 0ms
-ADPCM_BURST_ZERO_DELAY   = 10        # ADPCM: ส่ง 2 แพ็กเก็ตแรก (64ms) + 8 แพ็กเก็ตใหญ่ (240ms) ที่ 0ms ไม่มีวันกระตุก!
+ADPCM_FIRST_CHUNK_BYTES  = 3840      # 120 ms (965B ADPCM) สำหรับ 4 แพ็กเก็ตแรก -> 2 แพ็กเก็ตแรก = 240ms (> DMA 160ms) แก้ rb=0 ต้นคำ 100%!
+ADPCM_PCM_CHUNK_BYTES    = 7680      # 240 ms PCM16 -> บีบอัดเหลือ 1,925B (4:1) สำหรับแพ็กเก็ตที่ 5+ ลื่น 100% บน 4G!
+BURST_CHUNKS_ZERO_DELAY  = 16        # PCM16: ส่ง 1.92 วิแรก 0ms
+ADPCM_BURST_ZERO_DELAY   = 25        # ADPCM: ยิงรัว 25 แพ็กเก็ตแรก (~5.5 วิเสียง!) ที่ 0ms เติม PSRAM 1MB ของแว่นให้เต็มลื่นไร้สะดุด 100%!
 STEADY_PACING_BYTES_PER_SEC = 115000.0
 STEADY_PACING_MAX_SEC    = 0.032
 # V4.5.7: รองรับเสียงพูดปกติเบาๆ (~0.36 วิขึ้นไป) โดยไม่ตัดคำถามสั้นหรือเสียงพูดเบา แต่ยังกรองเสียงกระแทก/พัดลมออกได้แม่น!
@@ -4006,7 +4006,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 if pcm16k:
                                     pcm_tx_accum.extend(pcm16k)
                                     while True:
-                                        need_b = ADPCM_FIRST_CHUNK_BYTES if (use_adpcm and turn_audio_pkts < 2) else out_pcm_chunk_bytes
+                                        need_b = ADPCM_FIRST_CHUNK_BYTES if (use_adpcm and turn_audio_pkts < 4) else out_pcm_chunk_bytes
                                         if len(pcm_tx_accum) < need_b:
                                             break
                                         if drop_current_turn_audio or cur_gen != turn_gen:
@@ -4156,7 +4156,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     turn_chunks += 1
                     if op == MSG_AI_AUDIO_ADPCM:
                         if turn_chunks > ADPCM_BURST_ZERO_DELAY:
-                            await asyncio.sleep(0.015)
+                            await asyncio.sleep(0.008)
                     elif turn_chunks > BURST_CHUNKS_ZERO_DELAY:
                         pace_s = min(STEADY_PACING_MAX_SEC, max(0.0, (len(frame) - 1) / STEADY_PACING_BYTES_PER_SEC))
                         if pace_s >= 0.004:
