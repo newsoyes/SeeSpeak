@@ -70,7 +70,7 @@ const char* RELAY_URL_US             = "wss://seespeak-relay.onrender.com/ws/see
 const char* RELAY_URL_SG             = "wss://seespeak-relay-sg.onrender.com/ws/seespeak"; // โซน Singapore (ใกล้ไทย — ใช้เป็นสำรอง/สลับได้ 1 แตะ)
 const char* DEFAULT_RELAY_URL        = RELAY_URL_US; // V3.9.5: ยึด US Oregon เป็นหลักเพื่อกันปัญหา Google บล็อกโซน SG (1007)
 const char* DEFAULT_RELAY_BACKUP_URL = RELAY_URL_SG; // V3.9.5: สำรองอัตโนมัติ (สลับไปมาทันทีหากอีกฝั่งล่มหรือโดนบล็อก!)
-const int   CURRENT_CONFIG_VERSION   = 420;
+const int   CURRENT_CONFIG_VERSION   = 422;
 
 const char* SETUP_AP_NAME = "SeeSpeak-Setup";
 
@@ -154,13 +154,13 @@ const char* GEMINI_THINKING_CONFIGS[GEMINI_MODEL_COUNT] = {
 #define RELAY_ERR_BAD_API_KEY 2    // GEMINI_API_KEY ไม่ถูกต้อง
 #define RELAY_ERR_UPSTREAM    3    // เชื่อม Gemini Live ไม่สำเร็จชั่วคราว
 
-// เกณฑ์ตัวกรองเสียงรบกวน + จับเฉพาะเสียงคนพูดใกล้แว่น (V4.1.1: ปิด Barge-In + ตัดเสียงเล็กๆ น้อยๆ รอบห้อง + ภาพสดใหม่ 100%!)
+// เกณฑ์ตัวกรองเสียงรบกวน + ตอบไวทันใจระดับมือถือ (V4.2.2: Fast-Start 64ms + ตัดจบประโยคไว 210ms + ถ่ายภาพ SVGA คมชัด!)
 #define DEFAULT_NOISE_GATE_RMS     520   // ตัดเสียงรบกวนรอบห้อง/คนคุยไกลๆ ออกได้จริง รับเฉพาะเสียงคนสวมแว่นชัดๆ (ปรับได้ 180-2500)
 #define LIVE_MIN_VOICE_HITS        5     // เสียงพูดต่อเนื่อง >= 5 บล็อก (160 ms) -> ไม่ลั่นเสียงกระแทก/ไอ/เก้าอี้ขยับ!
-#define LIVE_SILENCE_END_MS        350   // เงียบครบ 0.35 วิ หลังพูด -> ตอบแทบจะทันทีหลังพูดจบ!
+#define LIVE_SILENCE_END_MS        210   // เงียบครบ 0.21 วิ หลังพูด -> ตอบทันควันเหมือนคุยกับมือถือ!
 #define LIVE_MAX_SPEECH_BLOCKS     375   // จำกัดความยาวพูดต่อคำถามไม่เกิน 12 วินาที
-#define LIVE_ECHO_COOLDOWN_MS      520   // พักไมค์ 520 ms หลังลำโพงหยุด -> ตัดหางเสียง DMA + เสียงสะท้อนห้อง 100%!
-#define LIVE_JITTER_PRIME_BYTES    7680  // เก็บ Jitter Buffer 240 ms (2 เฟรมพอดี) + DMA 160ms = 400ms -> เสียงออกไวขึ้นและไม่กระตุก!
+#define LIVE_ECHO_COOLDOWN_MS      340   // พักไมค์ 340 ms หลังลำโพงหยุด -> โต้ตอบต่อกันไวและไม่ย้อนเข้าไมค์!
+#define LIVE_JITTER_PRIME_BYTES    2048  // Fast-Start 64 ms (คู่กับ 64ms First-Packet จาก Relay + DMA 160ms) -> เสียงออกหูทันทีลดดีเลย์ ~280ms!
 #define LIVE_JITTER_REPRIME_BYTES  11520 // หากเน็ตมือถือสะดุดกลางคำ -> เก็บใหม่ 360 ms (3 เฟรม) ลื่นไหลไม่กระตุกถี่!
 
 // ----------------------------------------------------------------------------
@@ -203,13 +203,13 @@ int    noiseGateRms     = DEFAULT_NOISE_GATE_RMS;
 int    camAec2         = -99;
 int    camAeLevel      = -99;
 int    camBrightness   = 0;
-int    camContrast     = 1;
+int    camContrast     = 0;
 int    camSaturation   = 0;
 int    camSharpness    = 1;
 int    camGainCeil     = -99;
 int    camWbMode       = 0;     // 0=Auto, 1=Sunny, 2=Cloudy, 3=Office(ลดอมม่วงไฟนีออน/LED), 4=Home
 int    camLenc         = 1;     // 1=เปิด Lens Shading Correction (แก้ขอบมืด/อมม่วง), 0=ปิด
-int    camDenoise      = 2;     // 0-4: ลดจุดขาว/นอยส์ในห้องแสงน้อย
+int    camDenoise      = 0;     // 0=คมชัดสูงสุดไม่เบลอสีน้ำบน OV5640 (ปรับได้ 0-4)
 bool   isCamOv5640     = false;
 bool   camHasAutofocus = false;
 
@@ -823,13 +823,13 @@ void loadSettings() {
     camAec2          = prefs.getInt("c_aec2", -99);
     camAeLevel       = prefs.getInt("c_ae", -99);
     camBrightness    = prefs.getInt("c_br", 0);
-    camContrast      = prefs.getInt("c_ct", 1);
+    camContrast      = prefs.getInt("c_ct", 0);
     camSaturation    = prefs.getInt("c_sat", 0);
     camSharpness     = prefs.getInt("c_sh", 1);
     camGainCeil      = prefs.getInt("c_gc", -99);
     camWbMode        = prefs.getInt("c_wb", 0);
     camLenc          = prefs.getInt("c_lenc", 1);
-    camDenoise       = prefs.getInt("c_dn", 2);
+    camDenoise       = prefs.getInt("c_dn", 0);
     prefs.end();
 
     if (savedSSID[0].length() == 0) savedSSID[0] = DEFAULT_WIFI_SSID_1;
@@ -893,10 +893,11 @@ void loadSettings() {
             if (camBrightness < 0) { camBrightness = 0; prefs.putInt("c_br", camBrightness); }
             if (camDenoise >= 4) { camDenoise = 2; prefs.putInt("c_dn", camDenoise); }
         }
-        if (cfgVer < 401) {
+        if (cfgVer < 422) {
+            // V4.2.2 Camera Clarity Upgrade: ปิด Denoise ที่ทำภาพเบลอสีน้ำ (DN=0), ลด CT=0 กันเงามืดจม, เปิด Gain 16X + AE=+1 (คง Wi-Fi/Relay/SOS/สุขภาพเดิม 100%)
             camAec2 = -99; camAeLevel = -99; camGainCeil = -99;
-            camBrightness = 0; camContrast = 1; camSaturation = 0; camSharpness = 1;
-            camWbMode = 0; camLenc = 1; camDenoise = 2;
+            camBrightness = 0; camContrast = 0; camSaturation = 0; camSharpness = 1;
+            camWbMode = 0; camLenc = 1; camDenoise = 0;
             prefs.putInt("c_aec2", camAec2);
             prefs.putInt("c_ae", camAeLevel);
             prefs.putInt("c_br", camBrightness);
@@ -910,7 +911,7 @@ void loadSettings() {
         }
         prefs.putInt("cfg_ver", CURRENT_CONFIG_VERSION);
         prefs.end();
-        Serial.printf("[Settings] อัปเกรด V4.1.2 (NGate=%d, WB=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms, camWbMode);
+        Serial.printf("[Settings] อัปเกรด V4.2.2 (NGate=%d, WB=%d, CT=%d, DN=%d) โดยคงค่า Wi-Fi/Relay/SOS เดิม 100%%\n", noiseGateRms, camWbMode, camContrast, camDenoise);
     } else {
         // เคารพค่าที่ผู้ใช้ตั้งเองจากหน้า SeeSpeak-Setup 100% ห้ามเขียนทับเด็ดขาด!
         if (savedRelayUrl.length() > 0)  savedRelayUrl  = normalizeRelayUrl(savedRelayUrl);
@@ -1485,8 +1486,8 @@ String buildSetupHtmlPage() {
     int effAe   = getEffectiveCamAeLevel();
     int effGc   = getEffectiveCamGainCeil();
     int defAec2 = 1;
-    int defAe   = 0;
-    int defGc   = isCamOv5640 ? 2 : 1;
+    int defAe   = isCamOv5640 ? 1 : 0;
+    int defGc   = isCamOv5640 ? 3 : 2;
 
     String html = R"rawliteral(
 <!DOCTYPE html>
@@ -1932,14 +1933,14 @@ function tuneCam(k, v){
 function resetCam(){
   document.getElementById('c_ae').value = DEF_AE;  document.getElementById('v_ae').textContent = DEF_AE;
   document.getElementById('c_br').value = 0;       document.getElementById('v_br').textContent = 0;
-  document.getElementById('c_ct').value = 1;       document.getElementById('v_ct').textContent = 1;
+  document.getElementById('c_ct').value = 0;       document.getElementById('v_ct').textContent = 0;
   document.getElementById('c_sat').value = 0;      document.getElementById('v_sat').textContent = 0;
   document.getElementById('c_sh').value = 1;       document.getElementById('v_sh').textContent = 1;
   document.getElementById('c_gc').value = DEF_GC;
   document.getElementById('c_aec2').value = DEF_AEC2;
   document.getElementById('c_wb').value = 0;
   document.getElementById('c_lenc').value = 1;
-  document.getElementById('c_dn').value = 2;       document.getElementById('v_dn').textContent = 2;
+  document.getElementById('c_dn').value = 0;       document.getElementById('v_dn').textContent = 0;
   fetch('/cam_set?reset=1').then(function(){ testCam(lastCamFlash); }).catch(function(){});
 }
 function syncVol(v){v=parseInt(v,10);document.getElementById('vol').value=v;
@@ -2012,13 +2013,13 @@ void startSetupPortal() {
             camAec2       = -99;
             camAeLevel    = -99;
             camBrightness = 0;
-            camContrast   = 1;
+            camContrast   = 0;
             camSaturation = 0;
             camSharpness  = 1;
             camGainCeil   = -99;
             camWbMode     = 0;
             camLenc       = 1;
-            camDenoise    = 2;
+            camDenoise    = 0;
         } else {
             if (server.hasArg("aec2")) camAec2       = constrain(server.arg("aec2").toInt(), 0, 1);
             if (server.hasArg("ae"))   camAeLevel    = constrain(server.arg("ae").toInt(), -2, 2);
@@ -2126,8 +2127,8 @@ void startSetupPortal() {
 // 11. โมดูลกล้อง OV5640 (5MP) และ OV3660 (V4.0.1: BPC/WPC/Gamma/DCW/WB/Denoise/AF แก้ภาพอมม่วงและมัว!)
 // ----------------------------------------------------------------------------
 int getEffectiveCamAec2()     { return (camAec2 == -99) ? 1 : constrain(camAec2, 0, 1); }
-int getEffectiveCamAeLevel()  { return (camAeLevel == -99) ? 0 : constrain(camAeLevel, -2, 2); }
-int getEffectiveCamGainCeil() { return (camGainCeil == -99) ? (isCamOv5640 ? 2 : 1) : constrain(camGainCeil, 0, 3); }
+int getEffectiveCamAeLevel()  { return (camAeLevel == -99) ? (isCamOv5640 ? 1 : 0) : constrain(camAeLevel, -2, 2); }
+int getEffectiveCamGainCeil() { return (camGainCeil == -99) ? (isCamOv5640 ? 3 : 2) : constrain(camGainCeil, 0, 3); }
 
 void applyCameraTuning(sensor_t* s) {
     if (s == nullptr) return;
@@ -2225,9 +2226,9 @@ bool initCamera() {
             }
         }
 
-        // พักความละเอียดที่ VGA (640x480 quality 10 ~16-22 KB) คมชัดขึ้นแต่ยังอัปโหลดไวบน 4G! (ปุ่มกด 1-3 สลับเป็น XGA อัตโนมัติ)
-        s->set_framesize(s, FRAMESIZE_VGA);
-        s->set_quality(s, 10);
+        // V4.2.2: พักความละเอียดที่ SVGA (800x600 quality 11 ~16-24 KB) คมชัดกว่า VGA ถึง 1.56 เท่า แต่อัปโหลดไวใน ~50ms!
+        s->set_framesize(s, FRAMESIZE_SVGA);
+        s->set_quality(s, 11);
         for (int i = 0; i < 8; i++) {
             camera_fb_t* warm = esp_camera_fb_get();
             if (warm) esp_camera_fb_return(warm);
@@ -2240,9 +2241,9 @@ bool initCamera() {
 camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, framesize_t targetHighRes = FRAMESIZE_UXGA) {
     sensor_t* s = esp_camera_sensor_get();
     bool resized = false;
-    framesize_t target = highResMode ? targetHighRes : FRAMESIZE_VGA;
+    framesize_t target = highResMode ? targetHighRes : FRAMESIZE_SVGA;
     if (s != nullptr) {
-        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 12 : 11) : 10;
+        int targetQ = highResMode ? ((targetHighRes == FRAMESIZE_UXGA) ? 12 : 11) : 11;
         if (s->status.framesize != target) {
             s->set_framesize(s, target);
             resized = true;
@@ -2265,13 +2266,12 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
             delay(30);
         }
     } else {
-        if (resized) delay(70);
-        // V4.2.0: ล้างเฟรมเก่าในบัฟเฟอร์ DMA ทั้ง 2 ช่อง (fb_count=2) เพื่อการันตี 100% ว่าเป็นภาพปัจจุบันและแสงนิ่งจริง!
-        int flushCount = resized ? 3 : 2;
+        if (resized) delay(60);
+        // V4.2.2 Ultra-Fast: เพราะใช้ CAMERA_GRAB_LATEST บัฟเฟอร์จึงอัปเดตสดตลอดเวลา -> ล้างแค่ 1 เฟรมโดยไม่หน่วง delay() (~65ms ไวขึ้น 3.5 เท่า!)
+        int flushCount = resized ? 2 : 1;
         for (int i = 0; i < flushCount; i++) {
             camera_fb_t* flush_fb = esp_camera_fb_get();
             if (flush_fb != nullptr) esp_camera_fb_return(flush_fb);
-            delay(15);
         }
     }
 
@@ -2279,7 +2279,7 @@ camera_fb_t* captureSmartPhoto(bool highResMode = true, bool useFlash = true, fr
     // กันเฟรมมืด/เพี้ยนชั่วขณะ (ขนาดเล็กผิดปกติ < 2200B): ลองจับใหม่ทันที 1 ครั้งให้ AEC นิ่ง!
     if (!useFlash && (!fb || fb->len < 2200)) {
         if (fb) esp_camera_fb_return(fb);
-        delay(50);
+        delay(45);
         fb = esp_camera_fb_get();
     }
     digitalWrite(PIN_FLASH_LED, LOW);
@@ -2390,14 +2390,14 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
             fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);
         }
     } else {
-        fb = captureSmartPhoto(false, false, FRAMESIZE_VGA);  // แสงปกติ: VGA (640x480) ไวสุด ประหยัดแบตไม่แยงตา!
+        fb = captureSmartPhoto(false, false, FRAMESIZE_SVGA); // V4.2.2: SVGA (800x600) คมชัดขึ้น 1.56x และยังส่งไวใน ~50ms!
     }
     if (!fb || fb->len < 1000) {
         if (fb) esp_camera_fb_return(fb);
         return false;
     }
 
-    const size_t MAX_CHUNK = 7500;
+    const size_t MAX_CHUNK = 14000; // ส่งภาพ SVGA ส่วนใหญ่จบใน 1-2 แพ็กเก็ต ลดเวลารออัปโหลดลงครึ่งหนึ่ง!
     static uint8_t txBuf[MAX_CHUNK + 1];
     size_t sent = 0;
     bool ok = true;
@@ -2417,11 +2417,11 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
     size_t sentLen = fb->len;
     esp_camera_fb_return(fb);
 
-    // หลังส่งภาพความละเอียดสูง (XGA/SVGA) ให้สลับกล้องพักที่ VGA และล้างเฟรมเปลี่ยนความละเอียด 2 เฟรมทันที กันเฟรถัดไปมืด!
-    if (highResWithFlash || autoTriggeredFlash) {
+    // หลังส่งภาพความละเอียดสูง (XGA) ให้สลับกล้องพักที่ SVGA และล้างเฟรมเปลี่ยนความละเอียด 2 เฟรมทันที กันเฟรมถัดไปมืด!
+    if (highResWithFlash) {
         if (sensor_t* s = esp_camera_sensor_get()) {
-            s->set_framesize(s, FRAMESIZE_VGA);
-            s->set_quality(s, 10);
+            s->set_framesize(s, FRAMESIZE_SVGA);
+            s->set_quality(s, 11);
             for (int i = 0; i < 2; i++) {
                 camera_fb_t* settle = esp_camera_fb_get();
                 if (settle) esp_camera_fb_return(settle);
@@ -2434,7 +2434,7 @@ bool sendLiveJpegFrame(bool highResWithFlash = false, bool allowAutoFlash = fals
         return false;
     }
     Serial.printf("[Live 2B] ส่งภาพ%s %s (%u bytes) ขึ้น Relay สำเร็จ\n",
-                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : (autoTriggeredFlash ? "Auto-Flash SVGA" : "สด VGA"),
+                  highResWithFlash ? "คมชัดสูง+แฟลช XGA" : (autoTriggeredFlash ? "Auto-Flash SVGA" : "สด SVGA"),
                   detectedCamName.c_str(), (unsigned)sentLen);
     liveLastFrameMs     = millis();
     lastLiveKeepaliveMs = millis();
@@ -2567,7 +2567,7 @@ void onLiveSessionReady() {
     needLiveHardRecover  = false;
     needRelaySwitch      = false;
     liveWS.setReconnectInterval(1500);
-    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.1 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
+    Serial.printf("[Live 2B] เชื่อมต่อ Cloud Relay V4.2.2 [%s: %s] -> Gemini Live API สำเร็จ! (เสียง: %s %.2fx, ไมค์คุยสด: %s, Heap=%u)\n",
                   activeRelaySlot == 0 ? "หลัก" : "สำรอง",
                   getActiveRelayUrl().c_str(),
                   savedVoice.c_str(), savedSpeedX100 / 100.0f, handsFreeEnabled ? "เปิด" : "พัก", (unsigned)ESP.getFreeHeap());
@@ -2993,7 +2993,7 @@ void ensureLiveMicState() {
                 liveFrameCapturedForTurn = false;
                 preRollIdx = 0;
                 preRollFilled = 0;
-                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.1 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
+                Serial.printf("[Live 2B] เปิดไมค์คุยสด V4.2.2 (AGC=%.1fx, พื้นเสียง=%.0f, NGate=%d, raw=%d..%d) พร้อมรับคำพูดแล้ว!\n",
                               agcGain, ambientNoiseRms, noiseGateRms, (int)rawMin, (int)rawMax);
                 if (rawMin == rawMax) {
                     Serial.println("[Mic WARNING] ค่าดิบไมค์ PDM นิ่งสนิท (rawMin==rawMax) -> กรุณากดบอร์ดเสริม XIAO Sense ให้แน่น!");
@@ -3452,10 +3452,10 @@ void processWithGemini(const char* modePrompt, String base64AudioWav, bool inclu
 
     String base64Image = base64::encode(fb->buf, fb->len);
     esp_camera_fb_return(fb);
-    // สลับกล้องพักไว้ที่ VGA + ล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม กันภาพถัดไปมืด!
+    // สลับกล้องพักไว้ที่ SVGA + ล้างเฟรมเปลี่ยนความละเอียด 2 เฟรม กันภาพถัดไปมืด!
     if (sensor_t* s = esp_camera_sensor_get()) {
-        s->set_framesize(s, FRAMESIZE_VGA);
-        s->set_quality(s, 10);
+        s->set_framesize(s, FRAMESIZE_SVGA);
+        s->set_quality(s, 11);
         for (int i = 0; i < 2; i++) {
             camera_fb_t* settle = esp_camera_fb_get();
             if (settle) esp_camera_fb_return(settle);

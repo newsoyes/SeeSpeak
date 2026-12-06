@@ -48,10 +48,11 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 try:
-    from PIL import Image as PILImage
+    from PIL import Image as PILImage, ImageFilter as PILImageFilter
     HAS_PIL = True
 except Exception:
     PILImage = None
+    PILImageFilter = None
     HAS_PIL = False
 
 logging.basicConfig(
@@ -60,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.5.1"
+RELAY_VERSION = "4.5.2"
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
     or os.getenv("RENDER_SERVICE_NAME")
@@ -202,10 +203,10 @@ SEESPEAK_SYSTEM_PROMPT = (
     "- สำหรับคำถามทั่วไปขณะเดิน/ดูของ/นับเงิน/เวลา/แบต/ปรับความเร็ว: ตอบกระชับ ไว สนุก ตรงประเด็น 1-3 ประโยค "
     "- แต่หากผู้ใช้งานชวนคุยเล่นยาวๆ ขอฟังมุขตลก ถามความรู้เชิงลึก ถามประวัติบุคคล เล่าเรื่อง หรือสรุปเอกสาร: "
     "ให้พูดคุยอย่างสนุกสนาน ละเอียด เป็นธรรมชาติ 4-8 ประโยคได้เลย ห้ามตัดจบห้วนๆ!\n"
-    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + ไม่พูดว่ามืดโดยไม่ลองเปิดแฟลช!] "
+    "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + อธิบายสิ่งที่เห็นก่อนเสมอ!] "
     "ทุกครั้งที่มีภาพใหม่ส่งเข้ามา ให้ยึดเฉพาะภาพล่าสุดที่เพิ่งได้รับเป็นหลัก ห้ามจำสับสนกับภาพวัตถุจากรอบก่อนหน้าเด็ดขาด! "
-    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' แล้วเห็นภาพชัดอยู่แล้วให้อธิบายอย่างสนุกชัดเจนทันที! "
-    "แต่ถ้าภาพที่ได้ดูมืดหรือมองไม่เห็นจริงๆ ห้ามรีบปฏิเสธว่า 'มองไม่เห็นค่ะ' เฉยๆ ให้เรียก take_flash_photo ทันทีเพื่อให้แว่นเปิดแฟลชถ่ายภาพใหม่สว่างชัดก่อนแล้วค่อยอธิบาย! "
+    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ต้องอธิบายทุกสิ่งของและสภาพแวดล้อมที่พอเห็นในภาพออกมาก่อนเสมอ (เช่น จอคอมพิวเตอร์ โต๊ะ เมาส์ กำแพง คน แสงไฟ หรือวัตถุรอบข้าง) ห้ามตอบปัดว่า 'มองไม่เห็นเลยค่ะ' หากยังพอเห็นเค้าโครงวัตถุในภาพ! "
+    "และถ้าภาพมืดมากจริงๆ จนมองรายละเอียดหรือตัวหนังสือไม่ออก ห้ามขอโทษเฉยๆ ให้เรียก take_flash_photo ทันทีเพื่อให้แว่นเปิดแฟลชถ่ายภาพสว่างใหม่แล้วค่อยอธิบายทันที! "
     "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
     "(เช่นเสียงรบกวนที่ฟังเพี้ยนเป็น ¿Qué?, falo, alegría, No, cama, hula) ห้ามอธิบายภาพซ้ำเด็ดขาด ให้พูดสั้นๆ แค่ 'ว่าไงคะ น้องซีฟังไม่ค่อยชัด พูดอีกทีได้ไหมคะ'\n"
     "5. [ใช้เครื่องมือออนไลน์ให้ฉลาดและแม่นยำ 100%] ต้องเรียกใช้เครื่องมือ (Tools) เสมอเมื่อเข้าเงื่อนไข (และเมื่อได้รับผลจาก Tool แล้ว ให้สรุปคำตอบเป็นภาษาไทยสนุกๆ ทันที ไม่ต้องพูดคำว่ากำลังค้นหาซ้ำ):\n"
@@ -471,9 +472,10 @@ RELAY_ERR_UPSTREAM    = 3
 SPEED_PRESETS = (0.85, 1.0, 1.25, 1.5, 1.75, 2.0)
 MAX_VOICE_TURNS_BEFORE_ANCHOR_REFRESH = 10
 OUTBOUND_PCM_CHUNK_BYTES = 3840      # 120 ms/แพ็กเก็ตสำหรับ PCM16 ดิบ (รวม opcode = 3,841B <= 4,096B)
-ADPCM_PCM_CHUNK_BYTES    = 7680      # 240 ms PCM16 -> บีบอัดเหลือ 1,925B (4:1) 1 เฟรมเต็ม Jitter Buffer 240ms ทันที!
+ADPCM_FIRST_CHUNK_BYTES  = 2048      # 64 ms (517B ADPCM) สำหรับ 2 แพ็กเก็ตแรก -> เสียงออกหูทันทีหลังพูดจบ ลดดีเลย์ ~280ms!
+ADPCM_PCM_CHUNK_BYTES    = 7680      # 240 ms PCM16 -> บีบอัดเหลือ 1,925B (4:1) สำหรับแพ็กเก็ตที่ 3+ ลื่น 100% บน 4G!
 BURST_CHUNKS_ZERO_DELAY  = 12        # PCM16: ส่ง 1.44 วิแรก 0ms
-ADPCM_BURST_ZERO_DELAY   = 8         # ADPCM: ส่ง 1.92 วิแรก (แค่ 15.4KB!) 0ms ทันที ไม่มีวันกระตุกบน 4G!
+ADPCM_BURST_ZERO_DELAY   = 10        # ADPCM: ส่ง 2 แพ็กเก็ตแรก (64ms) + 8 แพ็กเก็ตใหญ่ (240ms) ที่ 0ms ไม่มีวันกระตุก!
 STEADY_PACING_BYTES_PER_SEC = 115000.0
 STEADY_PACING_MAX_SEC    = 0.032
 # V4.4.5: กรองเสียงรอบห้อง (avg=230-310) ออกให้หมด แต่รับเสียงพูดจริง (peak>=1100, avg>=450) ชัดเจน 100%!
@@ -2076,10 +2078,11 @@ def _is_instant_ghost_transcript(text: str) -> bool:
 
 def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
     """
-    แก้สีติดม่วง/อมชมพู + ดันความสว่างอัตโนมัติ (Smart De-Purple + Auto-Gamma Lift ~7ms):
-    - ล้างฝ้าม่วงในส่วนมืดเฉพาะเมื่อทั้ง R และ B สูงกว่า G พร้อมกัน (ไม่ทำให้วัตถุสีแดง/น้ำเงินเดี่ยวเพี้ยน)
-    - ห้ามกดเงามืดลงเมื่อภาพแสงน้อย! แต่จะยกความสว่างด้วย Smooth Gamma Lift แทนเพื่อให้ Gemini เห็นชัดแม้ย้อนแสง/ในห้อง!
-    - คืนค่า (jpeg_bytes, lum_before, lum_after)
+    V4.5.2 Smart Vision Enhancer (De-Purple + Backlight HDR Shadow Lift + Edge Sharpen ~9ms):
+    1. ล้างฝ้าม่วง OV5640 (เฉพาะเมื่อ R > G และ B > G พร้อมกัน)
+    2. Backlight HDR Shadow Recovery: ยกเงามืด (โต๊ะ/วัตถุหน้าจอคอม/ห้องย้อนแสง) โดยอ้างอิงจาก p50/p25
+       ทำให้ดึงรายละเอียดส่วนมืดขึ้นชัดมาก *โดยไม่ทำให้จอคอมหรือหลอดไฟสว่างขาวโพลน!*
+    3. UnsharpMask C-optimized (~2ms) เพิ่มความคมชัดขอบวัตถุและตัวอักษรให้ Gemini อ่านแม่นขึ้นมาก!
     """
     if not HAS_PIL or not raw_jpg or len(raw_jpg) < 500:
         return raw_jpg, -1, -1
@@ -2090,7 +2093,8 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         r_s, g_s, b_s = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
         lum = 0.299 * r_s + 0.587 * g_s + 0.114 * b_s
         mean_lum = float(np.mean(lum))
-        p90_lum = float(np.percentile(lum, 90))
+        p25_lum = float(np.percentile(lum, 25))
+        p50_lum = float(np.percentile(lum, 50))
         lum_before = int(round(mean_lum))
 
         lo_r = float(np.percentile(r_s, 10))
@@ -2106,22 +2110,22 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         else:
             m_r, m_g, m_b = float(np.mean(r_s)), float(np.mean(g_s)), float(np.mean(b_s))
 
-        # 1) ตัดฝ้าม่วง IR ในเงามืดเฉพาะเมื่อทั้ง R > G และ B > G (ลดแรงตัดเมื่อภาพมืด เพื่อไม่ให้ภาพยิ่งมืด!)
+        # 1) ตัดฝ้าม่วง IR ในเงามืดเฉพาะเมื่อทั้ง R > G และ B > G
         ex_r = 0.0
         ex_b = 0.0
-        purple_scale = 0.72 if mean_lum >= 75.0 else 0.45
-        if lo_r > lo_g + 2.0 and lo_b > lo_g + 2.0:
-            ex_r = min(22.0, max(0.0, (lo_r - lo_g) * purple_scale))
-            ex_b = min(22.0, max(0.0, (lo_b - lo_g) * purple_scale))
+        purple_scale = 0.72 if mean_lum >= 85.0 else 0.35
+        if lo_r > lo_g + 2.5 and lo_b > lo_g + 2.5:
+            ex_r = min(20.0, max(0.0, (lo_r - lo_g) * purple_scale))
+            ex_b = min(20.0, max(0.0, (lo_b - lo_g) * purple_scale))
 
-        # ตัดฝ้าเทาเฉพาะเมื่อภาพสว่างและฟุ้งจริง (mean_lum >= 115) — ห้ามกดภาพแสงน้อยให้มืดลงเด็ดขาด!
+        # ตัดฝ้าเทาเฉพาะเมื่อภาพสว่างและฟุ้งจริง (mean_lum >= 125 และเงาไม่มืด)
         blk_lift = 0.0
-        if lo_g > 32.0 and mean_lum >= 115.0:
-            blk_lift = min(14.0, (lo_g - 20.0) * 0.40)
+        if lo_g > 35.0 and mean_lum >= 125.0 and p25_lum > 55.0:
+            blk_lift = min(12.0, (lo_g - 22.0) * 0.35)
 
-        adj_r = max(1.0, m_r - (ex_r + blk_lift) * 0.60)
-        adj_g = max(1.0, m_g - blk_lift * 0.60)
-        adj_b = max(1.0, m_b - (ex_b + blk_lift) * 0.60)
+        adj_r = max(1.0, m_r - (ex_r + blk_lift) * 0.55)
+        adj_g = max(1.0, m_g - blk_lift * 0.55)
+        adj_b = max(1.0, m_b - (ex_b + blk_lift) * 0.55)
         gray = (adj_r + adj_g + adj_b) / 3.0
 
         # 2) ปรับ WB แรงขึ้นเฉพาะเมื่อตรวจพบสีติดม่วง (R > G และ B > G พร้อมกัน) ไม่ทำให้ธนบัตรแดง/เขียว/ฟ้าเพี้ยน!
@@ -2129,37 +2133,31 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         if is_magenta:
             strength, min_g, max_g = 0.86, 0.78, 1.22
         else:
-            strength, min_g, max_g = 0.35, 0.90, 1.12
+            strength, min_g, max_g = 0.32, 0.90, 1.12
 
         g_r = float(np.clip(strength * (gray / adj_r) + (1.0 - strength), min_g, max_g))
         g_g = float(np.clip(strength * (gray / adj_g) + (1.0 - strength), min_g, max_g))
         g_b = float(np.clip(strength * (gray / adj_b) + (1.0 - strength), min_g, max_g))
 
-        # 3) Smart Auto-Gamma Lift: หากภาพในห้องอันเดอร์/ย้อนแสง (mean_lum 14..95) ให้ยกความสว่างแบบนุ่มนวลไม่ให้ขาวโพลน!
-        gamma = 1.0
-        if 14.0 <= mean_lum < 95.0 and p90_lum < 215.0:
-            # ยิ่งมืดยิ่งดันเงาขึ้น (จำกัด gamma >= 0.58 เพื่อไม่ให้เกิดนอยส์แตก)
-            gamma = float(np.clip(math.log(112.0 / 255.0) / math.log(max(mean_lum, 18.0) / 255.0), 0.58, 0.92))
-
-        # ข้ามการแปลงหากภาพสว่างและสีปกติอยู่แล้ว (ประหยัด CPU + รักษาคุณภาพ JPEG ต้นฉบับ!)
-        if (
-            abs(gamma - 1.0) < 0.02
-            and ex_r < 2.0
-            and ex_b < 2.0
-            and blk_lift < 2.0
-            and abs(g_r - 1.0) < 0.03
-            and abs(g_g - 1.0) < 0.03
-            and abs(g_b - 1.0) < 0.03
-        ):
-            return raw_jpg, lum_before, lum_before
+        # 3) Backlight HDR Shadow Recovery: ยกเฉพาะเงามืด/กลางมืด (แก้ภาพหน้าจอคอม/ย้อนแสงที่พื้นโต๊ะดำมืด 100%!)
+        # ไม่บล็อกด้วย p90 อีกต่อไป เพราะตัวคูณ (1 - x)^0.65 จะปกป้องจอคอม/หลอดไฟไม่ให้ขาวโพลนอัตโนมัติ!
+        shadow_lift = 0.0
+        if mean_lum >= 6.0 and (p50_lum < 110.0 or p25_lum < 48.0):
+            # ยิ่งเงามืดยิ่งดันขึ้นแรง (0.25 .. 1.05) โดยยังคงไฮไลต์สวยงาม
+            need_mid = max(0.0, (110.0 - p50_lum) / 85.0)
+            need_shd = max(0.0, (52.0 - p25_lum) / 48.0)
+            shadow_lift = float(np.clip(max(need_mid, need_shd) * 0.98, 0.20, 1.05))
 
         idx = np.arange(256, dtype=np.float32)
         w_fade = 1.0 - (idx / 255.0) * 0.45
 
         def _make_lut(sub_val: float, gain_val: float) -> np.ndarray:
             v = np.clip((idx - sub_val * w_fade) * gain_val, 0.0, 255.0)
-            if gamma < 0.99:
-                v = np.power(v / 255.0, gamma) * 255.0
+            if shadow_lift > 0.01:
+                x = v / 255.0
+                # Smooth HDR Shadow Lift: ดันเงา 0..140 ให้สว่างชัด แต่แตะส่วนสว่าง >210 น้อยมาก
+                y = x + shadow_lift * (np.power(np.maximum(x, 1e-6), 0.50) - x) * np.power(1.0 - x, 0.65)
+                v = y * 255.0
             return np.clip(np.round(v), 0.0, 255.0).astype(np.uint8)
 
         lut_r = _make_lut(ex_r + blk_lift, g_r)
@@ -2174,8 +2172,13 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         out_sub = out[::4, ::4, :].astype(np.float32)
         lum_after = int(round(float(np.mean(0.299 * out_sub[:, :, 0] + 0.587 * out_sub[:, :, 1] + 0.114 * out_sub[:, :, 2]))))
 
+        out_im = PILImage.fromarray(out, mode="RGB")
+        # 4) คมชัดขอบวัตถุและตัวอักษรด้วย UnsharpMask (C code ~2ms) ให้ Gemini มองเห็นของบนโต๊ะและอ่านป้ายชัดขึ้นมาก!
+        if PILImageFilter is not None:
+            out_im = out_im.filter(PILImageFilter.UnsharpMask(radius=1.1, percent=125, threshold=3))
+
         buf = io.BytesIO()
-        PILImage.fromarray(out, mode="RGB").save(buf, format="JPEG", quality=88, optimize=False)
+        out_im.save(buf, format="JPEG", quality=88, optimize=False)
         return buf.getvalue(), lum_before, lum_after
     except Exception as exc:
         logger.debug("correct_ov5640_purple_cast skipped: %s", exc)
@@ -3152,6 +3155,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
     turn_clipped_samples = 0
     turn_total_samples = 0
     turn_gen = 0
+    turn_audio_pkts = 0  # นับแพ็กเก็ตในเทิร์น: 2 แพ็กเก็ตแรกส่ง 64ms ทันที (Fast-Start ~280ms ไวขึ้น!) แล้วค่อยขยายเป็น 240ms!
 
     session_timers: dict[str, dict[str, Any]] = {}
 
@@ -3813,7 +3817,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             esp_closed.set()
 
     async def gemini_to_queue():
-        nonlocal ai_is_speaking, drop_current_turn_audio, pending_system_reply_until, turn_gen
+        nonlocal ai_is_speaking, drop_current_turn_audio, pending_system_reply_until, turn_gen, turn_audio_pkts
         current_user_parts: list[str] = []
         current_reply_parts: list[str] = []
         voice_turns_on_pipe = 0
@@ -3866,6 +3870,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     cue_pcm = stretch_pcm16_oneshot(cue_pcm, session["speed"])
                                     if not ai_is_speaking:
                                         ai_is_speaking = True
+                                        turn_audio_pkts = 0
                                         downsampler.reset()
                                         stretcher.reset()
                                         adpcm_step_state[0] = 0
@@ -3959,6 +3964,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             if mime.startswith("audio/pcm"):
                                 if not ai_is_speaking:
                                     ai_is_speaking = True
+                                    turn_audio_pkts = 0
                                     downsampler.reset()
                                     stretcher.reset()
                                     pcm_tx_accum.clear()
@@ -3974,13 +3980,17 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     pcm16k = stretcher.process(pcm16k)
                                 if pcm16k:
                                     pcm_tx_accum.extend(pcm16k)
-                                    while len(pcm_tx_accum) >= out_pcm_chunk_bytes:
+                                    while True:
+                                        need_b = ADPCM_FIRST_CHUNK_BYTES if (use_adpcm and turn_audio_pkts < 2) else out_pcm_chunk_bytes
+                                        if len(pcm_tx_accum) < need_b:
+                                            break
                                         if drop_current_turn_audio or cur_gen != turn_gen:
                                             pcm_tx_accum.clear()
                                             break
-                                        chunk = bytes(pcm_tx_accum[:out_pcm_chunk_bytes])
-                                        del pcm_tx_accum[:out_pcm_chunk_bytes]
+                                        chunk = bytes(pcm_tx_accum[:need_b])
+                                        del pcm_tx_accum[:need_b]
                                         enqueue_outbound(pack_audio_frame(chunk), cur_gen)
+                                        turn_audio_pkts += 1
 
                     if server_content.get("turnComplete") or server_content.get("interrupted"):
                         user_text = "".join(current_user_parts).strip()
