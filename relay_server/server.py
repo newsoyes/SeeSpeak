@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.7.0"
+RELAY_VERSION = "4.7.1"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -70,7 +70,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.7 Health Care Pro Relay (Two-Way Caregiver Messaging + Speed Control + Smart Vision)", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.7.1 Competition Pro Relay (Smart Fast + Two-Way Messaging + Health Guard)", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -149,6 +149,17 @@ THAI_CITY_COORDS = {
     "สุราษฎร์ธานี": ("สุราษฎร์ธานี", 9.1382, 99.3217),
     "นครศรีธรรมราช": ("นครศรีธรรมราช", 8.4304, 99.9631),
     "หัวหิน": ("หัวหิน ประจวบคีรีขันธ์", 12.5684, 99.9577),
+    "ลพบุรี": ("ลพบุรี", 14.7995, 100.6534),
+    "สระบุรี": ("สระบุรี", 14.5289, 100.9101),
+    "สิงห์บุรี": ("สิงห์บุรี", 14.8936, 100.3967),
+    "อ่างทอง": ("อ่างทอง", 14.5896, 100.4551),
+    "สุพรรณบุรี": ("สุพรรณบุรี", 14.4745, 100.1177),
+    "ชัยนาท": ("ชัยนาท", 15.1852, 100.1251),
+    "ราชบุรี": ("ราชบุรี", 13.5283, 99.8134),
+    "เพชรบุรี": ("เพชรบุรี", 13.1119, 99.9398),
+    "ประจวบคีรีขันธ์": ("ประจวบคีรีขันธ์", 11.8124, 99.7973),
+    "สมุทรสาคร": ("สมุทรสาคร", 13.5475, 100.2744),
+    "สมุทรสงคราม": ("สมุทรสงคราม", 13.4098, 100.0023),
     "กาญจนบุรี": ("กาญจนบุรี", 14.0228, 99.5328),
     "นครปฐม": ("นครปฐม", 13.8199, 100.0622),
 }
@@ -207,17 +218,14 @@ SEESPEAK_SYSTEM_PROMPT = (
     "(เช่น วอร์เรน บัฟเฟตต์, อีลอน มัสก์, ไอโฟน) ให้แปลและสรุปตอบเป็นภาษาไทยธรรมชาติทั้งหมด "
     "ใช้น้ำเสียงผู้หญิงสดใส น่ารัก อารมณ์ดี สม่ำเสมอ ลงท้ายด้วย ค่ะ / คะ / นะคะ / ค่า "
     "(ข้อยกเว้นเดียวที่พูดคำภาษาต่างประเทศสั้นๆ ได้คือเมื่อผู้ใช้งานขอให้ช่วยแปลเป็นภาษาอื่น แล้วต้องกลับมาพูดภาษาไทยต่อทันที!)\n"
-    "3. [อธิบายละเอียด ความรู้แน่น เข้าใจง่าย และมีประโยชน์สุดๆ!] "
-    "- เมื่อผู้ใช้ให้ดูวัตถุ สิ่งของ อุปกรณ์อิเล็กทรอนิกส์ ยา อาหาร หรือเอกสารตรงหน้า: "
-    "ห้ามตอบสั้นๆ แค่ชื่อสิ่งของอย่างเดียว! ให้บอกครบทั้ง (1) สิ่งที่เห็นคืออะไร พร้อมรายละเอียดชัดเจน เช่น สี รูปทรง ตำแหน่ง ข้อความ/ตัวเลขหรือสเปกบนฉลาก "
-    "(2) หน้าที่ ประโยชน์ วิธีใช้งาน หรือเกร็ดความรู้ที่น่าสนใจเกี่ยวกับสิ่งนั้น และ (3) ข้อควรระวังหรือคำแนะนำที่เป็นประโยชน์ (ประมาณ 3-5 ประโยคที่ฟังสนุก อัดแน่นด้วยสาระ!) "
-    "- เมื่อผู้ใช้ถามความรู้ทั่วไป วิทยาศาสตร์ เทคโนโลยี อิเล็กทรอนิกส์ สุขภาพ ยา ข่าว ประวัติศาสตร์ หรือชวนคุยเชิงลึก: "
-    "ให้จัดเต็มความรู้แบบแน่นๆ ชัดเจน อธิบายเหตุผล กลไกการทำงาน ยกตัวอย่างจริง และให้คำแนะนำที่ใช้ได้จริง 5-8 ประโยคอย่างสนุกสนานเป็นธรรมชาติ ห้ามตัดจบห้วนๆ! "
-    "- เฉพาะคำสั่งด่วนเร่งรีบ (เช่น เช็กเวลา เช็กแบต ปรับความเร็วเสียง จับเวลา คิดเลข นับเงิน หรือเตือนอันตราย/สิ่งกีดขวางตรงหน้า): "
-    "ให้บอกคำตอบสำคัญขึ้นประโยคแรกให้ชัดทันที (1-3 ประโยค) แล้วเสริมเกร็ดสั้นๆ ที่เป็นประโยชน์ได้!\n"
+    "3. [โหมดสมดุลพร้อมแข่ง (Smart Fast) — ตอบไวทันใจในประโยคแรก กระชับแต่สาระครบ และจัดเต็มเมื่อถามความรู้!] "
+    "- เมื่อผู้ใช้ให้ดูวัตถุ สิ่งของ อาหาร เอกสาร หรือใช้คำสั่งประจำวัน (เช็กเวลา เช็กแบต ปรับความเร็ว จับเวลา คิดเลข นับเงิน อากาศ ส่งข้อความ หรือเตือนสิ่งกีดขวาง): "
+    "ให้ขึ้นคำตอบสำคัญที่สุดในประโยคแรกทันทีแบบไวและชัดเจน! จากนั้นเสริมรายละเอียดเด่น (เช่น สี รูปทรง ตำแหน่ง ข้อความ/ตัวเลขสำคัญ หรือประโยชน์สั้นๆ 1 ข้อ) ให้จบกระชับน่ารักภายใน 2-3 ประโยค เพื่อความรวดเร็วทันใจไม่ยืดเยื้อ! "
+    "- เฉพาะเมื่อผู้ใช้ถามความรู้ทั่วไป วิทยาศาสตร์ เทคโนโลยี อิเล็กทรอนิกส์ ประวัติศาสตร์ สุขภาพ หรือขอให้ 'อธิบายละเอียด / สอน / เล่าเรื่อง / ขอข้อมูลเพิ่ม': "
+    "ให้จัดเต็มความรู้แบบแน่นๆ ชัดเจน มีเหตุผล ยกตัวอย่างจริง และคำแนะนำที่ใช้ได้จริง 5-7 ประโยคอย่างสนุกสนานเป็นธรรมชาติ!\n"
     "4. [ห้ามหลอนตอบเสียงรบกวน + ยึดภาพล่าสุดเสมอ + ฟังให้จบประโยค!] "
     "ทุกครั้งที่มีภาพใหม่ส่งเข้ามา ให้ยึดเฉพาะภาพล่าสุดที่เพิ่งได้รับเป็นหลัก ห้ามจำสับสนกับภาพวัตถุจากรอบก่อนหน้าเด็ดขาด! "
-    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ให้รีบอธิบายสิ่งของ รายละเอียด ลักษณะ และเกร็ดความรู้ที่เห็นในภาพทันที 3-5 ประโยค (แม้แสงจะสลัวเล็กน้อย หากยังพอมองเห็นหน้าจอ คอมพิวเตอร์ โต๊ะ สิ่งของในมือ หรือวัตถุได้ ให้อธิบายทันทีโดยไม่ต้องเสียเวลาเปิดแฟลช!) "
+    "หากผู้ใช้ถามว่า 'ข้างหน้ามีอะไร / ดูข้างหน้าให้หน่อย / นี่คืออะไร' ให้รีบบอกชื่อสิ่งของ รายละเอียดสำคัญ และตำแหน่งในภาพทันทีภายใน 2-3 ประโยค (แม้แสงจะสลัวเล็กน้อย หากยังพอมองเห็นหน้าจอ คอมพิวเตอร์ โต๊ะ สิ่งของในมือ หรือวัตถุได้ ให้อธิบายทันทีโดยไม่ต้องเสียเวลาเปิดแฟลช!) "
     "ให้เรียก take_flash_photo เฉพาะเมื่อผู้ใช้สั่งให้เปิดแฟลช หรือภาพมืดสนิทจนมองอะไรไม่ออกจริงๆ หรือต้องอ่านตัวหนังสือเล็กมากๆ ที่มองไม่ชัดเท่านั้น! "
     "และหากคำพูดของผู้ใช้ฟังดูเหมือนยังพูดค้างไม่จบประโยค (เช่น พูดว่า 'น้องซีครับ ช่วยดูให้หน่อยว่า...' แล้วเงียบไปก่อน) ให้ตอบสั้นๆ อย่างน่ารักว่า 'ว่าต่อได้เลยค่ะ น้องซีตั้งใจฟังอยู่เลย' แทนที่จะเดาคำถามเอง! "
     "และหากเสียงที่ส่งเข้ามาเป็นเพียงเสียงกดปุ่ม เสียงกระแทก เสียงลม หรือคำสั้นแปลกๆ ที่ไม่ใช่ประโยคภาษาไทยจริง "
@@ -1147,18 +1155,21 @@ async def tool_check_medication_safety(drug_name: str, include_web_info: bool = 
     if not clean_drug:
         return {"ok": False, "danger_level": "SAFE", "summary_thai": "ไม่ได้ระบุชื่อยาหรืออาหารที่ต้องการตรวจสอบ"}
 
+    # V4.7.1 Instant-Safety Check: ตรวจแพ้ยา/โรคประจำตัวในเครื่องก่อนทันที (0.1ms)!
+    # หากตรงกับ CRITICAL_ALLERGY อยู่แล้ว ไม่ต้องเสียเวลารอค้นเว็บ 3-6 วิ -> เตือนอันตรายและสั่น 3 จังหวะทันทีใน ~1 วิ!
+    pre_check = _match_drug_allergies_and_conditions(clean_drug, "")
     web_summary = ""
-    if include_web_info:
+    if include_web_info and pre_check["danger_level"] != "CRITICAL_ALLERGY":
         try:
             web_res = await asyncio.wait_for(
                 tool_search_web_and_news(f"{clean_drug} ยา สรรพคุณ ตัวยา ผลข้างเคียง ข้อควรระวัง", "general"),
-                timeout=6.0,
+                timeout=3.2,
             )
             web_summary = str(web_res.get("summary_thai", ""))[:900]
         except Exception as exc:
             logger.debug("Med web lookup err: %s", exc)
 
-    check = _match_drug_allergies_and_conditions(clean_drug, web_summary)
+    check = pre_check if (not web_summary) else _match_drug_allergies_and_conditions(clean_drug, web_summary)
     danger_level = check["danger_level"]
     matched_allergies = check["matched_allergies"]
     matched_cautions = check["matched_cautions"]
@@ -1335,7 +1346,7 @@ def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
             headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=5.5) as resp:
+        with urllib.request.urlopen(req, timeout=3.8) as resp:
             return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
     cq = _clean_place_query(query)
@@ -1909,7 +1920,7 @@ def _send_ntfy_sos_sync(
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.0) as r:
         body = r.read().decode("utf-8", errors="ignore")
         logger.info("🔔 ntfy.sh HTTP %d topic=%s resp=%s", r.status, clean_topic, body[:120])
         if 200 <= r.status < 300:
@@ -1945,7 +1956,7 @@ def _send_telegram_sos_sync(
         url = f"https://api.telegram.org/bot{tok}/sendMessage"
         payload = json.dumps({"chat_id": cid, "text": caption}).encode("utf-8")
         req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.5) as r:
         if 200 <= r.status < 300:
             return "Telegram"
     return ""
@@ -1972,7 +1983,7 @@ def _send_line_sos_sync(caption: str, sos_id: str, has_photo: bool, base_url: st
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.5) as r:
         if 200 <= r.status < 300:
             return "LINE"
     return ""
@@ -1996,7 +2007,7 @@ def _send_webhook_sos_sync(caption: str, bat_pct: Optional[int], sos_id: str, ba
         headers={"Content-Type": "application/json", "User-Agent": "SeeSpeak/4.1"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.5) as r:
         if 200 <= r.status < 300:
             return "Webhook"
     return ""
@@ -2193,7 +2204,7 @@ def _send_ntfy_msg_sync(
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.0) as r:
         body = r.read().decode("utf-8", errors="ignore")
         logger.info("💬 ntfy.sh Message HTTP %d topic=%s resp=%s", r.status, clean_topic, body[:120])
         if 200 <= r.status < 300:
@@ -2222,7 +2233,7 @@ def _send_line_msg_sync(caption: str, msg_id: str, has_photo: bool, base_url: st
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.5) as r:
         if 200 <= r.status < 300:
             return "LINE"
     return ""
@@ -2258,7 +2269,7 @@ def _send_webhook_msg_sync(
         headers={"Content-Type": "application/json", "User-Agent": f"SeeSpeak/{RELAY_VERSION}"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8.0) as r:
+    with urllib.request.urlopen(req, timeout=4.5) as r:
         if 200 <= r.status < 300:
             return "Webhook"
     return ""
@@ -2864,7 +2875,7 @@ def correct_ov5640_purple_cast(raw_jpg: bytes) -> tuple[bytes, int, int]:
         lum_after = int(round(float(np.mean(0.299 * out_sub[:, :, 0] + 0.587 * out_sub[:, :, 1] + 0.114 * out_sub[:, :, 2]))))
 
         buf = io.BytesIO()
-        PILImage.fromarray(out, mode="RGB").save(buf, format="JPEG", quality=90, optimize=False)
+        PILImage.fromarray(out, mode="RGB").save(buf, format="JPEG", quality=82, optimize=False)
         return buf.getvalue(), lum_before, lum_after
     except Exception as exc:
         logger.debug("correct_ov5640_purple_cast skipped: %s", exc)
@@ -3847,6 +3858,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
         "sos_cfg": {},
         "public_base_url": derived_base_url,
         "pending_chat_label": "",
+        "is_system_turn": False,
     }
     esp_closed = asyncio.Event()
     upstream_ready = asyncio.Event()
@@ -4054,6 +4066,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                 pe = "ครับ" if (session["voice"] in MALE_VOICES) else "คะ"
                 drop_current_turn_audio = False
                 pending_system_reply_until = time.time() + 6.0
+                session["is_system_turn"] = True
                 alert_text = (
                     f"พูดแจ้งเตือนผู้ใช้งานอย่างสดใสชัดเจนเป็นภาษาไทยตรงตัวว่า: "
                     f"\"แจ้งเตือน{p} ครบเวลาสำหรับ {lbl} แล้วนะ{pe}\""
@@ -4366,6 +4379,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     drop_current_turn_audio = False
                     pending_system_reply_until = time.time() + 6.0
                     session["pending_chat_label"] = "👋 ต้อนรับเปิดเครื่อง"
+                    session["is_system_turn"] = True
                     runtime_state["welcomes_spoken"] += 1
                     logger.info("ส่งบทพูดต้อนรับเปิดเครื่อง (mode=%d, voice=%s, bat=%s%%)", w_mode, session["voice"], session["bat_pct"])
                     await send_gemini_json(
@@ -4450,6 +4464,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         drop_current_turn_audio = False
                         pending_system_reply_until = time.time() + 6.0
                         session["pending_chat_label"] = f"🔘 ปุ่มกดโหมด {mode_id}"
+                        session["is_system_turn"] = True
                         runtime_state["button_cmds_handled"] += 1
                         if latest_jpeg_b64:
                             logger.info("คำสั่งปุ่มกดโหมด %d ผ่าน Gemini Live -> ส่งภาพคมชัดสูง+Prompt ทันที!", mode_id)
@@ -4553,6 +4568,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                 turn_parts.append({"inlineData": {"mimeType": "image/jpeg", "data": latest_jpeg_b64}})
                             turn_parts.append({"inlineData": {"mimeType": "audio/pcm;rate=16000", "data": audio_b64}})
                             session["pending_chat_label"] = f"🗣️ คำถามเสียงสด ({dur_ms / 1000.0:.1f} วิ)"
+                            session["is_system_turn"] = False
                             # V4.5.5 Atomic Turn: ส่งภาพล่าสุด + เสียงพูดพร้อมกันใน 1 clientContent เทิร์นเดียว!
                             # ไวขึ้น 0.5-1.5 วิ และไม่มีวันย้อนตอบวัตถุเก่า (0% Off-By-1)!
                             await send_gemini_json(
@@ -4710,7 +4726,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         so_far_u = "".join(current_user_parts).strip()
                         if (
                             not drop_current_turn_audio
-                            and not session.get("pending_chat_label")
+                            and not session.get("is_system_turn")
                             and _is_instant_ghost_transcript(so_far_u)
                         ):
                             drop_current_turn_audio = True
@@ -4748,7 +4764,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             logger.warning("🛡️ ดักประโยคปฏิเสธภาษาอังกฤษ (%s) -> แทนด้วยเสียงไทยน้องซีทันที!", so_far_r[:90])
                         elif (
                             not drop_current_turn_audio
-                            and not session.get("pending_chat_label")
+                            and not session.get("is_system_turn")
                             and so_far_u
                             and not _has_thai_char(so_far_u)
                             and "ฟังไม่ค่อยชัด" in so_far_r
@@ -4837,6 +4853,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             logger.info("SeeSpeak ตอบแล้ว: %s", reply_text)
                             label_u = user_text or session.get("pending_chat_label") or "(คำสั่งปุ่มกด / การแจ้งเตือน)"
                             session["pending_chat_label"] = ""
+                            session["is_system_turn"] = False
                             hist_entry = f"ผู้ใช้: {label_u} -> ซีสปีค: {reply_text}"
                             recent_history.append(hist_entry[:260])
                             if len(recent_history) > 6:
@@ -4864,6 +4881,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                             pcm_tx_accum.clear()
                         drop_current_turn_audio = False
                         pending_system_reply_until = 0.0
+                        session["is_system_turn"] = False
                         downsampler.reset()
                         stretcher.reset()
                         if ai_is_speaking and not was_dropped:
@@ -4982,6 +5000,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             drop_current_turn_audio = False
             pending_system_reply_until = time.time() + 6.0
             session["pending_chat_label"] = f"📢 ข้อความเสียงจาก{who}: {message}"
+            session["is_system_turn"] = True
             # สั่นเตือนนุ่มนวล 2 จังหวะ (0x15, pattern=2) แล้วส่งเสียงพูดเข้าหูแว่นทันที!
             enqueue_outbound(bytes([MSG_AI_VIBRATE_ALERT, 2]), turn_gen, critical=True)
             logger.info("📢 พูดข้อความจากญาติ (%s) เข้าหูแว่น SeeSpeak: %s", who, message)
