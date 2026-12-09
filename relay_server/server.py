@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.6.1"
+RELAY_VERSION = "4.7.0"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -70,7 +70,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.5 Health Care Pro Relay (Speed Control + Smart Vision + Playful Nong See)", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.7 Health Care Pro Relay (Two-Way Caregiver Messaging + Speed Control + Smart Vision)", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -232,7 +232,8 @@ SEESPEAK_SYSTEM_PROMPT = (
     "   - ถามคิดเลข เงินทอน ส่วนลด หารบิล -> เรียก calculate_math เสมอ ห้ามคิดเลขในใจผิด!\n"
     "   - ผู้ใช้สั่งให้จำของ/จดโน้ต/นัดหมาย (เช่น 'จำไว้ว่าวางกุญแจไว้บนโต๊ะ') -> เรียก save_personal_note เสมอ! และเมื่อถามสิ่งที่ฝากจำ -> เรียก get_personal_notes หรือ delete_personal_note!\n"
     "   - ผู้ใช้สั่งจับเวลา/ตั้งเตือน (เช่น 'จับเวลา 3 นาที', 'เตือนกินยาอีก 10 วินาที') -> แปลงเป็นวินาทีแล้วเรียก set_voice_timer ทันที! (เช็ก/ยกเลิกด้วย manage_voice_timers)\n"
-    "   - ผู้ใช้พูดขอความช่วยเหลือฉุกเฉิน เช่น 'ช่วยด้วย', 'ส่ง SOS', 'แจ้งญาติหน่อย', 'ฉันหลงทาง' -> เรียก send_sos_alert ทันที แล้วปลอบใจผู้ใช้อย่างสงบและยืนยันว่าส่งภาพและข้อความขอความช่วยเหลือไปแล้ว!\n"
+    "   - [ส่งข้อความปกติถึงญาติ/ครอบครัว (ไม่ใช่ SOS!)] หากผู้ใช้สั่งให้ส่งข้อความทั่วไปถึงแม่ พ่อ พี่ น้อง หรือผู้ดูแล เช่น 'ส่งข้อความไปหาแม่หน่อยว่าอยากกินไก่ทอด', 'บอกพ่อว่าถึงแล้วนะ', 'ฝากบอกพี่นิวให้ซื้อน้ำให้หน่อย', หรือ 'ส่งรูปนี้ให้แม่ดูด้วยว่าอันนี้ใช่มั้ย' -> เรียก send_message_to_caregiver ทันทีโดยไม่ต้องถามยืนยันซ้ำ! (ตั้ง attach_photo=True เฉพาะเมื่อผู้ใช้สั่งให้ส่งรูป/แนบรูป/ให้ดูรูปด้วยเท่านั้น นอกนั้นตั้ง attach_photo=False ส่งเฉพาะข้อความ!) เมื่อส่งเสร็จให้ทวนยืนยันด้วยน้ำเสียงน่ารักอบอุ่น เช่น 'ส่งข้อความถึงแม่เรียบร้อยแล้วค่ะว่า อยากกินไก่ทอด'\n"
+    "   - [แจ้งเหตุฉุกเฉิน SOS เท่านั้น!] หากผู้ใช้ตกอยู่ในอันตราย เกิดอุบัติเหตุ หกล้ม หลงทาง ไม่สบายฉุกเฉิน หรือพูดว่า 'ช่วยด้วย', 'ส่ง SOS', 'หกล้ม', 'หลงทาง', 'บอกแม่หน่อยว่าหกล้ม', 'แจ้งเหตุฉุกเฉิน' -> ห้ามใช้ข้อความปกติ ต้องเรียก send_sos_alert ทันที แล้วปลอบใจผู้ใช้อย่างสงบและยืนยันว่าส่งภาพและสัญญาณขอความช่วยเหลือฉุกเฉินไปแล้ว!\n"
     "   - [เปิดแฟลชถ่ายภาพคมชัดด้วยเสียง!] หากผู้ใช้สั่งให้เปิดแฟลชถ่ายดูชัดๆ (เช่น 'เปิดแฟลชดูหน่อย', 'ถ่ายรูปเปิดแฟลช') หรือน้องซีเห็นว่าภาพปัจจุบันมืดมากจนมองไม่ชัดและผู้ใช้ถามว่าเห็นอะไร/ให้อ่านป้าย -> เรียก take_flash_photo ทันที แว่นจะยิงแฟลชถ่ายภาพ XGA ส่งมาให้ใหม่แล้วให้น้องซีอธิบายภาพสว่างใหม่ทันที!\n"
     "   - [ระบบตรวจความปลอดภัยยา & แพ้ยา (Medication & Allergy Guard) — สำคัญระดับชีวิต!] "
     "ทุกครั้งที่เห็นซองยา ขวดยา แผงยา ฉลากอาหาร หรือผู้ใช้ถามว่า 'ยานี้คืออะไร / กินได้ไหม / หาข้อมูลเพิ่มเกี่ยวกับยาตัวนี้หน่อย / ฉันแพ้ยานี้ไหม' -> "
@@ -379,12 +380,34 @@ LIVE_TOOLS_DECLARATION = [
             },
             {
                 "name": "send_sos_alert",
-                "description": "ส่งสัญญาณขอความช่วยเหลือฉุกเฉิน SOS พร้อมภาพถ่ายล่าสุดจากกล้องแว่น เวลา และเปอร์เซ็นต์แบต ไปยังญาติ/ผู้ดูแลผ่าน ntfy/Telegram/LINE/Dashboard ทันที",
+                "description": "ส่งสัญญาณขอความช่วยเหลือฉุกเฉิน SOS (Priority 5 ฉุกเฉินสูงสุด) พร้อมภาพถ่ายล่าสุดจากกล้องแว่น เวลา และเปอร์เซ็นต์แบต ไปยังญาติ/ผู้ดูแลผ่าน ntfy/Telegram/LINE/Dashboard ทันที (ใช้เฉพาะเหตุฉุกเฉิน อันตราย หกล้ม หลงทาง หรือขอความช่วยเหลือด่วนเท่านั้น! หากเป็นข้อความทั่วไปไม่ฉุกเฉิน เช่น บอกแม่ว่าอยากกินอะไร ให้ใช้ send_message_to_caregiver แทน)",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
                         "message": {"type": "STRING", "description": "ข้อความแจ้งเหตุฉุกเฉิน เช่น 'หลงทางต้องการความช่วยเหลือ', 'หกล้มขอคนช่วย'"},
                     },
+                },
+            },
+            {
+                "name": "send_message_to_caregiver",
+                "description": "ส่งข้อความปกติ (ไม่ใช่เหตุฉุกเฉิน SOS) จากผู้สวมแว่นไปยังมือถือของญาติ/ผู้ดูแลผ่านแอป ntfy (แจ้งเตือนปกติ Priority 3 ไม่มีไซเรน), Live Dashboard แชทสองทาง, Telegram, Discord Webhook และ LINE ใช้ทันทีเมื่อผู้ใช้สั่งส่งข้อความทั่วไป เช่น 'ส่งข้อความไปหาแม่หน่อยว่าอยากกินไก่ทอด', 'บอกพ่อว่าถึงแล้ว', 'ส่งรูปนี้ให้แม่ดูด้วย' (ห้ามใช้กับเหตุฉุกเฉิน หกล้ม หลงทาง หรืออันตราย ซึ่งต้องใช้ send_sos_alert แทน)",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "message": {
+                            "type": "STRING",
+                            "description": "เนื้อหาข้อความที่ผู้ใช้ต้องการส่งให้ญาติ เช่น 'อยากกินไก่ทอด', 'ถึงโรงเรียนแล้วนะ', 'อันนี้ใช่กล่องยาที่แม่ให้หาไหม'",
+                        },
+                        "recipient": {
+                            "type": "STRING",
+                            "description": "ชื่อหรือสถานะผู้รับที่ผู้ใช้เอ่ยถึง เช่น 'แม่', 'พ่อ', 'พี่นิว', 'ผู้ดูแล' (หากไม่ได้ระบุให้เว้นว่าง)",
+                        },
+                        "attach_photo": {
+                            "type": "BOOLEAN",
+                            "description": "ตั้งเป็น true เฉพาะเมื่อผู้ใช้สั่งให้ส่งรูป/แนบรูป/ให้ดูรูปด้วยเท่านั้น (เช่น 'ส่งรูปนี้ให้แม่ดูด้วย') นอกนั้นตั้งเป็น false เพื่อส่งเฉพาะข้อความ",
+                        },
+                    },
+                    "required": ["message"],
                 },
             },
             {
@@ -519,6 +542,8 @@ runtime_state: dict[str, Any] = {
     "web_searches": 0,
     "sos_alerts_sent": 0,
     "last_sos_error": None,
+    "user_msgs_sent": 0,
+    "last_msg_error": None,
     "flash_photos_triggered": 0,
     "med_checks": 0,
     "allergy_alerts": 0,
@@ -544,11 +569,12 @@ dashboard_state: dict[str, Any] = {
     "caregiver": {"name": "", "phone": "", "ntfy": NTFY_DEFAULT_TOPIC, "has_extra": False},
     "health_profile": {"drug_allergies": "", "food_allergies": "", "conditions": "", "regular_meds": "", "updated_at": "", "source": ""},
     "allergy_alerts": [],           # [{"time", "drug_name", "danger_level", "matched", "summary"}] เก็บล่าสุด 10 รายการ
-    "caregiver_messages": [],       # [{"id", "time", "sender", "message", "delivered"}] เก็บล่าสุด 15 รายการ
+    "caregiver_messages": [],       # [{"id", "direction", "time", "sender", "recipient", "message", "channels", "has_photo", "delivered"}] เก็บล่าสุด 20 รายการ (แชทสองทาง แว่น ⇄ ญาติ)
     "pending_caregiver_messages": [],  # คิวข้อความจากญาติกรณีแว่นออฟไลน์ (พูดแจ้งทันทีเมื่อแว่นออนไลน์!)
     "chat_log": [],                 # [{"time", "user", "ai"}] เก็บล่าสุด 20 รายการ
     "sos_history": [],              # [{"id", "time", "message", "bat_pct", "channels", "has_photo"}]
     "sos_photos": {},               # {sos_id: jpeg_bytes} เก็บล่าสุด 10 ภาพ
+    "msg_photos": {},               # {msg_id: jpeg_bytes} ภาพแนบข้อความปกติถึงญาติ เก็บล่าสุด 10 ภาพ
     "active_timers": {},            # {timer_id: {"label", "fire_at", "total_sec"}}
 }
 
@@ -602,6 +628,8 @@ def get_cue_script(cue_key: str, voice_name: str) -> str:
         return f"น้องซีกำลังเช็กสภาพอากาศให้สักครู่นะ{pe}"
     if cue_key == "sos":
         return f"รับทราบ{p} น้องซีกำลังส่งสัญญาณฉุกเฉินพร้อมภาพให้ทันทีนะ{pe}"
+    if cue_key == "msg":
+        return f"น้องซีกำลังส่งข้อความไปให้สักครู่นะ{pe}"
     if cue_key == "flash":
         return f"น้องซีกำลังเปิดแฟลชถ่ายภาพให้ชัดๆ สักครู่นะ{pe}"
     if cue_key == "med":
@@ -720,7 +748,7 @@ async def warm_voice_cues_bg(api_key: str, voice_name: str) -> None:
         return
     _voice_cue_warming.add(voice_name)
     try:
-        for cue_key in ("search", "weather", "sos", "flash", "med", "refusal_recover"):
+        for cue_key in ("search", "weather", "sos", "msg", "flash", "med", "refusal_recover"):
             await _synth_single_voice_cue(api_key, voice_name, cue_key)
     finally:
         _voice_cue_warming.discard(voice_name)
@@ -1889,7 +1917,13 @@ def _send_ntfy_sos_sync(
     return ""
 
 
-def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes, bot_token: str = "", chat_id: str = "") -> str:
+def _send_telegram_sos_sync(
+    caption: str,
+    jpeg_bytes: bytes,
+    bot_token: str = "",
+    chat_id: str = "",
+    filename: str = "seespeak_sos.jpg",
+) -> str:
     tok = (bot_token or TELEGRAM_BOT_TOKEN).strip()
     cid = (chat_id or TELEGRAM_CHAT_ID).strip()
     if not tok or not cid:
@@ -1900,7 +1934,7 @@ def _send_telegram_sos_sync(caption: str, jpeg_bytes: bytes, bot_token: str = ""
         for k, v in [("chat_id", cid), ("caption", caption)]:
             body.extend(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8"))
         body.extend(
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"seespeak_sos.jpg\"\r\n"
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{filename}\"\r\n"
             f"Content-Type: image/jpeg\r\n\r\n".encode("utf-8")
         )
         body.extend(jpeg_bytes)
@@ -2091,6 +2125,279 @@ async def tool_send_sos_alert(
         "photo_attached": bool(jpeg_bytes),
         "ntfy_fallback_payload": ntfy_fallback_payload,
         "summary_thai": f"ส่งสัญญาณขอความช่วยเหลือฉุกเฉินพร้อมภาพถ่ายล่าสุดไปหา{to_who}ผ่าน {ch_str} เรียบร้อยแล้ว",
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4B. ระบบส่งข้อความปกติถึงญาติ/ครอบครัว (Non-SOS Priority 3 + Optional Photo + Two-Way Reply)
+# ---------------------------------------------------------------------------
+def build_ntfy_message_payload(
+    topic: str,
+    recipient: str,
+    caption: str,
+    msg_id: str,
+    has_photo: bool,
+    base_url: str,
+    phone: str = "",
+) -> Optional[dict]:
+    clean_topic = re.sub(r"[^A-Za-z0-9_\-]", "", (topic or "").strip())
+    if not clean_topic:
+        return None
+    rec_label = (recipient or "").strip() or "ผู้ดูแล"
+    actions: list[dict[str, str]] = []
+    if base_url:
+        actions.append({
+            "action": "view",
+            "label": "💬 ตอบกลับออกหูแว่น",
+            "url": f"{base_url}/dashboard#talkback",
+        })
+    clean_phone = re.sub(r"[^0-9+]", "", phone or "")
+    if len(clean_phone) >= 8:
+        actions.append({"action": "view", "label": f"โทร {clean_phone}", "url": f"tel:{clean_phone}"})
+    payload: dict[str, Any] = {
+        "topic": clean_topic,
+        "title": f"💬 ข้อความถึง{rec_label} (จากแว่น SeeSpeak)",
+        "message": caption,
+        "priority": 3,
+        "tags": ["speech_balloon", "eyeglasses"],
+    }
+    if base_url:
+        payload["click"] = f"{base_url}/dashboard#talkback"
+        if has_photo:
+            payload["attach"] = f"{base_url}/msg-photo/{msg_id}.jpg"
+    if actions:
+        payload["actions"] = actions
+    return payload
+
+
+def _send_ntfy_msg_sync(
+    topic: str,
+    recipient: str,
+    caption: str,
+    msg_id: str,
+    has_photo: bool,
+    base_url: str,
+    phone: str = "",
+) -> str:
+    payload = build_ntfy_message_payload(topic, recipient, caption, msg_id, has_photo, base_url, phone)
+    if not payload:
+        return ""
+    clean_topic = payload["topic"]
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": f"SeeSpeak/{RELAY_VERSION} (+https://seespeak-relay.onrender.com)",
+    }
+    req = urllib.request.Request(
+        "https://ntfy.sh",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        body = r.read().decode("utf-8", errors="ignore")
+        logger.info("💬 ntfy.sh Message HTTP %d topic=%s resp=%s", r.status, clean_topic, body[:120])
+        if 200 <= r.status < 300:
+            return f"ntfy({clean_topic})"
+    return ""
+
+
+def _send_line_msg_sync(caption: str, msg_id: str, has_photo: bool, base_url: str) -> str:
+    if not LINE_CHANNEL_ACCESS_TOKEN or not LINE_TARGET_ID:
+        return ""
+    messages: list[dict[str, Any]] = [{"type": "text", "text": caption}]
+    if has_photo and base_url:
+        photo_url = f"{base_url}/msg-photo/{msg_id}.jpg"
+        messages.append({
+            "type": "image",
+            "originalContentUrl": photo_url,
+            "previewImageUrl": photo_url,
+        })
+    payload = json.dumps({"to": LINE_TARGET_ID, "messages": messages}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.line.me/v2/bot/message/push",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        if 200 <= r.status < 300:
+            return "LINE"
+    return ""
+
+
+def _send_webhook_msg_sync(
+    caption: str,
+    msg_id: str,
+    has_photo: bool,
+    base_url: str,
+    webhook_url: str = "",
+) -> str:
+    target = (webhook_url or SOS_WEBHOOK_URL).strip()
+    if not target or not (target.startswith("https://") or target.startswith("http://")):
+        return ""
+    photo_url = f"{base_url}/msg-photo/{msg_id}.jpg" if (has_photo and base_url) else ""
+    reply_url = f"{base_url}/dashboard#talkback" if base_url else ""
+    content_txt = caption
+    if photo_url:
+        content_txt += f"\n📷 ภาพแนบ: {photo_url}"
+    if reply_url:
+        content_txt += f"\n💬 ตอบกลับออกหูแว่น: {reply_url}"
+    payload = json.dumps({
+        "content": content_txt,
+        "text": caption,
+        "type": "caregiver_message",
+        "msg_id": msg_id,
+        "photo_url": photo_url,
+    }, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        target,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": f"SeeSpeak/{RELAY_VERSION}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8.0) as r:
+        if 200 <= r.status < 300:
+            return "Webhook"
+    return ""
+
+
+async def tool_send_caregiver_message(
+    message: str,
+    recipient: str = "",
+    attach_photo: bool = False,
+    bat_pct: Optional[int] = None,
+    latest_jpeg_b64: str = "",
+    sos_cfg: Optional[dict] = None,
+    public_base_url: str = "",
+) -> dict:
+    msg_clean = (message or "").strip()[:320]
+    if not msg_clean:
+        return {"ok": False, "summary_thai": "ยังไม่มีข้อความที่จะส่ง ลองบอกน้องซีใหม่ได้เลยว่าอยากฝากข้อความว่าอะไร"}
+
+    runtime_state["user_msgs_sent"] += 1
+    dt = format_thai_datetime()
+    msg_id = uuid.uuid4().hex[:10]
+    cfg = sos_cfg or {}
+    saved_cg = dashboard_state.get("caregiver") or {}
+    care_name = (cfg.get("name") or saved_cg.get("name") or "").strip()
+    care_phone = (cfg.get("phone") or saved_cg.get("phone") or "").strip()
+    ntfy_topic = (cfg.get("ntfy") or saved_cg.get("ntfy") or "").strip() or NTFY_DEFAULT_TOPIC
+    extra_ch = (cfg.get("extra") or saved_cg.get("extra") or "").strip()
+    base_url = (public_base_url or PUBLIC_BASE_URL or "https://seespeak-relay.onrender.com").strip().rstrip("/")
+
+    recipient_clean = (recipient or "").strip()[:40] or care_name or "ผู้ดูแล"
+
+    # แนบภาพจากกล้องเฉพาะเมื่อผู้ใช้ขอให้ส่งรูปด้วยเท่านั้น (ค่าเริ่มต้นส่งข้อความอย่างเดียว!)
+    jpeg_bytes = b""
+    if attach_photo:
+        if latest_jpeg_b64:
+            try:
+                jpeg_bytes = base64.b64decode(latest_jpeg_b64)
+            except Exception:
+                jpeg_bytes = b""
+        if not jpeg_bytes and dashboard_state["latest_jpeg_bytes"]:
+            jpeg_bytes = dashboard_state["latest_jpeg_bytes"]
+        if jpeg_bytes:
+            dashboard_state["msg_photos"][msg_id] = jpeg_bytes
+            if len(dashboard_state["msg_photos"]) > 10:
+                oldest = next(iter(dashboard_state["msg_photos"]))
+                del dashboard_state["msg_photos"][oldest]
+
+    bat_line = f"\nแบตเตอรี่แว่น: {bat_pct}%" if bat_pct is not None else ""
+    caption = (
+        f"💬 ข้อความจากผู้สวมแว่น SeeSpeak\n"
+        f"ถึง: {recipient_clean}\n"
+        f"ข้อความ: \"{msg_clean}\"\n"
+        f"เวลา: {dt['date_thai']} {dt['time_24h']}"
+        f"{bat_line}"
+    )
+
+    channels_sent = ["Dashboard"]
+    msg_errors: list[str] = []
+
+    async def _safe_run(fn, *args):
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except Exception as exc:
+            err_msg = f"{fn.__name__}: {exc}"
+            msg_errors.append(err_msg)
+            logger.warning("Caregiver message channel error (%s)", err_msg)
+            return ""
+
+    extra_webhook = ""
+    extra_tg_tok = ""
+    extra_tg_cid = ""
+    if extra_ch:
+        if extra_ch.startswith("https://") or extra_ch.startswith("http://"):
+            extra_webhook = extra_ch
+        elif extra_ch.count(":") >= 2:
+            p_tok, p_cid = extra_ch.rsplit(":", 1)
+            extra_tg_tok, extra_tg_cid = p_tok.strip(), p_cid.strip()
+        elif re.fullmatch(r"-?\d{5,20}", extra_ch) and TELEGRAM_BOT_TOKEN:
+            extra_tg_tok, extra_tg_cid = TELEGRAM_BOT_TOKEN, extra_ch
+
+    tasks = [
+        _safe_run(_send_ntfy_msg_sync, ntfy_topic, recipient_clean, caption, msg_id, bool(jpeg_bytes), base_url, care_phone),
+        _safe_run(_send_telegram_sos_sync, caption, jpeg_bytes, "", "", "seespeak_msg.jpg"),
+        _safe_run(_send_line_msg_sync, caption, msg_id, bool(jpeg_bytes), base_url),
+        _safe_run(_send_webhook_msg_sync, caption, msg_id, bool(jpeg_bytes), base_url),
+    ]
+    if extra_tg_tok and extra_tg_cid:
+        tasks.append(_safe_run(_send_telegram_sos_sync, caption, jpeg_bytes, extra_tg_tok, extra_tg_cid, "seespeak_msg.jpg"))
+    if extra_webhook:
+        tasks.append(_safe_run(_send_webhook_msg_sync, caption, msg_id, bool(jpeg_bytes), base_url, extra_webhook))
+
+    results = await asyncio.gather(*tasks)
+    for ch in results:
+        if ch and ch not in channels_sent:
+            channels_sent.append(ch)
+    runtime_state["last_msg_error"] = "; ".join(msg_errors) if msg_errors else None
+
+    ntfy_payload_obj = build_ntfy_message_payload(
+        ntfy_topic, recipient_clean, caption, msg_id, bool(jpeg_bytes), base_url, care_phone
+    )
+    ntfy_delivered_by_server = any(ch.startswith("ntfy(") for ch in channels_sent)
+    ntfy_fallback_payload = None
+    if ntfy_payload_obj and not ntfy_delivered_by_server:
+        # Render ไอพีร่วมติด 429 -> ส่งต่อให้แว่น (0x14) ยิงเข้า ntfy.sh จากไอพีผู้ใช้โดยตรงทันที!
+        ntfy_fallback_payload = ntfy_payload_obj
+        channels_sent.append(f"ntfy-direct({ntfy_payload_obj['topic']})")
+
+    entry = {
+        "id": msg_id,
+        "direction": "from_glasses",
+        "time": f"{dt['date_thai']} {dt['time_24h']}",
+        "sender": "ผู้สวมแว่น SeeSpeak",
+        "recipient": recipient_clean,
+        "message": msg_clean,
+        "channels": channels_sent,
+        "has_photo": bool(jpeg_bytes),
+        "delivered": True,
+    }
+    dashboard_state["caregiver_messages"].insert(0, entry)
+    del dashboard_state["caregiver_messages"][20:]
+
+    logger.info(
+        "💬 Caregiver Message [%s] to=%s photo=%s via %s: %s",
+        msg_id, recipient_clean, bool(jpeg_bytes), channels_sent, msg_clean,
+    )
+    ch_str = ", ".join(channels_sent)
+    photo_note = "พร้อมภาพถ่ายล่าสุด" if jpeg_bytes else ""
+    return {
+        "ok": True,
+        "msg_id": msg_id,
+        "recipient": recipient_clean,
+        "message": msg_clean,
+        "channels": channels_sent,
+        "photo_attached": bool(jpeg_bytes),
+        "ntfy_fallback_payload": ntfy_fallback_payload,
+        "summary_thai": (
+            f"ส่งข้อความถึง{recipient_clean}{photo_note}เรียบร้อยแล้วว่า '{msg_clean}' "
+            f"(ผ่าน {ch_str}) ให้ทวนยืนยันผู้ใช้อย่างน่ารักเป็นกันเองว่าส่งถึง{recipient_clean}เรียบร้อยแล้ว"
+        ),
     }
 
 
@@ -2951,6 +3258,14 @@ async def get_sos_photo(sos_id: str):
     return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
+@app.get("/msg-photo/{msg_id}.jpg")
+async def get_msg_photo(msg_id: str):
+    data = dashboard_state["msg_photos"].get(msg_id)
+    if not data:
+        return Response(status_code=404, content=b"Not found", media_type="text/plain")
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/api/dashboard-data")
 async def get_dashboard_data():
     now = time.time()
@@ -2977,6 +3292,7 @@ async def get_dashboard_data():
                 "tools": runtime_state["tool_calls_handled"],
                 "searches": runtime_state["web_searches"],
                 "sos": runtime_state["sos_alerts_sent"],
+                "user_msgs": runtime_state["user_msgs_sent"],
                 "med_checks": runtime_state["med_checks"],
                 "allergy_alerts": runtime_state["allergy_alerts"],
                 "caregiver_msgs": runtime_state["caregiver_msgs_sent"],
@@ -2992,7 +3308,7 @@ async def get_dashboard_data():
             },
             "health_profile": dict(dashboard_state["health_profile"]),
             "allergy_alerts": dashboard_state["allergy_alerts"][:8],
-            "caregiver_messages": dashboard_state["caregiver_messages"][:10],
+            "caregiver_messages": dashboard_state["caregiver_messages"][:12],
             "pending_caregiver_count": len(dashboard_state["pending_caregiver_messages"]),
             "chat_log": dashboard_state["chat_log"][:12],
             "notes": personal_notes[-12:][::-1],
@@ -3035,8 +3351,10 @@ async def api_caregiver_message(request: Request):
     dt = format_thai_datetime()
     entry = {
         "id": uuid.uuid4().hex[:8],
+        "direction": "to_glasses",
         "time": f"{dt['date_thai']} {dt['time_24h']}",
         "sender": sender,
+        "recipient": "ผู้สวมแว่น SeeSpeak",
         "message": message,
         "delivered": False,
     }
@@ -3056,7 +3374,7 @@ async def api_caregiver_message(request: Request):
         status_text = "แว่นยังออฟไลน์ — เก็บคิวไว้แล้ว จะพูดแจ้งทันทีเมื่อแว่นเชื่อมต่อ!"
 
     dashboard_state["caregiver_messages"].insert(0, entry)
-    del dashboard_state["caregiver_messages"][15:]
+    del dashboard_state["caregiver_messages"][20:]
     logger.info("📢 Caregiver Talkback from '%s' (online=%s): %s", sender, entry["delivered"], message)
     return JSONResponse({"ok": True, "delivered": entry["delivered"], "status": status_text, "entry": entry})
 
@@ -3113,7 +3431,7 @@ async def live_dashboard():
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>SeeSpeak V4.5 Health Care Pro — Live Dashboard</title>
+<title>SeeSpeak V4.7 Health Care Pro — Live Dashboard</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -3140,6 +3458,8 @@ async def live_dashboard():
   .item.sos { border-color: #EF4444; background: rgba(127,29,29,.25); }
   .item.warn { border-color: #F59E0B; background: rgba(120,53,15,.22); }
   .item.talk { border-color: #A855F7; background: rgba(88,28,135,.22); }
+  .item.from-glasses { border-color: #38BDF8; background: rgba(14,116,144,.22); }
+  #talkback:target { box-shadow: 0 0 0 2px #38BDF8, 0 0 22px rgba(56,189,248,.35); }
   .muted { color: #94A3B8; font-size: .82rem; }
   .u { color: #93C5FD; font-weight: 600; }
   .a { color: #A7F3D0; margin-top: 3px; }
@@ -3167,7 +3487,7 @@ async def live_dashboard():
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>🧠 SeeSpeak V4.5 Health Care Pro — Live Dashboard</h1>
+      <h1>🧠 SeeSpeak V4.7 Health Care Pro — Live Dashboard</h1>
       <div class="muted" id="sub">กำลังเชื่อมต่อข้อมูลสดจากแว่นตา...</div>
     </div>
     <div class="pills">
@@ -3189,8 +3509,9 @@ async def live_dashboard():
     <span class="muted" id="spdStatus"></span>
   </div>
   <div class="grid">
-    <div class="card talk">
-      <h2 style="color:#D8B4FE;">📢 ฝากข้อความเสียงถึงผู้สวมแว่น <span class="muted" id="talkBadge">Two-Way Talkback</span></h2>
+    <div class="card talk" id="talkback">
+      <h2 style="color:#D8B4FE;">💬 แชทสองทาง (แว่น SeeSpeak ⇄ ญาติ) <span class="muted" id="talkBadge">Two-Way Chat</span></h2>
+      <div id="talkHist" style="margin-bottom:10px;"></div>
       <label class="fld" for="cgSender">ชื่อผู้ส่ง (ญาติ / ผู้ดูแล):</label>
       <input class="inp" id="cgSender" placeholder="เช่น คุณแม่, พี่นิว">
       <label class="fld" for="cgMsg">ข้อความที่จะให้น้องซีพูดออกหูแว่นทันที:</label>
@@ -3205,7 +3526,6 @@ async def live_dashboard():
         <button type="button" class="btn btn-purple" onclick="sendTalkback(this)">📢 ส่งเสียงเข้าหูแว่นทันที</button>
         <span class="muted" id="talkStatus"></span>
       </div>
-      <div id="talkHist" style="margin-top:10px;"></div>
     </div>
 
     <div class="card med">
@@ -3339,7 +3659,7 @@ async function refresh(){
     document.getElementById('pBat').textContent = '🔋 แบต '+(d.battery_pct!=null?d.battery_pct+'%':'--')+(d.battery_v?' ('+d.battery_v+'V)':'');
     document.getElementById('pVoice').textContent = '🎙️ '+(d.voice||'Leda');
     syncSpeedUi(d.speech_speed);
-    document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 💊 เช็กยา '+(d.stats.med_checks||0);
+    document.getElementById('pStats').textContent = '🔍 ค้นเว็บ '+d.stats.searches+' • 💬 ข้อความ '+(d.stats.user_msgs||0)+' • 💊 เช็กยา '+(d.stats.med_checks||0);
 
     if(!senderLoadedOnce && d.sos_channels && d.sos_channels.caregiver_name){
       const el=document.getElementById('cgSender');
@@ -3365,10 +3685,15 @@ async function refresh(){
     ).join('') : '';
 
     const th=document.getElementById('talkHist');
-    th.innerHTML = (d.caregiver_messages && d.caregiver_messages.length) ? d.caregiver_messages.slice(0,5).map(m=>
-      '<div class="item talk"><b>📢 '+esc(m.sender)+':</b> '+esc(m.message)
-      +'<div class="muted">'+esc(m.time)+' • '+(m.delivered?'✅ พูดออกแว่นแล้ว':'🕒 รอแว่นออนไลน์')+'</div></div>'
-    ).join('') : '';
+    th.innerHTML = (d.caregiver_messages && d.caregiver_messages.length) ? d.caregiver_messages.slice(0,8).map(m=>{
+      if(m.direction==='from_glasses'){
+        return '<div class="item from-glasses"><b>👓 ผู้สวมแว่น → '+esc(m.recipient||'ผู้ดูแล')+':</b> '+esc(m.message)
+          +'<div class="muted">'+esc(m.time)+' • ส่งผ่าน '+esc((m.channels||[]).join(', '))+'</div>'
+          +(m.has_photo?'<img class="sos-img" src="/msg-photo/'+esc(m.id)+'.jpg">':'')+'</div>';
+      }
+      return '<div class="item talk"><b>📢 '+esc(m.sender)+' → แว่น:</b> '+esc(m.message)
+        +'<div class="muted">'+esc(m.time)+' • '+(m.delivered?'✅ พูดออกแว่นแล้ว':'🕒 รอแว่นออนไลน์')+'</div></div>';
+    }).join('') : '<div class="muted">ยังไม่มีข้อความแชทสองทาง — พูดใส่แว่น "ส่งข้อความไปหาแม่ว่า..." หรือพิมพ์ตอบกลับด้านบน</div>';
 
     const ch=[]; if(d.sos_channels.ntfy) ch.push('ntfy('+d.sos_channels.ntfy_topic+')'); if(d.sos_channels.caregiver_extra) ch.push('ช่องทางเสริม'); if(d.sos_channels.telegram) ch.push('Telegram'); if(d.sos_channels.line) ch.push('LINE'); if(d.sos_channels.webhook) ch.push('Webhook');
     const care = d.sos_channels.caregiver_name ? ('ผู้ดูแล: '+d.sos_channels.caregiver_name+' • ') : '';
@@ -3886,6 +4211,37 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                     "speed": new_spd,
                     "summary_thai": f"ปรับความเร็วเสียงพูดเป็น {format_speed_label(new_spd)} และบันทึกลงแว่นถาวรเรียบร้อยแล้ว",
                 }
+            if fn_name == "send_message_to_caregiver":
+                ap_raw = args.get("attach_photo", False)
+                if isinstance(ap_raw, str):
+                    ap_flag = ap_raw.strip().lower() in ("true", "1", "yes")
+                else:
+                    ap_flag = bool(ap_raw)
+                res = await asyncio.wait_for(
+                    tool_send_caregiver_message(
+                        str(args.get("message", "")),
+                        recipient=str(args.get("recipient", "")),
+                        attach_photo=ap_flag,
+                        bat_pct=session["bat_pct"],
+                        latest_jpeg_b64=latest_jpeg_b64,
+                        sos_cfg=session.get("sos_cfg"),
+                        public_base_url=session.get("public_base_url", ""),
+                    ),
+                    timeout=10.0,
+                )
+                fb_ntfy = res.pop("ntfy_fallback_payload", None)
+                if fb_ntfy:
+                    try:
+                        raw_ntfy = json.dumps(fb_ntfy, ensure_ascii=False).encode("utf-8")
+                        if len(raw_ntfy) > 1950 and isinstance(fb_ntfy.get("message"), str):
+                            fb_ntfy["message"] = fb_ntfy["message"][:240] + "..."
+                            raw_ntfy = json.dumps(fb_ntfy, ensure_ascii=False).encode("utf-8")
+                        enqueue_outbound(bytes([MSG_AI_SEND_NTFY]) + raw_ntfy, turn_gen, critical=True)
+                        logger.info("📲 ส่งต่อข้อความปกติผ่าน 0x14 ให้แว่นยิงเข้า ntfy.sh จากไอพีผู้ใช้โดยตรง (%d bytes)!", len(raw_ntfy))
+                    except Exception as exc:
+                        logger.warning("ส่งต่อข้อความ 0x14 ไม่สำเร็จ: %s", exc)
+                res["reply_language"] = "ตอบเป็นภาษาไทย 100% เท่านั้น ห้ามตอบภาษาอังกฤษ"
+                return res
             if fn_name == "send_sos_alert":
                 res = await asyncio.wait_for(
                     tool_send_sos_alert(
@@ -4249,7 +4605,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                         raw_msg = raw_msg.decode("utf-8", errors="ignore")
                     packet = json.loads(raw_msg)
 
-                    # จัดการ 16 SuperBrain Function Calls แบบเรียลไทม์ + เล่นเสียงคั่นทันที ("กำลังค้นหาข้อมูลให้สักครู่นะคะ")!
+                    # จัดการ 17 SuperBrain Function Calls แบบเรียลไทม์ + เล่นเสียงคั่นทันที ("กำลังค้นหาข้อมูลให้สักครู่นะคะ")!
                     if "toolCall" in packet:
                         calls = packet["toolCall"].get("functionCalls", [])
                         if calls:
@@ -4270,7 +4626,9 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
                                     enqueue_outbound(bytes([MSG_AI_CAPTURE_FLASH]), turn_gen, critical=True)
                                     cue_to_play = "flash"
                                     break
-                                if fn == "check_medication_safety" and cue_to_play is None:
+                                if fn == "send_message_to_caregiver" and cue_to_play is None:
+                                    cue_to_play = "msg"
+                                elif fn == "check_medication_safety" and cue_to_play is None:
                                     cue_to_play = "med"
                                 elif fn == "get_thai_weather" and cue_to_play is None:
                                     cue_to_play = "weather"
