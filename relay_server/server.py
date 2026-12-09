@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.7.2"
+RELAY_VERSION = "4.7.3"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -2282,10 +2282,10 @@ def build_ntfy_message_payload(
         actions.append({"action": "view", "label": f"โทร {clean_phone}", "url": f"tel:{clean_phone}"})
     payload: dict[str, Any] = {
         "topic": clean_topic,
-        "title": f"💬 ข้อความถึง{rec_label} (จากแว่น SeeSpeak)",
+        "title": f"ถึง{rec_label}",
         "message": caption,
         "priority": 3,
-        "tags": ["speech_balloon", "eyeglasses"],
+        "tags": ["speech_balloon"],
     }
     if base_url:
         payload["click"] = f"{base_url}/dashboard#talkback"
@@ -2365,12 +2365,7 @@ def _send_webhook_msg_sync(
     if not target or not (target.startswith("https://") or target.startswith("http://")):
         return ""
     photo_url = f"{base_url}/msg-photo/{msg_id}.jpg" if (has_photo and base_url) else ""
-    reply_url = f"{base_url}/dashboard#talkback" if base_url else ""
-    content_txt = caption
-    if photo_url:
-        content_txt += f"\n📷 ภาพแนบ: {photo_url}"
-    if reply_url:
-        content_txt += f"\n💬 ตอบกลับออกหูแว่น: {reply_url}"
+    content_txt = caption + (f"\n📷 {photo_url}" if photo_url else "")
     payload = json.dumps({
         "content": content_txt,
         "text": caption,
@@ -2432,14 +2427,7 @@ async def tool_send_caregiver_message(
                 oldest = next(iter(dashboard_state["msg_photos"]))
                 del dashboard_state["msg_photos"][oldest]
 
-    bat_line = f"\nแบตเตอรี่แว่น: {bat_pct}%" if bat_pct is not None else ""
-    caption = (
-        f"💬 ข้อความจากผู้สวมแว่น SeeSpeak\n"
-        f"ถึง: {recipient_clean}\n"
-        f"ข้อความ: \"{msg_clean}\"\n"
-        f"เวลา: {dt['date_thai']} {dt['time_24h']}"
-        f"{bat_line}"
-    )
+    caption = f"ถึง{recipient_clean}: {msg_clean}"
 
     channels_sent = ["Dashboard"]
     msg_errors: list[str] = []
@@ -2466,7 +2454,7 @@ async def tool_send_caregiver_message(
             extra_tg_tok, extra_tg_cid = TELEGRAM_BOT_TOKEN, extra_ch
 
     tasks = [
-        _safe_run(_send_ntfy_msg_sync, ntfy_topic, recipient_clean, caption, msg_id, bool(jpeg_bytes), base_url, care_phone),
+        _safe_run(_send_ntfy_msg_sync, ntfy_topic, recipient_clean, msg_clean, msg_id, bool(jpeg_bytes), base_url, care_phone),
         _safe_run(_send_telegram_sos_sync, caption, jpeg_bytes, "", "", "seespeak_msg.jpg"),
         _safe_run(_send_line_msg_sync, caption, msg_id, bool(jpeg_bytes), base_url),
         _safe_run(_send_webhook_msg_sync, caption, msg_id, bool(jpeg_bytes), base_url),
@@ -2483,7 +2471,7 @@ async def tool_send_caregiver_message(
     runtime_state["last_msg_error"] = "; ".join(msg_errors) if msg_errors else None
 
     ntfy_payload_obj = build_ntfy_message_payload(
-        ntfy_topic, recipient_clean, caption, msg_id, bool(jpeg_bytes), base_url, care_phone
+        ntfy_topic, recipient_clean, msg_clean, msg_id, bool(jpeg_bytes), base_url, care_phone
     )
     ntfy_delivered_by_server = any(ch.startswith("ntfy(") for ch in channels_sent)
     ntfy_fallback_payload = None
