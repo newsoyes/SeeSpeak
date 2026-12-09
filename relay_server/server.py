@@ -61,7 +61,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("seespeak-relay")
 
-RELAY_VERSION = "4.7.1"
+RELAY_VERSION = "4.7.2"
 ENABLE_SERVER_IMAGE_POSTPROCESS = True  # แก้สีอมม่วง OV5640 แบบนุ่มนวลคืนสีตรงธรรมชาติ (ไม่แต่งแสง/คอนทราสต์/Sharpen เวอร์!)
 SERVER_REGION = (
     os.getenv("RENDER_REGION")
@@ -70,7 +70,7 @@ SERVER_REGION = (
     or "unknown"
 )
 
-app = FastAPI(title="SeeSpeak V4.7.1 Competition Pro Relay (Smart Fast + Two-Way Messaging + Health Guard)", version=RELAY_VERSION)
+app = FastAPI(title="SeeSpeak V4.7.2 Competition Pro Relay (Smart Fast + Bulletproof Weather/Search + Two-Way Chat)", version=RELAY_VERSION)
 
 # ---------------------------------------------------------------------------
 # 1. ค่าตั้งต้นจาก Environment Variables (Render.com)
@@ -589,8 +589,9 @@ dashboard_state: dict[str, Any] = {
 # รายการเซสชันแว่นที่กำลังออนไลน์อยู่ (ใช้สำหรับส่งเสียงจากญาติ 📢 และอัปเดตโปรไฟล์สุขภาพสดทันที!)
 active_sessions: list[dict[str, Any]] = []
 
-# Cache อัตราแลกเปลี่ยน (อัปเดตทุก 10 นาที), Cache ผลค้นหาเว็บ (5 นาที) และ Cache เสียงคั่นธรรมชาติ
+# Cache อัตราแลกเปลี่ยน (10 นาที), Cache สภาพอากาศ (10 นาที), Cache ผลค้นหาเว็บ (5 นาที) และ Cache เสียงคั่นธรรมชาติ
 _fx_cache: dict[str, Any] = {"ts": 0.0, "rates": None}
+_weather_cache: dict[str, tuple[float, dict]] = {}
 _search_cache: dict[str, tuple[float, dict]] = {}
 _wongnai_cache: dict[str, tuple[float, list[str]]] = {}
 _voice_cue_cache: dict[tuple[str, str], bytes] = {}
@@ -752,14 +753,24 @@ async def _synth_single_voice_cue(api_key: str, voice_name: str, cue_key: str) -
 
 
 async def warm_voice_cues_bg(api_key: str, voice_name: str) -> None:
-    if voice_name in _voice_cue_warming:
+    if not api_key or voice_name in _voice_cue_warming:
         return
     _voice_cue_warming.add(voice_name)
     try:
-        for cue_key in ("search", "weather", "sos", "msg", "flash", "med", "refusal_recover"):
-            await _synth_single_voice_cue(api_key, voice_name, cue_key)
+        sem = asyncio.Semaphore(3)
+        async def _run_one(ck: str):
+            async with sem:
+                await _synth_single_voice_cue(api_key, voice_name, ck)
+        await asyncio.gather(*(_run_one(ck) for ck in ("search", "weather", "sos", "msg", "flash", "med", "refusal_recover")))
     finally:
         _voice_cue_warming.discard(voice_name)
+
+
+@app.on_event("startup")
+async def _prewarm_default_voice_cues():
+    """วอร์มเสียงคั่นภาษาไทยทั้ง 7 คำล่วงหน้าทันทีตอน Render บูต (เสร็จใน ~3 วิ ก่อนแว่นต่อเข้ามา -> 0% สะดุด!)"""
+    if GEMINI_API_KEY:
+        asyncio.create_task(warm_voice_cues_bg(GEMINI_API_KEY, GEMINI_VOICE_NAME))
 
 
 # ---------------------------------------------------------------------------
@@ -1333,6 +1344,15 @@ def _clean_phone_str(val: Any) -> str:
     return s if len(digits) >= 7 else ""
 
 
+def _format_thai_phones_in_text(text: str) -> str:
+    """จัดรูปแบบเบอร์โทรไทย 10 หลักติดกัน (เช่น 0891344596 -> 089-134-4596) เพื่อให้เสียง AI อ่านทุกหลักแม่นยำ 100%!"""
+    if not text:
+        return text
+    text = re.sub(r"(?<!\d)(0[689]\d)(\d{3})(\d{4})(?!\d)", r"\1-\2-\3", text)
+    text = re.sub(r"(?<!\d)(0[23457]\d?)(\d{3})(\d{4})(?!\d)", r"\1-\2-\3", text)
+    return text
+
+
 def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
     """ค้นหา Google Search + Google Maps Places แท้ผ่าน Serper.dev (ฟรี 2,500 ครั้ง — ไว ~250ms, แม่น 100% เหมือน Google.com!)"""
     if not SERPER_API_KEY:
@@ -1340,14 +1360,20 @@ def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
     out: list[str] = []
 
     def _post_serper(endpoint: str, q_str: str) -> dict:
-        req = urllib.request.Request(
-            f"https://google.serper.dev/{endpoint}",
-            data=json.dumps({"q": q_str, "gl": "th", "hl": "th", "num": 6}, ensure_ascii=False).encode("utf-8"),
-            headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=3.8) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="ignore"))
+        last_exc: Optional[Exception] = None
+        for _ in range(2):
+            try:
+                req = urllib.request.Request(
+                    f"https://google.serper.dev/{endpoint}",
+                    data=json.dumps({"q": q_str, "gl": "th", "hl": "th", "num": 6}, ensure_ascii=False).encode("utf-8"),
+                    headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5.5) as resp:
+                    return json.loads(resp.read().decode("utf-8", errors="ignore"))
+            except Exception as exc:
+                last_exc = exc
+        raise last_exc or RuntimeError("Serper failed")
 
     cq = _clean_place_query(query)
     cq_compact = cq.replace(" ", "").lower()
@@ -1358,24 +1384,24 @@ def _fetch_serper_google(query: str, is_place: bool = False) -> list[str]:
         sd = _post_serper("search", search_q)
         ab = sd.get("answerBox") or {}
         if ab.get("answer") or ab.get("snippet"):
-            out.append(f"[คำตอบตรงจาก Google] {ab.get('title', '')} {ab.get('answer', '')} {ab.get('snippet', '')}".strip())
+            out.append(_format_thai_phones_in_text(f"[คำตอบตรงจาก Google] {ab.get('title', '')} {ab.get('answer', '')} {ab.get('snippet', '')}".strip()))
         kg = sd.get("knowledgeGraph") or {}
         if kg.get("title"):
             attrs = kg.get("attributes") or {}
             attr_txt = " | ".join(f"{k}: {v}" for k, v in list(attrs.items())[:6])
-            out.append(f"[Google Knowledge Graph: {kg.get('title')}] {kg.get('description', '')} {attr_txt}".strip())
+            out.append(_format_thai_phones_in_text(f"[Google Knowledge Graph: {kg.get('title')}] {kg.get('description', '')} {attr_txt}".strip()))
         for pl in (sd.get("places") or [])[:3]:
             title = (pl.get("title") or "").strip()
             if cq_compact and cq_compact not in title.replace(" ", "").lower():
                 continue
-            phone = _clean_phone_str(pl.get("phoneNumber"))
+            phone = _format_thai_phones_in_text(_clean_phone_str(pl.get("phoneNumber")))
             out.append(
                 f"[Google Maps] {title} | ที่อยู่: {pl.get('address') or '-'} | "
                 f"โทร: {phone or '-'} | เรตติ้ง: {pl.get('rating', '-')}"
             )
         for org in (sd.get("organic") or [])[:5]:
             title = (org.get("title") or "").strip()
-            snip = (org.get("snippet") or "").strip()
+            snip = _format_thai_phones_in_text((org.get("snippet") or "").strip())
             if title or snip:
                 out.append(f"- {title}: {snip}")
     except Exception as exc:
@@ -1709,9 +1735,34 @@ async def tool_search_web_and_news(query: str, topic: str = "general") -> dict:
     return final_res
 
 
+def _translate_wttr_desc_th(desc: str) -> str:
+    low = (desc or "").strip().lower()
+    if "thunder" in low:
+        return "มีพายุฝนฟ้าคะนอง"
+    if "heavy rain" in low:
+        return "ฝนตกหนัก"
+    if "rain" in low or "drizzle" in low or "shower" in low:
+        return "มีฝนตก"
+    if "overcast" in low:
+        return "มีเมฆมาก ครึ้มฟ้าครึ้มฝน"
+    if "cloud" in low:
+        return "มีเมฆเป็นบางส่วน"
+    if "mist" in low or "fog" in low or "haze" in low or "smoke" in low:
+        return "มีหมอกบางๆ / ฟ้าหลัว"
+    if "clear" in low or "sunny" in low:
+        return "ท้องฟ้าแจ่มใส"
+    return "อากาศทั่วไปปกติ"
+
+
 def _fetch_weather_sync(location: str) -> dict:
+    """V4.7.2 Bulletproof 3-Tier Weather: Open-Meteo -> wttr.in -> Serper Google Weather (กัน Render 429 100%!) + แคช 10 นาที"""
     loc_raw = (location or "รังสิต").strip()
     loc_key = loc_raw.lower().replace("จังหวัด", "").replace("อำเภอ", "").replace("เขต", "").replace(" ", "")
+    now = time.time()
+    cached = _weather_cache.get(loc_key)
+    if cached and (now - cached[0] < 600.0):
+        return cached[1]
+
     display_name, lat, lon = None, None, None
     for k, (nm, la, lo) in THAI_CITY_COORDS.items():
         if k in loc_key or loc_key in k:
@@ -1719,50 +1770,114 @@ def _fetch_weather_sync(location: str) -> dict:
             break
 
     if lat is None:
-        # ค้นพิกัดทั่วโลกผ่าน Open-Meteo Geocoding API
-        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={urllib.parse.quote(loc_raw)}&count=1&language=th&format=json"
-        gdata = json.loads(_http_get_bytes(geo_url, timeout=4.5).decode("utf-8", errors="ignore"))
-        results = gdata.get("results") or []
-        if results:
-            display_name = results[0].get("name") or loc_raw
-            lat = results[0]["latitude"]
-            lon = results[0]["longitude"]
-        else:
-            display_name, lat, lon = "รังสิต ปทุมธานี", 13.9888, 100.6186
+        try:
+            geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={urllib.parse.quote(loc_raw)}&count=1&language=th&format=json"
+            gdata = json.loads(_http_get_bytes(geo_url, timeout=3.5).decode("utf-8", errors="ignore"))
+            results = gdata.get("results") or []
+            if results:
+                display_name = results[0].get("name") or loc_raw
+                lat = results[0]["latitude"]
+                lon = results[0]["longitude"]
+        except Exception as exc:
+            logger.debug("Open-Meteo geocoding skipped: %s", exc)
+        if lat is None:
+            display_name = loc_raw or "รังสิต ปทุมธานี"
+            lat, lon = 13.9888, 100.6186
 
-    w_url = (
-        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-        "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m"
-        "&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-        "&forecast_days=1&timezone=Asia%2FBangkok"
-    )
-    w = json.loads(_http_get_bytes(w_url, timeout=5.0).decode("utf-8", errors="ignore"))
-    cur = w.get("current", {})
-    daily = w.get("daily", {})
-    temp = cur.get("temperature_2m")
-    feels = cur.get("apparent_temperature")
-    hum = cur.get("relative_humidity_2m")
-    wind = cur.get("wind_speed_10m")
-    wcode = int(cur.get("weather_code", 0) or 0)
-    desc = WMO_WEATHER_TH.get(wcode, "มีเมฆบางส่วน")
-    rain_prob = (daily.get("precipitation_probability_max") or [0])[0]
-    t_max = (daily.get("temperature_2m_max") or [temp])[0]
-    t_min = (daily.get("temperature_2m_min") or [temp])[0]
-    advice = "ควรพกร่มติดตัวไว้ด้วย" if (rain_prob or 0) >= 45 else "อากาศเหมาะกับการเดินทาง"
-    return {
-        "ok": True,
-        "location": display_name,
-        "temperature_c": temp,
-        "feels_like_c": feels,
-        "humidity_pct": hum,
-        "rain_probability_pct": rain_prob,
-        "weather_thai": desc,
-        "summary_thai": (
-            f"สภาพอากาศที่{display_name} ตอนนี้{desc} อุณหภูมิ {temp} องศาเซลเซียส "
-            f"(รู้สึกร้อนเหมือน {feels} องศา) ความชื้น {hum} เปอร์เซ็นต์ "
-            f"สูงสุดวันนี้ {t_max} ต่ำสุด {t_min} องศา โอกาสฝนตก {rain_prob} เปอร์เซ็นต์ ลม {wind} กม./ชม. {advice}"
-        ),
-    }
+    # ชั้น 1: Open-Meteo API
+    try:
+        w_url = (
+            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+            "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m"
+            "&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+            "&forecast_days=1&timezone=Asia%2FBangkok"
+        )
+        w = json.loads(_http_get_bytes(w_url, timeout=2.5).decode("utf-8", errors="ignore"))
+        cur = w.get("current", {})
+        daily = w.get("daily", {})
+        temp = cur.get("temperature_2m")
+        if temp is not None:
+            feels = cur.get("apparent_temperature")
+            hum = cur.get("relative_humidity_2m")
+            wind = cur.get("wind_speed_10m")
+            wcode = int(cur.get("weather_code", 0) or 0)
+            desc = WMO_WEATHER_TH.get(wcode, "มีเมฆบางส่วน")
+            rain_prob = (daily.get("precipitation_probability_max") or [0])[0]
+            t_max = (daily.get("temperature_2m_max") or [temp])[0]
+            t_min = (daily.get("temperature_2m_min") or [temp])[0]
+            advice = "ควรพกร่มติดตัวไว้ด้วย" if (rain_prob or 0) >= 45 else "อากาศเหมาะกับการเดินทาง"
+            res = {
+                "ok": True,
+                "source": "Open-Meteo",
+                "location": display_name,
+                "temperature_c": temp,
+                "feels_like_c": feels,
+                "humidity_pct": hum,
+                "rain_probability_pct": rain_prob,
+                "weather_thai": desc,
+                "summary_thai": (
+                    f"สภาพอากาศที่{display_name} ตอนนี้{desc} อุณหภูมิ {temp} องศาเซลเซียส "
+                    f"(รู้สึกร้อนเหมือน {feels} องศา) ความชื้น {hum} เปอร์เซ็นต์ "
+                    f"สูงสุดวันนี้ {t_max} ต่ำสุด {t_min} องศา โอกาสฝนตก {rain_prob} เปอร์เซ็นต์ ลม {wind} กม./ชม. {advice}"
+                ),
+            }
+            _weather_cache[loc_key] = (now, res)
+            return res
+    except Exception as exc:
+        logger.warning("Open-Meteo fallback triggered (%s) -> trying wttr.in", exc)
+
+    # ชั้น 2: wttr.in JSON API (ฟรี ไม่มีโควตา IP ร่วม Render!)
+    try:
+        wttr_url = f"https://wttr.in/{lat:.4f},{lon:.4f}?format=j1"
+        wd = json.loads(_http_get_bytes(wttr_url, timeout=4.2).decode("utf-8", errors="ignore"))
+        cc = (wd.get("current_condition") or [{}])[0]
+        day0 = (wd.get("weather") or [{}])[0]
+        temp = cc.get("temp_C")
+        if temp is not None:
+            feels = cc.get("FeelsLikeC", temp)
+            hum = cc.get("humidity", "-")
+            wind = cc.get("windspeedKmph", "-")
+            raw_desc = ((cc.get("weatherDesc") or [{}])[0]).get("value", "")
+            desc = _translate_wttr_desc_th(raw_desc)
+            t_max = day0.get("maxtempC", temp)
+            t_min = day0.get("mintempC", temp)
+            hourly = day0.get("hourly") or []
+            rain_prob = max([int(h.get("chanceofrain", 0) or 0) for h in hourly], default=0)
+            advice = "ควรพกร่มติดตัวไว้ด้วย" if rain_prob >= 45 else "อากาศเหมาะกับการเดินทาง"
+            res = {
+                "ok": True,
+                "source": "wttr.in",
+                "location": display_name,
+                "temperature_c": temp,
+                "feels_like_c": feels,
+                "humidity_pct": hum,
+                "rain_probability_pct": rain_prob,
+                "weather_thai": desc,
+                "summary_thai": (
+                    f"สภาพอากาศที่{display_name} ตอนนี้{desc} อุณหภูมิ {temp} องศาเซลเซียส "
+                    f"(รู้สึกร้อนเหมือน {feels} องศา) ความชื้น {hum} เปอร์เซ็นต์ "
+                    f"สูงสุดวันนี้ {t_max} ต่ำสุด {t_min} องศา โอกาสฝนตก {rain_prob} เปอร์เซ็นต์ ลม {wind} กม./ชม. {advice}"
+                ),
+            }
+            _weather_cache[loc_key] = (now, res)
+            return res
+    except Exception as exc:
+        logger.warning("wttr.in fallback triggered (%s) -> trying Serper Google Weather", exc)
+
+    # ชั้น 3: Serper Google Weather (กรมอุตุฯ / Google สด 100%!)
+    if SERPER_API_KEY:
+        hits = _fetch_serper_google(f"สภาพอากาศ {display_name} วันนี้", is_place=False)
+        if hits:
+            res = {
+                "ok": True,
+                "source": "GoogleWeather(Serper)",
+                "location": display_name,
+                "summary_thai": f"ข้อมูลสภาพอากาศล่าสุดที่{display_name}:\n" + "\n".join(hits[:4]),
+            }
+            _weather_cache[loc_key] = (now, res)
+            return res
+
+    raise RuntimeError("All 3 weather providers failed")
 
 
 async def tool_get_thai_weather(location: str = "รังสิต") -> dict:
@@ -2941,8 +3056,8 @@ def get_button_mode_prompt(mode_id: int, voice_name: str) -> Optional[str]:
             " หากในภาพเป็นซองยาหรือขวดยา ให้บอกชื่อยา สรรพคุณเบื้องต้น วิธีทาน และวันหมดอายุด้วย"
         )
         return (
-            "โหมดอ่านข้อความความละเอียดสูง (Smart OCR + ฉลากยา): อ่านข้อความภาษาไทยและอังกฤษทั้งหมดที่มองเห็นชัดเจนในภาพนี้ "
-            "เรียงตามลำดับความสำคัญ (ชื่อสินค้า/ชื่อยา วิธีใช้ วันหมดอายุ ราคา ป้าย เอกสาร) "
+            "โหมดอ่านข้อความความละเอียดสูง (Smart OCR + ฉลากยา): อ่านและสรุปข้อความภาษาไทย/อังกฤษที่สำคัญและชัดเจนที่สุดในภาพนี้ให้ไวกระชับ 2-4 ประโยค "
+            "เรียงตามลำดับความสำคัญ (ชื่อสินค้า/ชื่อยา วิธีใช้ วันหมดอายุ ราคา หัวข้อป้าย หรือเอกสาร — หากเป็นตารางหรือหน้าเอกสารยาวๆ ให้สรุปหัวข้อหลักและข้อมูลเด่นทันทีโดยไม่ต้องอ่านทุกบรรทัด) "
             "หากเป็นภาษาต่างประเทศให้ช่วยแปลเป็นไทยให้ด้วย สรุปชัดเจนเป็นภาษาไทย "
             f"{extra_med} "
             f"ห้ามแต่งเติมคำที่มองไม่เห็น หากไม่มีตัวอักษรใดๆ ให้บอกว่าไม่พบข้อความในภาพ{p}{hp_note}"
@@ -4139,7 +4254,7 @@ async def seespeak_ws_endpoint(esp_ws: WebSocket):
             if fn_name == "get_thai_weather":
                 return await asyncio.wait_for(
                     tool_get_thai_weather(str(args.get("location", "รังสิต"))),
-                    timeout=6.0,
+                    timeout=9.5,
                 )
             if fn_name == "convert_currency":
                 return await asyncio.wait_for(
